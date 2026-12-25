@@ -20,13 +20,12 @@
   function peindre() {
     for (const k in CURS) { V(k).value = E[k]; $(`output[for=${k}]`).textContent = CURS[k](E[k]); }
     for (const k of NOMBRES) if (document.activeElement !== V(k)) V(k).value = E[k];
-    for (const k of ['tech', 'seance', 'rep']) V(k).checked = E[k];
+    for (const k of ['tech', 'seance', 'rep', 'leger']) V(k).checked = E[k];
     $$('[data-c=sport] button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === E.sport));
     $$('[data-si]').forEach(e => e.hidden = e.dataset.si !== E.sport);
     V('seanceDetail').hidden = !E.seance; $('[data-k=seance]').hidden = !E.seance;
     $$('[data-e]').forEach(s => [...s.children].forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === E.exig[s.dataset.e])));
     if (document.activeElement !== V('lieu')) V('lieu').value = E.nom;
-    V('leger').setAttribute('aria-pressed', !!E.leger);
   }
   const change = o => { Object.assign(E, o); garder(); peindre(); };
   for (const k in CURS) V(k).oninput = e => change({ [k]: +e.target.value });
@@ -39,7 +38,7 @@
   let scene = null, res = [], sel = -1, tous = false;
   const info = t => { V('etatCarte').textContent = t; V('etatCarte').hidden = !t; };
   const boite = (c, m) => { const y = m / M, x = y / Math.cos(c[1] * Math.PI / 180); return [c[0] - x, c[1] - y, c[0] + x, c[1] + y]; };
-  try { scene = Scene3D.creer(V('vue'), { surChoix: i => choisir(i), surPoint: p => { if (document.body.dataset.o === 'r') partir(p, 'Point sur la carte', true); } }); } catch (e) { console.warn(e); info('La carte 3D ne démarre pas sur ce navigateur. La recherche fonctionne quand même.'); }
+  try { scene = Scene3D.creer(V('vue'), { surCap: a => { $('#nord svg').style.transform = `rotate(${a}rad)`; }, surChoix: i => choisir(i), surPoint: p => { if (document.body.dataset.o === 'r') partir(p, 'Point sur la carte', true); } }); } catch (e) { console.warn(e); info('La carte 3D ne démarre pas sur ce navigateur. La recherche fonctionne quand même.'); }
   const montrer = async b => { if (!scene) return; try { await scene.secteur(b, info); } catch (e) { info(/France/.test(e.message) ? e.message : 'Carte indisponible : vérifie le réseau.'); } };
   async function partir(c, nom, precis) {
     c = c.map(v => +v.toFixed(5)); change({ centre: c, nom }); V('lieu').value = nom; scene?.depart(c);
@@ -50,7 +49,7 @@
     const l = visibles(), p = l.find(p => p.n === sel); V('fiche').hidden = !l.length; V('fiche').style.setProperty('--c', p ? p.couleur : '');
     V('fiches').innerHTML = p ? `<b>Parcours ${p.n} : ${fr(p.km, 1)} km, ${fr(p.plus)} m D+</b><small>${fr(p.route * 100)} % de route. Voir le détail</small>` : `<b>${l.length} parcours</b><small>Voir la liste</small>`;
   }
-  const grand = o => { document.body.classList.toggle('grand', o); V('grand').setAttribute('aria-pressed', o); V('grand').textContent = o ? 'Réduire' : 'Agrandir'; if (o) fiche(); requestAnimationFrame(() => scene?.recadrer()); };
+  const grand = o => { document.body.classList.toggle('grand', o); V('grand').setAttribute('aria-pressed', o); V('grand').ariaLabel = V('grand').title = o ? 'Réduire la carte' : 'Carte en grand'; if (o) fiche(); requestAnimationFrame(() => scene?.recadrer()); };
   V('grand').onclick = () => { if (document.body.classList.contains('grand')) history.back(); else { history.pushState({ grand: 1 }, ''); grand(true); } };
   addEventListener('popstate', e => grand(!!e.state?.grand)); // le bouton retour d'Android réduit la carte
   if (history.state?.grand) history.replaceState(null, '');
@@ -118,7 +117,7 @@
     V('titre').hidden = V('resume').hidden = false; V('titre').textContent = `${l.length} parcours`; V('resume').textContent = tous && c === res.length ? "Aucun ne respecte tout ce que tu exiges. Voici les plus proches." : `${!ok ? 'Aucun ne respecte' : ok > 1 ? ok + ' respectent' : '1 respecte'} toute ta demande. Appuie sur un parcours pour le voir.`;
     V('liste').replaceChildren(...l.map((p) => {
       const b = document.createElement('button'); b.className = 'k'; b.style.setProperty('--c', p.couleur); b.dataset.n = p.n;
-      b.innerHTML = `<b>${p.n}</b><b>${fr(p.km, 1)} km</b><b>${fr(p.plus)} m D+</b><small>${fr(p.route * 100)} % de route, environ ${duree(p)}${p.cotes.length ? ', côtes ' + p.cotes.map(c => fr(c.l) + ' m à ' + fr(c.p * 100) + ' %').join(' + ') : ''}</small>${p.manque.length ? `<span class="m">À savoir : ${p.manque.map(dire).join(', ')}</span>` : ''}`;
+      b.innerHTML = `<i>${p.n}</i><span><span class="kt"><b>${fr(p.km, 1)} km</b><b>${fr(p.plus)} m D+</b><em>${duree(p)}</em></span><small>${fr(p.route * 100)} % de route${p.cotes.length ? ', côtes ' + p.cotes.map(c => fr(c.l) + ' m à ' + fr(c.p * 100) + ' %').join(' + ') : ''}</small>${p.manque.length ? `<small class="m">${p.manque.map(dire).join(', ').replace(/^./, c => c.toUpperCase())}</small>` : '<small class="b">Respecte ta demande</small>'}</span>`;
       b.onclick = () => choisir(l.indexOf(p)); return b;
     }));
     if (c && c < res.length) { const b = document.createElement('button'); b.className = 'ch2'; b.textContent = tous ? 'Masquer ceux hors critères exigés' : `Voir aussi les ${c} hors critères exigés`; b.onclick = () => { tous = !tous; sel = -1; V('detail').replaceChildren(); lister(); dessiner(); }; V('liste').append(b); }
@@ -136,15 +135,15 @@
     const cotes = p.blocs.filter(b => b.nom === 'cote'), aire = (d, f, c) => `<polygon points="${X(cum[d])},100 ${tr(d, f)} ${X(cum[f])},100" fill="${c}"/>`;
     const conf = NIV.map(([k, n, c]) => [n, c, p.confiance[k] || 0]).filter(x => x[2] > .004), som = conf.reduce((s, x) => s + x[2], 0); let nc = 0;
     const e = document.createElement('article'); e.style.setProperty('--c', p.couleur);
-    e.innerHTML = `<h1><i></i>Parcours ${p.n}</h1><div class="gros"><span><b>${fr(p.km, 1)}</b> km</span><span><b>${fr(p.plus)}</b> m D+</span><span><b>${duree(p)}</b> environ</span></div>
+    e.innerHTML = `<div class="dt"><h1><i>${p.n}</i>Parcours ${p.n}</h1><button class="rt">Tous les parcours</button></div><div class="gros"><span><b>${fr(p.km, 1)}</b>km</span><span><b>${fr(p.plus)}</b>m D+</span><span><b>${duree(p)}</b>environ</span></div>
       ${p.manque.length ? `<p class="avert">Pas entièrement respecté : ${p.manque.map(dire).join(', ')}.</p>` : ''}${p.coteRepetee ? '<p class="avert">Une même côte est répétée.</p>' : ''}
       <svg class="profil" viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label="Profil, de ${fr(a)} à ${fr(z)} mètres d'altitude">${aire(0, zs.length - 1, '#cfdcc9')}${cotes.map(b => aire(b.debut, b.fin, '#ffd21f')).join('')}<polyline points="${tr(0, zs.length - 1)}" fill="none" stroke="${p.couleur}" stroke-width="2.5" vector-effect="non-scaling-stroke"/><line class="cur" y1="0" y2="100" stroke="#15302a" stroke-width="2" vector-effect="non-scaling-stroke" visibility="hidden"/></svg>
       <p class="p lu">Altitude de ${fr(a)} à ${fr(z)} m. Glisse sur le profil pour te repérer.</p>
-      <a class="go gpx" role="button" tabindex="0" style="line-height:52px;border-radius:10px;text-decoration:none">Télécharger le GPX</a>
+      <a class="go gpx" ><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Télécharger le GPX</a>
       ${cotes.length ? `<h2>Déroulé</h2><ul class="blocs">${p.blocs.map(b => `<li><span>${b.nom === 'cote' ? 'Côte ' + ++nc : BLOC[b.nom]}</span><strong>${b.nom === 'cote' ? `${fr(b.l)} m à ${fr(b.p * 100)} %` : `${fr(b.long / 1000, 1)} km, ${fr(b.plus)} m D+`}</strong></li>`).join('')}</ul>` : ''}
       <h2>Terrain</h2><div class="barre">${[['#8a5a2b', p.sentier], ['#d9bd86', p.chemin], ['#787068', p.route]].map(([c, v]) => `<i style="background:${c};width:${v * 100}%"></i>`).join('')}</div><ul class="leg"><li><i style="background:#8a5a2b"></i>Sentier ${fr(p.sentier * 100)} %</li><li><i style="background:#d9bd86"></i>Chemin ${fr(p.chemin * 100)} %</li><li><i style="background:#787068"></i>Route ${fr(p.route * 100)} %</li></ul>
       ${som > .02 ? `<h2>Confiance dans les sentiers et chemins</h2>${p.balisage ? `<div class="barre">${conf.map(([, c, v]) => `<i style="background:${c};width:${v / som * 100}%"></i>`).join('')}</div><ul class="leg">${conf.map(([n, c, v]) => `<li><i style="background:${c}"></i>${n} ${fr(v / som * 100)} %</li>`).join('')}</ul><p class="p">Indice d'après deux cartes et le balisage. Il ne garantit pas qu'un chemin est ouvert.</p>` : '<p class="p">Balisage indisponible pour cette recherche : confiance non évaluée.</p>'}` : ''}
-      <button class="ch2 rt">Revoir tous les parcours</button><h2>Les autres parcours</h2>`;
+      <h2>Les autres parcours</h2>`;
     V('detail').replaceChildren(e); $('main').scrollTop = 0; V('titre').hidden = V('resume').hidden = true;
     const g = e.querySelector('.gpx'); g.href = URL.createObjectURL(new Blob([gpx(p)], { type: 'application/gpx+xml' })); g.download = `${E.nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').slice(0, 24).replace(/-$/, '')}-${Math.round(p.km)}km-${Math.round(p.plus)}m-${p.n}.gpx`;
     e.querySelector('.rt').onclick = () => { sel = -1; V('vol').hidden = true; V('detail').replaceChildren(); lister(); scene?.choisir(-1); };
@@ -158,10 +157,11 @@
   }
 
   // Outils de la carte
-  V('leger').onclick = () => { change({ leger: !E.leger }); scene?.alleger(E.leger, info); };
+  V('nord').onclick = () => scene?.nord();
+  V('leger').onchange = e => { change({ leger: e.target.checked }); scene?.alleger(E.leger, info); };
   V('recad').onclick = () => { V('dessus').setAttribute('aria-pressed', false); const i = visibles().findIndex(p => p.n === sel); i >= 0 ? scene?.choisir(i) : scene?.tout(); };
-  V('dessus').onclick = e => { const o = e.target.getAttribute('aria-pressed') !== 'true'; e.target.setAttribute('aria-pressed', o); scene?.dessus(o); };
-  V('vol').onclick = () => scene?.survoler(o => { V('vol').textContent = o ? 'Arrêter' : 'Survoler'; });
+  V('dessus').onclick = e => { const o = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', o); scene?.dessus(o); };
+  V('vol').onclick = () => scene?.survoler(o => V('vol').setAttribute('aria-pressed', o));
 
   peindre(); onglet('r'); vider(); scene?.alleger(E.leger); scene?.depart(E.centre); montrer(boite(E.centre, 5000));
   self.__trail = { get etat() { return { scene: scene?.etat, n: res.length }; } };

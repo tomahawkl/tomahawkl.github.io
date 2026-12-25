@@ -4,18 +4,18 @@
   const WFS = 'https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&SRSNAME=EPSG:4326&SORTBY=cleabs&COUNT=5000&TYPENAMES=BDTOPO_V3:';
   const WMS = 'https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&CRS=CRS:84&STYLES=';
   const json = async u => { const r = await fetch(u); if (!r.ok) throw new Error('IGN ' + r.status); return (await r.json()).features; };
-  const couche = (nom, champs, b) => Cache.garder(`d:${nom}:${b}`, async () => (await json(`${WFS}${nom}&PROPERTYNAME=geometrie,${champs}&BBOX=${b},urn:ogc:def:crs:OGC:1.3:CRS84`)).map(f => [f.properties, f.geometry]));
+  const couche = (nom, champs, b) => Cache.garder(`d:${nom}:${champs}:${b}`, async () => (await json(`${WFS}${nom}&PROPERTYNAME=geometrie,${champs}&BBOX=${b},urn:ogc:def:crs:OGC:1.3:CRS84`)).map(f => [f.properties, f.geometry]));
   const polys = g => !g ? [] : g.type === 'MultiPolygon' ? g.coordinates : g.type === 'Polygon' ? [g.coordinates] : [];
   const lignes = g => !g ? [] : g.type === 'MultiLineString' ? g.coordinates : g.type === 'LineString' ? [g.coordinates] : [];
 
-  function creer(boite, { surChoix, surPoint }) {
+  function creer(boite, { surChoix, surPoint, surCap = () => {} }) {
     const cv = boite.querySelector('canvas'), noms = boite.querySelector('.noms');
     const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const rd = new T.WebGLRenderer({ canvas: cv, antialias: true });
     const sc = new T.Scene(); sc.background = new T.Color('#bfe0f2'); sc.fog = new T.Fog('#cfe6f2', 1, 2);
     const cam = new T.PerspectiveCamera(42, 1, 20, 90000);
     sc.add(new T.HemisphereLight('#ffffff', '#8c9a78', 2.1)); const so = new T.DirectionalLight('#fff1d6', 1.7); so.position.set(-3000, 4500, -2500); sc.add(so);
-    let S = null, leger = false, R = [], sel = -1, etiq = [], jeton = 0, vol = null, garde = false, posee = null, actif = true;
+    let cap = 99, S = null, leger = false, R = [], sel = -1, etiq = [], jeton = 0, vol = null, garde = false, posee = null, actif = true;
     const O = new T.Object3D(), vent = { value: 0 };
     const v = { t: new T.Vector3(), az: -.5, el: .7, d: 9000 }, but = { t: new T.Vector3(), az: -.5, el: .7, d: 9000 };
     const gP = new T.Group(); sc.add(gP);
@@ -75,7 +75,7 @@
         habiller(s, c); nuages(s); await etiqueter(); info(''); return;
       }
       const [veg, eau, riv, bat, rts] = await Promise.all([
-        couche('zone_de_vegetation', 'nature', bb).catch(rien), eauP, couche('troncon_hydrographique', 'nature,persistance,cpx_toponyme_de_cours_d_eau', bb).catch(rien), couche('batiment', 'hauteur', bb).catch(rien),
+        couche('zone_de_vegetation', 'nature', bb).catch(rien), eauP, couche('troncon_hydrographique', 'nature,persistance,sens_de_l_ecoulement,cpx_toponyme_de_cours_d_eau', bb).catch(rien), couche('batiment', 'hauteur', bb).catch(rien),
         Promise.all(Parcours.tuiles(s.c, Math.max(W, H) / 2).map(t => Cache.ign(t).catch(rien))).then(l => l.flat())]);
       if (moi !== jeton) return;
       // Sol peint : prairie, chaumes, forêts, eau et chemins, avec ombrage
@@ -115,7 +115,7 @@
       const c = document.createElement('canvas'); c.width = 32; c.height = 256; const x = c.getContext('2d'); x.fillStyle = '#3d92c4'; x.fillRect(0, 0, 32, 256); for (let i = 0; i < 46; i++) { x.fillStyle = `rgba(${i % 3 ? '225,246,255' : '30,105,155'},${.25 + Math.random() * .5})`; x.fillRect(Math.random() * 30, Math.random() * 256, 2 + Math.random() * 3, 12 + Math.random() * 34); }
       const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; s.eau = t; const V = [], U = [], I = [];
       for (const [q, g] of riv) { if (q.persistance !== 'Permanent' || /buse/.test(q.nature || '')) continue; const n = q.cpx_toponyme_de_cours_d_eau || '', w = !n || /uisseau|Goutte|Rupt/i.test(n) ? 6 : 14;
-        for (let l0 of lignes(g)) { if ((l0[0][2] ?? 0) < (l0[l0.length - 1][2] ?? 0)) l0 = [...l0].reverse(); const p = l0.map(loc).filter(k => Math.abs(k[0]) < s.W / 2 - w && Math.abs(k[1]) < s.H / 2 - w); if (p.length < 2) continue; const l = [p[0]]; for (let i = 1; i < p.length; i++) { const a = p[i - 1], e = p[i], k = Math.ceil(Math.hypot(e[0] - a[0], e[1] - a[1]) / 24); for (let j = 1; j <= k; j++) l.push([a[0] + (e[0] - a[0]) * j / k, a[1] + (e[1] - a[1]) * j / k]); }
+        for (let l0 of lignes(g)) { if (/inverse/i.test(q.sens_de_l_ecoulement || '')) l0 = [...l0].reverse(); /* le tracé IGN suit le courant */ const p = l0.map(loc).filter(k => Math.abs(k[0]) < s.W / 2 - w && Math.abs(k[1]) < s.H / 2 - w); if (p.length < 2) continue; const l = [p[0]]; for (let i = 1; i < p.length; i++) { const a = p[i - 1], e = p[i], k = Math.ceil(Math.hypot(e[0] - a[0], e[1] - a[1]) / 24); for (let j = 1; j <= k; j++) l.push([a[0] + (e[0] - a[0]) * j / k, a[1] + (e[1] - a[1]) * j / k]); }
           let d = 0; l.forEach((k, i) => { const a = l[Math.max(0, i - 1)], e = l[Math.min(l.length - 1, i + 1)], L = Math.hypot(e[0] - a[0], e[1] - a[1]) || 1, ox = -(e[1] - a[1]) / L * w, oy = (e[0] - a[0]) / L * w; if (i) d += Math.hypot(k[0] - l[i - 1][0], k[1] - l[i - 1][1]); const y = Math.max(h(k[0], k[1]), h(k[0] + ox, k[1] + oy), h(k[0] - ox, k[1] - oy)) + 4, m = V.length / 3; V.push(k[0] + ox, y, k[1] + oy, k[0] - ox, y, k[1] - oy); U.push(0, -d / 190, 1, -d / 190); if (i) I.push(m - 2, m - 1, m, m, m - 1, m + 1); }); } }
       if (!I.length) return; const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(V, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setIndex(I); s.deco.add(new T.Mesh(g, new T.MeshBasicMaterial({ map: t, side: 2, polygonOffset: true, polygonOffsetFactor: -2 })));
     }
@@ -155,11 +155,11 @@
       b.getCenter(but.t); const pts = P ? P.filter((_, i) => i % 6 === 0) : [0, 1, 2, 3].map(i => new T.Vector3(i & 1 ? b.max.x : b.min.x, b.min.y, i & 2 ? b.max.z : b.min.z)), q = new T.Vector3();
       essai.aspect = w / H; essai.updateProjectionMatrix();
       const mesure = d => { essai.position.set(but.t.x + Math.sin(but.az) * Math.cos(but.el) * d, but.t.y + Math.sin(but.el) * d, but.t.z + Math.cos(but.az) * Math.cos(but.el) * d); essai.lookAt(but.t); essai.updateMatrixWorld(); const m = [1, 1, -1, -1]; for (const k of pts) { q.copy(k).project(essai); if (q.z > 1) return null; m[0] = Math.min(m[0], q.x); m[1] = Math.min(m[1], q.y); m[2] = Math.max(m[2], q.x); m[3] = Math.max(m[3], q.y); } return m; };
-      const y0 = -1 + 2 * bas / H, y1 = 1 - 2 * 24 / H, x1 = 1 - 2 * 16 / w; let d = 1200;
+      const y0 = -1 + 2 * bas / H, y1 = 1 - 2 * 24 / H, x0 = -1 + 2 * 14 / w, x1 = 1 - 2 * 64 / w; let d = 1200;
       // Quelques passes : recentrer, puis ajuster la distance
       for (let k = 0; k < 4; k++) {
-        for (d = 1200; d < lim(); d *= 1.06) { const m = mesure(d); if (m && m[2] - m[0] < 2 * x1 && m[3] - m[1] < y1 - y0) break; }
-        const m = mesure(d); if (!m) break; const h2 = Math.tan(21 * RAD) * d, dx = (m[0] + m[2]) / 2 * h2 * w / H, dy = ((m[1] + m[3]) / 2 - (y0 + y1) / 2) * h2 / Math.sin(but.el), c = Math.cos(but.az), n = Math.sin(but.az);
+        for (d = 1200; d < lim(); d *= 1.06) { const m = mesure(d); if (m && m[2] - m[0] < x1 - x0 && m[3] - m[1] < y1 - y0) break; }
+        const m = mesure(d); if (!m) break; const h2 = Math.tan(21 * RAD) * d, dx = ((m[0] + m[2]) / 2 - (x0 + x1) / 2) * h2 * w / H, dy = ((m[1] + m[3]) / 2 - (y0 + y1) / 2) * h2 / Math.sin(but.el), c = Math.cos(but.az), n = Math.sin(but.az);
         but.t.x += dx * c - dy * n; but.t.z += -dx * n - dy * c;
       }
       but.d = Math.min(lim(), d * 1.04);
@@ -187,7 +187,7 @@
     cv.addEventListener('pointerup', fin); cv.addEventListener('pointercancel', fin); cv.addEventListener('contextmenu', e => e.preventDefault());
     cv.addEventListener('wheel', e => { e.preventDefault(); vol = null; surVol(false); but.d = Math.max(600, Math.min(lim(), but.d * Math.exp(e.deltaY * .001))); }, { passive: false });
 
-    function etiquettes() { const w = cv.clientWidth, H = cv.clientHeight, pl = []; for (const k of etiq) { const q = k.p.clone().project(cam), x = (q.x + 1) / 2 * w, y = (1 - q.y) / 2 * H, l = k.e.textContent.length * 7.5, ok = q.z < 1 && x > l / 2 && x < w - l / 2 && y > 10 && y < H - 30 && !(x + l / 2 > w - 104 && y < 160) && pl.length < 16 && pl.every(r => Math.abs(r[0] - x) > (r[2] + l) / 2 + 6 || Math.abs(r[1] - y) > 19); k.e.style.visibility = ok ? 'visible' : 'hidden'; if (ok) { pl.push([x, y, l]); k.e.style.transform = `translate(${x - l / 2}px,${y - 10}px)`; } } }
+    function etiquettes() { const w = cv.clientWidth, H = cv.clientHeight, pl = []; for (const k of etiq) { const q = k.p.clone().project(cam), x = (q.x + 1) / 2 * w, y = (1 - q.y) / 2 * H, l = k.e.textContent.length * 7.5, ok = q.z < 1 && x > l / 2 && x < w - l / 2 && y > 10 && y < H - 30 && !(x + l / 2 > w - 60 && y < 210) && pl.length < 16 && pl.every(r => Math.abs(r[0] - x) > (r[2] + l) / 2 + 6 || Math.abs(r[1] - y) > 19); k.e.style.visibility = ok ? 'visible' : 'hidden'; if (ok) { pl.push([x, y, l]); k.e.style.transform = `translate(${x - l / 2}px,${y - 10}px)`; } } }
     function tour(t) {
       requestAnimationFrame(tour); if (!actif || document.hidden) return; const dt = Math.min(.05, (t - pr) / 1000 || 0); pr = t;
       const w = boite.clientWidth, H = boite.clientHeight, cl = w + 'x' + H + leger; if (!w || !H) return; if (cv.dataset.t !== cl) { cv.dataset.t = cl; rd.setPixelRatio(leger ? 1 : Math.min(2, devicePixelRatio)); rd.setSize(w, H, false); cam.aspect = w / H; cam.updateProjectionMatrix(); }
@@ -201,10 +201,11 @@
         const f = 1 - Math.exp(-dt * (vol ? 3 : doigts.size ? 16 : 5)); v.t.lerp(but.t, f); for (const k of ['az', 'el', 'd']) v[k] += (but[k] - v[k]) * f; cam.position.set(v.t.x + Math.sin(v.az) * Math.cos(v.el) * v.d, v.t.y + Math.sin(v.el) * v.d, v.t.z + Math.cos(v.az) * Math.cos(v.el) * v.d);
         const sol = h(Math.max(-S.W / 2, Math.min(S.W / 2, cam.position.x)), Math.max(-S.H / 2, Math.min(S.H / 2, cam.position.z))) + 120; if (cam.position.y < sol) cam.position.y = sol; cam.lookAt(v.t);
       }
-      rd.render(sc, cam); if (S) etiquettes();
+      rd.render(sc, cam); if (S) { etiquettes(); if (Math.abs(v.az - cap) > .002) surCap(cap = v.az); }
     }
     requestAnimationFrame(tour);
     return {
+      nord: () => { if (vol) { vol = null; surVol(false); } but.az = Math.round(but.az / (2 * Math.PI)) * 2 * Math.PI; },
       secteur, contient, depart, recadrer: () => cadrer(R[sel] || null), parcours, choisir, tout: () => { but.el = .7; cadrer(null); }, dessus: o => { but.el = o ? 1.54 : .7; if (o) but.az = 0; cadrer(R[sel] || null); },
       survoler: f => { surVol = f; if (sel < 0) return; if (vol) return cadrer(R[sel]); vol = { d: 0 }; f(true); }, curseur: d => { av = d; fige = performance.now() + 4000; },
       alleger: (o, info = () => {}) => { leger = o; if (!S) return; peau(); if (!o && !S.decore) decorer(jeton, S.b.map(x => x.toFixed(4)).join(), info).catch(() => info('')); }, get etat() { return S && { vue: { az: but.az, el: but.el, d: but.d, x: but.t.x, z: but.t.z }, visible: R[sel] ? R[sel].pts.filter(k => { const q = k.clone().project(cam); return Math.abs(q.x) < 1 && Math.abs(q.y) < 1; }).length / R[sel].pts.length : null, decor: !!S.tex, betes: S.betes.length, parcours: R.length, etiquettes: etiq.length }; },
