@@ -225,7 +225,7 @@
     // Séance : on garde les départs qui offrent un échauffement calme jusqu'à une côte, puis un retour calme
     if (s && deps.length > 20) {
       const ech = s.echauffement * 1000, v = deps.slice(1).map(d => {
-        const T = arbre(h, I(d), ech * 1.5, null, rk), l = C.map(bas).filter(b => T.L[b] > ech * .7 && T.L[b] < ech * 1.45 && isFinite(T.D[b])).map(b => T.K[b] / T.L[b] * 3 + (rk ? T.F[b] / rk * 1.5 : 0) + (trail ? T.R[b] / T.L[b] : 0)).sort((a, b) => a - b).slice(0, 4);
+        const T = arbre(h, I(d), ech * 1.5, null, rk), l = C.map(bas).filter(b => T.L[b] > ech * .7 && T.L[b] < ech * 1.45 && isFinite(T.D[b])).map(b => T.K[b] / T.L[b] * .8 + (rk ? T.F[b] / rk * 1.5 : 0) + (trail ? T.R[b] / T.L[b] : 0)).sort((a, b) => a - b).slice(0, 4);
         return { d, n: l.length ? l.reduce((a, b) => a + b, 0) / l.length + (4 - l.length) * .3 : 9 };
       }).sort((a, b) => a.n - b.n);
       deps.splice(1, deps.length, ...v.slice(0, 19).map(x => x.d));
@@ -239,7 +239,7 @@
       for (let e = 0; e < cand.length * 2 && pts.length < (deps.length > 1 ? 26 : 60) && cand.length; e++) { const i = cand[Math.floor(alea() * cand.length)]; if (pts.every(k => dist(pos(h.N[k]), pos(h.N[i])) > esp)) pts.push(i); }
       if (s) {
         const ech = s.echauffement * 1000;
-        const prem = C.filter(c => TS.L[bas(c)] > ech * .7 && TS.L[bas(c)] < ech * 1.45).map(c => ({ c, n: c.q * .6 + TS.K[bas(c)] / TS.L[bas(c)] * 5 + (trail ? TS.R[bas(c)] / TS.L[bas(c)] : 0) + Math.abs(TS.L[bas(c)] / ech - 1) })).sort((a, b) => a.n - b.n).slice(0, 24);
+        const prem = C.filter(c => TS.L[bas(c)] > ech * .7 && TS.L[bas(c)] < ech * 1.45).map(c => ({ c, n: c.q * .6 + TS.K[bas(c)] / TS.L[bas(c)] * 1.2 + (trail ? TS.R[bas(c)] / TS.L[bas(c)] : 0) + Math.abs(TS.L[bas(c)] / ech - 1) })).sort((a, b) => a.n - b.n).slice(0, 24);
         const suite = (fait, segs, bonus) => {
           const der = fait[fait.length - 1], TD = A(haut(der));
           if (fait.length === s.nb) {
@@ -287,7 +287,7 @@
       if (finis[m].commun > .8) break;
       R.push(finis.splice(m, 1)[0]);
     }
-    R.sort((a, b) => !!a.manque.length - !!b.manque.length || a.note - b.note).forEach(r => delete r.ens);
+    R.sort((a, b) => !!a.graves - !!b.graves || !!a.manque.length - !!b.manque.length || a.note - b.note).forEach(r => delete r.ens);
     suivi('Terminé', 1);
     return { parcours: R, stats: { noeuds: g.X.length, carrefours: h.N.length, cotes: C.length, departs: deps.length, brouillons: brouillons.length, ms: Date.now() - t0 } };
   }
@@ -332,7 +332,7 @@
     const rl = hc.reduce((s, x) => s + x.raide, 0) / L, rli = li.reduce((s, x) => s + x.raide, 0) / lil, re = blocs[0].raide / Math.max(1, blocs[0].long), rf = blocs[blocs.length - 1].finRaide;
     const q = b.cotes.reduce((s, c) => s + c.q, 0) / Math.max(1, b.cotes.length), double = b.cotes.some((c, i) => b.cotes.indexOf(c) !== i);
     const extra = b.cotes.length ? Math.max(...hc.map(x => x.montee)) / Math.max(...b.cotes.map(c => c.u)) - 1 : 0;
-    let note = noter({ l: L, u: up, r: par[ROUTE], v: niv[3], k: 0 }) + rep / L * (double ? 1.5 : 4) + (b.cotes.length ? X.seance * (re * 4 + rli * 3 + rf * 3 + Math.min(1.5, Math.max(0, extra)) + rl + q * .5 + (double ? .5 : 0)) : 0);
+    let note = noter({ l: L, u: up, r: par[ROUTE], v: niv[3], k: 0 }) + rep / L * (double ? 1.5 : 4) + (b.cotes.length ? X.seance * (re + rli * 4 + rf * 3 + Math.min(1.5, Math.max(0, extra)) + rl + q * .5 + (double ? .5 : 0)) : 0);
     // Ce qui n'est pas tenu, à afficher tel quel
     const manque = [], rm = o.sport === 'course' ? null : o.routeMax ?? .1;
     if (Math.abs(L / 1000 / o.km - 1) > .08) manque.push('distance');
@@ -343,8 +343,9 @@
     if (b.cotes.length && rk && rf > .15) manque.push('retour');
     if (extra > .25) manque.push('montee');
     // Un parcours qui tient toute la demande passe devant un compromis
-    note += manque.length * .5;
-    return { note, manque, km: L / 1000, plus: up, moins: dn, route: par[ROUTE] / L, sentier: par[SENTIER] / L, chemin: par[CHEMIN] / L, repete: rep / L, confiance: Object.fromEntries(NIVEAUX.map((k, i) => [k, niv[i] / L])),
+    // L'échauffement vallonné est le premier compromis accepté
+    const graves = manque.filter(m => m !== 'echauffement').length; note += graves * .6 + (manque.length - graves) * .1;
+    return { note, manque, graves, km: L / 1000, plus: up, moins: dn, route: par[ROUTE] / L, sentier: par[SENTIER] / L, chemin: par[CHEMIN] / L, repete: rep / L, confiance: Object.fromEntries(NIVEAUX.map((k, i) => [k, niv[i] / L])),
       cotes: b.cotes.map(c => ({ l: c.l, p: c.p })), coteRepetee: double, liaisonRaide: b.cotes.length > 1 ? rli : null, blocs, pts, ens: vu };
   }
 
