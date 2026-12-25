@@ -203,8 +203,8 @@
       const mixte = i => g.adj[i].some(e => g.E[e].ty !== ROUTE);
       for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(alea() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; }
       if (trail) l.sort((a, b) => mixte(b) - mixte(a));
-      const e = Math.max(300, o.rayon / (s ? 9 : 3));
-      for (const i of l) { if (deps.length > (s ? 79 : 9)) break; if (deps.every(k => dist(pos(k), pos(i)) > e)) deps.push(i); }
+      const e = Math.max(300, o.rayon / (s || trail ? 9 : 3));
+      for (const i of l) { if (deps.length > (s ? 79 : trail ? 69 : 9)) break; if (deps.every(k => dist(pos(k), pos(i)) > e)) deps.push(i); }
     }
     const C = s ? cotes(g, s, i => auCentre(i) < o.rayon + Dm * .42) : [];
     if (s && !C.length) throw new Error('Aucune côte ne correspond dans ce secteur. Élargis la longueur, la pente ou le rayon.');
@@ -222,6 +222,16 @@
     const noter = (r) => Math.abs(r.l / Dm - 1) * 5 * X.distance + horsD(r.u) * (s ? .5 : 2.5) * X.dplus
       + X.route * (trail ? Math.max(0, r.r / r.l - routeMax) * 12 + r.r / r.l * .5 : Math.max(0, .95 - r.r / r.l) * 14) + r.v / r.l * 1.5 + (doux ? r.k / r.l * 1.5 : 0);
     let brouillons = [];
+    // Trail : on garde les départs d'où l'on rejoint le plus vite les sentiers
+    if (!s && trail && deps.length > 10) {
+      const max = Math.min(2500, Dm * .2), v = deps.slice(1).map(d => {
+        const T = arbre(h, I(d), max), q = []; for (let i = 0; i < T.L.length; i++) if (T.L[i] > max * .6 && isFinite(T.D[i])) q.push(T.R[i] / T.L[i]);
+        q.sort((a, b) => a - b); return { d, n: q.length > 8 ? q[q.length >> 2] : 1 };
+      }).sort((a, b) => a.n - b.n), g = [];
+      // En les gardant dispersés dans le rayon demandé
+      for (const e of [o.rayon / 3, 0]) for (const x of v) if (g.length < 13 && !g.includes(x.d) && g.every(k => dist(pos(k), pos(x.d)) > e)) g.push(x.d);
+      deps.splice(1, deps.length, ...g);
+    }
     // Séance : on garde les départs qui offrent un échauffement calme jusqu'à une côte, puis un retour calme
     if (s && deps.length > 20) {
       const ech = s.echauffement * 1000, v = deps.slice(1).map(d => {
