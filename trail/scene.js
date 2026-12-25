@@ -146,7 +146,25 @@
     const place = (r, d) => { let a = 0, b = r.cum.length - 1; while (a < b) { const m = (a + b) >> 1; r.cum[m] < d ? a = m + 1 : b = m; } const i = Math.max(1, a), u = (d - r.cum[i - 1]) / ((r.cum[i] - r.cum[i - 1]) || 1); return r.pts[i - 1].clone().lerp(r.pts[i], Math.min(1, Math.max(0, u))); };
 
     // ---------- Caméra ----------
-    function cadrer(r, tout) { if (!S) return; vol = null; surVol(false); const P = r ? r.pts : !tout && R.length ? R.flatMap(q => q.pts) : null, b = new T.Box3(), as = Math.max(.5, cam.aspect); if (P) b.setFromPoints(P); else b.set(new T.Vector3(-S.W * .32, 0, -S.H * .32), new T.Vector3(S.W * .32, (S.max - S.min) * EX * .5, S.H * .32)); const s = b.getSize(new T.Vector3()); b.getCenter(but.t); but.d = Math.max(s.x / as, s.z * .8, 1500) * (r ? 1.2 : 1.45) + 500; if (tout) { Object.assign(v, { az: but.az, el: but.el, d: but.d * 1.3 }); v.t.copy(but.t); } }
+    // Recule jusqu'à ce que tout le tracé tienne à l'écran, hors bandeau du bas
+    const essai = new T.PerspectiveCamera(42, 1, 20, 90000);
+    function cadrer(r, tout) {
+      if (!S) return; vol = null; surVol(false);
+      const P = r ? r.pts : !tout && R.length ? R.flatMap(q => q.pts) : null, b = new T.Box3(), w = boite.clientWidth || 1, H = boite.clientHeight || 1, bas = document.body.classList.contains('grand') ? 110 : 26;
+      if (P) b.setFromPoints(P); else b.set(new T.Vector3(-S.W * .32, 0, -S.H * .32), new T.Vector3(S.W * .32, (S.max - S.min) * EX * .5, S.H * .32));
+      b.getCenter(but.t); const pts = P ? P.filter((_, i) => i % 6 === 0) : [0, 1, 2, 3].map(i => new T.Vector3(i & 1 ? b.max.x : b.min.x, b.min.y, i & 2 ? b.max.z : b.min.z)), q = new T.Vector3();
+      essai.aspect = w / H; essai.updateProjectionMatrix();
+      const mesure = d => { essai.position.set(but.t.x + Math.sin(but.az) * Math.cos(but.el) * d, but.t.y + Math.sin(but.el) * d, but.t.z + Math.cos(but.az) * Math.cos(but.el) * d); essai.lookAt(but.t); essai.updateMatrixWorld(); const m = [1, 1, -1, -1]; for (const k of pts) { q.copy(k).project(essai); if (q.z > 1) return null; m[0] = Math.min(m[0], q.x); m[1] = Math.min(m[1], q.y); m[2] = Math.max(m[2], q.x); m[3] = Math.max(m[3], q.y); } return m; };
+      const y0 = -1 + 2 * bas / H, y1 = 1 - 2 * 24 / H, x1 = 1 - 2 * 16 / w; let d = 1200;
+      // Quelques passes : recentrer, puis ajuster la distance
+      for (let k = 0; k < 4; k++) {
+        for (d = 1200; d < lim(); d *= 1.06) { const m = mesure(d); if (m && m[2] - m[0] < 2 * x1 && m[3] - m[1] < y1 - y0) break; }
+        const m = mesure(d); if (!m) break; const h2 = Math.tan(21 * RAD) * d, dx = (m[0] + m[2]) / 2 * h2 * w / H, dy = ((m[1] + m[3]) / 2 - (y0 + y1) / 2) * h2 / Math.sin(but.el), c = Math.cos(but.az), n = Math.sin(but.az);
+        but.t.x += dx * c - dy * n; but.t.z += -dx * n - dy * c;
+      }
+      but.d = Math.min(lim(), d * 1.04);
+      if (tout) { Object.assign(v, { az: but.az, el: but.el, d: but.d * 1.3 }); v.t.copy(but.t); }
+    }
     let surVol = () => {}, av = 0, pr = 0, fige = 0; const lim = () => S ? Math.max(S.W, S.H) * 1.8 : 14000;
     const doigts = new Map(); let ec = 0;
     const glisse = (dx, dy) => { const k = v.d / cv.clientHeight * .8, c = Math.cos(but.az), s = Math.sin(but.az); but.t.x = Math.max(-S.W / 2, Math.min(S.W / 2, but.t.x - (dx * c + dy * s) * k)); but.t.z = Math.max(-S.H / 2, Math.min(S.H / 2, but.t.z - (-dx * s + dy * c) * k)); };
@@ -181,9 +199,9 @@
     }
     requestAnimationFrame(tour);
     return {
-      secteur, contient, depart, parcours, choisir, tout: () => { but.el = .7; cadrer(null); }, dessus: o => { but.el = o ? 1.54 : .7; if (o) but.az = 0; },
+      secteur, contient, depart, recadrer: () => cadrer(R[sel] || null), parcours, choisir, tout: () => { but.el = .7; cadrer(null); }, dessus: o => { but.el = o ? 1.54 : .7; if (o) but.az = 0; cadrer(R[sel] || null); },
       survoler: f => { surVol = f; if (sel < 0) return; if (vol) return cadrer(R[sel]); vol = { d: 0 }; f(true); }, curseur: d => { av = d; fige = performance.now() + 4000; },
-      alleger: (o, info = () => {}) => { leger = o; if (!S) return; peau(); if (!o && !S.decore) decorer(jeton, S.b.map(x => x.toFixed(4)).join(), info).catch(() => info('')); }, get etat() { return S && { decor: !!S.tex, betes: S.betes.length, parcours: R.length, etiquettes: etiq.length }; },
+      alleger: (o, info = () => {}) => { leger = o; if (!S) return; peau(); if (!o && !S.decore) decorer(jeton, S.b.map(x => x.toFixed(4)).join(), info).catch(() => info('')); }, get etat() { return S && { visible: R[sel] ? R[sel].pts.filter(k => { const q = k.clone().project(cam); return Math.abs(q.x) < 1 && Math.abs(q.y) < 1; }).length / R[sel].pts.length : null, decor: !!S.tex, betes: S.betes.length, parcours: R.length, etiquettes: etiq.length }; },
     };
   }
   root.Scene3D = { creer };

@@ -45,6 +45,18 @@
     c = c.map(v => +v.toFixed(5)); change({ centre: c, nom }); V('lieu').value = nom; scene?.depart(c);
     if (!(precis && scene?.contient(boite(c, 1500)))) { vider(); await montrer(boite(c, 5000)); }
   }
+  // Carte en grand : on passe d'un parcours à l'autre sans quitter la carte
+  function fiche() {
+    const l = visibles(), p = l.find(p => p.n === sel); V('fiche').hidden = !l.length; V('fiche').style.setProperty('--c', p ? p.couleur : '');
+    V('fiches').innerHTML = p ? `<b>Parcours ${p.n} : ${fr(p.km, 1)} km, ${fr(p.plus)} m D+</b><small>${fr(p.route * 100)} % de route. Voir le détail</small>` : `<b>${l.length} parcours</b><small>Voir la liste</small>`;
+  }
+  const grand = o => { document.body.classList.toggle('grand', o); V('grand').setAttribute('aria-pressed', o); V('grand').textContent = o ? 'Réduire' : 'Agrandir'; if (o) fiche(); requestAnimationFrame(() => scene?.recadrer()); };
+  V('grand').onclick = () => { if (document.body.classList.contains('grand')) history.back(); else { history.pushState({ grand: 1 }, ''); grand(true); } };
+  addEventListener('popstate', e => grand(!!e.state?.grand)); // le bouton retour d'Android réduit la carte
+  if (history.state?.grand) history.replaceState(null, '');
+  addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('grand')) history.back(); });
+  const voisin = d => { const n = visibles().length, i = visibles().findIndex(p => p.n === sel); if (n) choisir(i < 0 ? (d > 0 ? 0 : n - 1) : (i + d + n) % n); };
+  V('prec').onclick = () => voisin(-1); V('suiv').onclick = () => voisin(1); V('fiches').onclick = () => { onglet('p'); history.back(); };
   function vider() { res = []; sel = -1; scene?.parcours([]); V('liste').replaceChildren(); V('detail').replaceChildren(); V('vol').hidden = true; V('titre').hidden = V('resume').hidden = false; V('titre').textContent = 'Parcours'; V('resume').textContent = 'Choisis tes réglages, puis lance la recherche.'; }
 
   // Recherche de lieu
@@ -113,7 +125,7 @@
   }
   function choisir(i) {
     const p = visibles()[i]; if (!p) return; sel = p.n; onglet('p'); scene?.choisir(i); V('vol').hidden = !scene;
-    $$('.k').forEach(b => { b.hidden = +b.dataset.n === sel; });
+    fiche(); $$('.k').forEach(b => { b.hidden = +b.dataset.n === sel; });
     detail(p);
   }
   const BLOC = { echauffement: 'Échauffement', liaison: 'Entre les côtes', retour: 'Retour', boucle: 'Boucle' };

@@ -7,19 +7,21 @@
 <meta name="theme-color" content="#15302a">
 <title>Traces trail</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2315302a'/><path d='M4 25 13 9l5 8 3-4 7 12z' fill='%23e8431a'/></svg>">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <div id="vue">
   <canvas aria-label="Carte 3D du secteur. Un appui place le départ ou choisit un parcours."></canvas>
   <div class="noms" aria-hidden="true"></div>
   <div class="outils">
+    <button id="grand" aria-pressed="false">Agrandir</button>
     <button id="vol" hidden>Survoler</button>
     <button id="dessus" aria-pressed="false">Dessus</button>
     <button id="recad">Recadrer</button>
     <button id="leger" aria-pressed="false">Allégé</button>
   </div>
   <div id="etatCarte" role="status" hidden></div>
+  <div id="fiche" hidden><button id="prec" aria-label="Parcours précédent">‹</button><button id="fiches"></button><button id="suiv" aria-label="Parcours suivant">›</button></div>
   <div id="src">IGN, © contributeurs OpenStreetMap</div>
 </div>
 <main>
@@ -65,9 +67,9 @@
 </main>
 <nav><button data-n="r" aria-pressed="true">Réglages</button><button data-n="p" aria-pressed="false">Parcours</button></nav>
 <script src="vendor/three.min.js"></script>
-<script src="parcours.js"></script>
-<script src="cache.js"></script>
-<script src="scene.js"></script>
-<script src="app.js"></script>
+<script src="parcours.js?v=3"></script>
+<script src="cache.js?v=3"></script>
+<script src="scene.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
