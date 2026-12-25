@@ -1,0 +1,190 @@
+// Vue 3D : relief, forêts, eau et bâtiments réels (IGN), animaux au hasard, parcours superposés.
+(function (root) {
+  const M = 111195, RAD = Math.PI / 180, EX = 1.35, T = root.THREE;
+  const WFS = 'https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&SRSNAME=EPSG:4326&SORTBY=cleabs&COUNT=5000&TYPENAMES=BDTOPO_V3:';
+  const WMS = 'https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&CRS=CRS:84&STYLES=';
+  const json = async u => { const r = await fetch(u); if (!r.ok) throw new Error('IGN ' + r.status); return (await r.json()).features; };
+  const couche = (nom, champs, b) => Cache.garder(`d:${nom}:${b}`, async () => (await json(`${WFS}${nom}&PROPERTYNAME=geometrie,${champs}&BBOX=${b},urn:ogc:def:crs:OGC:1.3:CRS84`)).map(f => [f.properties, f.geometry]));
+  const polys = g => !g ? [] : g.type === 'MultiPolygon' ? g.coordinates : g.type === 'Polygon' ? [g.coordinates] : [];
+  const lignes = g => !g ? [] : g.type === 'MultiLineString' ? g.coordinates : g.type === 'LineString' ? [g.coordinates] : [];
+
+  function creer(boite, { surChoix, surPoint }) {
+    const cv = boite.querySelector('canvas'), noms = boite.querySelector('.noms');
+    const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const rd = new T.WebGLRenderer({ canvas: cv, antialias: true });
+    const sc = new T.Scene(); sc.background = new T.Color('#bfe0f2'); sc.fog = new T.Fog('#cfe6f2', 1, 2);
+    const cam = new T.PerspectiveCamera(42, 1, 20, 90000);
+    sc.add(new T.HemisphereLight('#ffffff', '#8c9a78', 2.1)); const so = new T.DirectionalLight('#fff1d6', 1.7); so.position.set(-3000, 4500, -2500); sc.add(so);
+    let S = null, leger = false, R = [], sel = -1, etiq = [], jeton = 0, vol = null, garde = false, posee = null, actif = true;
+    const O = new T.Object3D(), vent = { value: 0 };
+    const v = { t: new T.Vector3(), az: -.5, el: .7, d: 9000 }, but = { t: new T.Vector3(), az: -.5, el: .7, d: 9000 };
+    const gP = new T.Group(); sc.add(gP);
+    const jeter = g => { g.traverse(m => { m.geometry?.dispose(); if (m.material) { m.material.map?.dispose(); m.material.dispose(); } m.dispose?.(); }); g.parent?.remove(g); };
+
+    const alt = (x, y) => { const s = S, a = Math.min(s.nx - 1.001, Math.max(0, (x / s.W + .5) * (s.nx - 1))), b = Math.min(s.ny - 1.001, Math.max(0, (y / s.H + .5) * (s.ny - 1))), i = a | 0, j = b | 0, u = a - i, w = b - j, g = (m, n) => s.z[n * s.nx + m]; return (g(i, j) * (1 - u) + g(i + 1, j) * u) * (1 - w) + (g(i, j + 1) * (1 - u) + g(i + 1, j + 1) * u) * w; };
+    const h = (x, y) => (alt(x, y) - S.base) * EX;
+    const loc = p => [(p[0] - S.c[0]) * S.kx, (S.c[1] - p[1]) * M];
+    const contient = b => S && b[0] >= S.b[0] && b[1] >= S.b[1] && b[2] <= S.b[2] && b[3] <= S.b[3];
+
+    // Relief d'abord, décor ensuite : la carte est utilisable en une ou deux secondes
+    async function secteur(b, info = () => {}) {
+      const moi = ++jeton, c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], kx = M * Math.cos(c[1] * RAD), W = (b[2] - b[0]) * kx, H = (b[3] - b[1]) * M;
+      const nx = Math.round(200 * Math.min(1, W / H)) + 30, ny = Math.round(200 * Math.min(1, H / W)) + 30, bb = b.map(x => x.toFixed(4)).join();
+      info('Chargement du relief');
+      const z = await Cache.garder(`z:${bb}:${nx}`, async () => {
+        const r = await fetch(`${WMS}&LAYERS=ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES&FORMAT=image/x-bil;bits=32&WIDTH=${nx}&HEIGHT=${ny}&BBOX=${bb}`);
+        if (!r.ok || /xml/.test(r.headers.get('content-type') || '')) throw new Error('Relief indisponible');
+        return new Float32Array(await r.arrayBuffer());
+      });
+      if (moi !== jeton) return false;
+      let min = Infinity, max = -Infinity; for (const q of z) if (q > -100) { min = Math.min(min, q); max = Math.max(max, q); }
+      if (!isFinite(min)) throw new Error('Pas de relief ici : ce secteur est hors de France.');
+      for (let i = 0; i < z.length; i++) if (!(z[i] > -100)) z[i] = min;
+      if (S) { jeter(S.g); noms.replaceChildren(); etiq = []; }
+      S = { b, c, kx, W, H, nx, ny, z, base: min, min, max, g: new T.Group(), deco: new T.Group(), betes: [], ois: [], nuages: [], eau: null };
+      S.g.add(S.deco); S.deco.visible = !leger; sc.add(S.g);
+      const L = Math.max(W, H); sc.fog.near = L * .9; sc.fog.far = L * 2.4;
+      const geo = new T.PlaneGeometry(W, H, nx - 1, ny - 1); geo.rotateX(-Math.PI / 2);
+      { const p = geo.attributes.position, col = [], k = new T.Color(), a = new T.Color('#9fc279'), d = new T.Color('#d8cf9a'); for (let i = 0; i < p.count; i++) { p.setY(i, (z[i] - min) * EX); k.copy(a).lerp(d, Math.min(1, Math.max(0, (z[i] - 550) / 650))); col.push(k.r, k.g, k.b); } geo.setAttribute('color', new T.Float32BufferAttribute(col, 3)); geo.computeVertexNormals(); }
+      S.sol = new T.Mesh(geo, new T.MeshLambertMaterial({ vertexColors: true })); S.g.add(S.sol);
+      { // tranche du terrain
+        const q = [], yb = -Math.max(200, L * .03), add = (x1, y1, x2, y2) => { const a = h(x1, y1), e = h(x2, y2); q.push(x1, a, y1, x1, yb, y1, x2, e, y2, x2, e, y2, x1, yb, y1, x2, yb, y2); }, w = W / 2, k = H / 2, n = 100;
+        for (let i = 0; i < n; i++) { const a = -w + W * i / n, e = a + W / n, f = -k + H * i / n, g = f + H / n; add(a, k, e, k); add(e, -k, a, -k); add(-w, f, -w, g); add(w, g, w, f); }
+        const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(q, 3)); g.computeVertexNormals(); S.g.add(new T.Mesh(g, new T.MeshLambertMaterial({ color: '#8a745a', side: 2 })));
+      }
+      cadrer(null, true); if (posee) depart(posee);
+      if (!leger) decorer(moi, bb, info).catch(e => { console.warn(e); if (moi === jeton) info(''); }); else info('');
+      return true;
+    }
+
+    async function decorer(moi, bb, info) {
+      const s = S; if (s.decore) return; s.decore = true; info('Chargement du décor');
+      const { W, H, b } = s, grand = Math.max(W, H) > 17000, rien = () => [], TW = 1500, TH = Math.round(TW * H / W), P = p => [((p[0] - b[0]) / (b[2] - b[0])) * TW, ((b[3] - p[1]) / (b[3] - b[1])) * TH];
+      const oro = couche('detail_orographique', 'nature,toponyme', bb).catch(rien), hab = couche('zone_d_habitation', 'nature,toponyme,importance', bb).catch(rien), eauP = couche('surface_hydrographique', 'nature', bb).catch(rien);
+      const etiqueter = async () => {
+        const l = [];
+        for (const [q, g] of await hab) if (q.toponyme && +q.importance <= 4) { const p = polys(g)[0]?.[0]; if (p) l.push([q.toponyme, p[0], +q.importance, 'v']); }
+        for (const [q, g] of await oro) if (q.toponyme && /Sommet|Col/.test(q.nature)) { let p = g.coordinates; while (Array.isArray(p[0])) p = p[0]; l.push([q.toponyme, p, 5, 's']); }
+        if (moi !== jeton) return; l.sort((x, y) => x[2] - y[2]);
+        for (const [n, p, , t] of l.slice(0, 45)) { const [x, y] = loc(p); if (Math.abs(x) > W / 2 || Math.abs(y) > H / 2) continue; const e = document.createElement('span'); e.textContent = n; e.className = t; noms.append(e); etiq.push({ e, p: new T.Vector3(x, h(x, y) + 70, y) }); }
+      };
+      if (grand) { // grands parcours : photo aérienne drapée, sans arbres
+        const img = await Cache.garder(`o:${bb}`, async () => { const r = await fetch(`${WMS}&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&FORMAT=image/jpeg&WIDTH=${W > H ? 2048 : Math.round(2048 * W / H)}&HEIGHT=${W > H ? Math.round(2048 * H / W) : 2048}&BBOX=${bb}`); if (!r.ok) throw new Error('photo'); return r.blob(); });
+        const i = await createImageBitmap(img); if (moi !== jeton) return;
+        const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.filter = 'brightness(1.35) saturate(1.2)'; x.drawImage(i, 0, 0);
+        habiller(s, c); nuages(s); await etiqueter(); info(''); return;
+      }
+      const [veg, eau, riv, bat, rts] = await Promise.all([
+        couche('zone_de_vegetation', 'nature', bb).catch(rien), eauP, couche('troncon_hydrographique', 'nature,persistance,cpx_toponyme_de_cours_d_eau', bb).catch(rien), couche('batiment', 'hauteur', bb).catch(rien),
+        Promise.all(Parcours.tuiles(s.c, Math.max(W, H) / 2).map(t => Cache.ign(t).catch(rien))).then(l => l.flat())]);
+      if (moi !== jeton) return;
+      // Sol peint : prairie, chaumes, forêts, eau et chemins, avec ombrage
+      const base = document.createElement('canvas'); base.width = s.nx; base.height = s.ny; { const x = base.getContext('2d'), im = x.createImageData(s.nx, s.ny), dx = W / s.nx, dy = H / s.ny, g = (i, j) => s.z[Math.min(s.ny - 1, Math.max(0, j)) * s.nx + Math.min(s.nx - 1, Math.max(0, i))];
+        for (let j = 0; j < s.ny; j++) for (let i = 0; i < s.nx; i++) { const gx = (g(i + 1, j) - g(i - 1, j)) / dx / 2, gy = (g(i, j + 1) - g(i, j - 1)) / dy / 2, nz = 1 / Math.sqrt(1 + gx * gx + gy * gy), o = .64 + .5 * Math.min(1.2, Math.max(0, (gx * .55 + gy * .45 + .72) * nz)), t = Math.min(1, Math.max(0, (g(i, j) - 750) / 500)), k = (j * s.nx + i) * 4; im.data[k] = (158 + 45 * t) * o; im.data[k + 1] = (196 + 3 * t) * o; im.data[k + 2] = (116 + 8 * t) * o; im.data[k + 3] = 255; } x.putImageData(im, 0, 0); }
+      const c = document.createElement('canvas'); c.width = TW; c.height = TH; const x = c.getContext('2d'); x.drawImage(base, 0, 0, TW, TH);
+      const mk = document.createElement('canvas'), mw = mk.width = Math.round(W / 14), mh = mk.height = Math.round(H / 14), mx = mk.getContext('2d', { willReadFrequently: true });
+      const anneau = (g, p, k = 1) => { g.beginPath(); for (const r of p) { r.forEach((q, i) => { const [a, e] = P(q); i ? g.lineTo(a * k, e * k) : g.moveTo(a * k, e * k); }); g.closePath(); } };
+      const types = [[/conif/, '#42704a', 1], [/feuillus/, '#68924e', 2], [/mixte|^Bois/, '#54804c', 3], [/ouverte/, '#87a660', 4]];
+      for (const [q, g] of veg) { const t = types.find(t => t[0].test(q.nature || '')); if (!t) continue; for (const p of polys(g)) { anneau(x, p); x.globalAlpha = .72; x.fillStyle = t[1]; x.fill('evenodd'); anneau(mx, p, mw / TW); mx.fillStyle = `rgb(${t[2] * 60},0,0)`; mx.fill('evenodd'); } }
+      x.globalAlpha = 1; x.fillStyle = '#3e86b0'; for (const [, g] of eau) for (const p of polys(g)) { anneau(x, p); x.fill('evenodd'); anneau(mx, p, mw / TW); mx.fillStyle = '#000'; mx.fill('evenodd'); }
+      x.lineJoin = x.lineCap = 'round'; mx.strokeStyle = '#000'; mx.lineWidth = 1.3; const mpp = TW / W;
+      const trait = (g, l, k = 1) => { g.beginPath(); l.forEach((q, i) => { const [a, e] = P(q); i ? g.lineTo(a * k, e * k) : g.moveTo(a * k, e * k); }); g.stroke(); };
+      for (const [, ty, , l] of rts) { if (ty === 2) { x.strokeStyle = '#787068'; x.lineWidth = Math.max(3, 24 * mpp); trait(x, l); } trait(mx, l, mw / TW); }
+      for (const [, ty, , l] of rts) { x.strokeStyle = ['#eee2be', '#e2d0a6', '#faf6ec'][ty]; x.lineWidth = Math.max(1.2, [7, 10, 16][ty] * mpp); trait(x, l); }
+      habiller(s, c); await new Promise(r => setTimeout(r)); if (moi !== jeton) return;
+      // Forêts
+      const mask = mx.getImageData(0, 0, mw, mh).data, type = (a, e) => { const i = Math.floor((a / W + .5) * mw), j = Math.floor((e / H + .5) * mh); return i < 0 || j < 0 || i >= mw || j >= mh ? 0 : Math.round(mask[(j * mw + i) * 4] / 60); };
+      const pas = Math.max(50, Math.sqrt(W * H * .55 / 11000)), A = [[], []];
+      for (let e = -H / 2 + 20; e < H / 2 - 20; e += pas) for (let a = -W / 2 + 20; a < W / 2 - 20; a += pas) { const p = a + (Math.random() - .5) * pas * .85, q = e + (Math.random() - .5) * pas * .85, t = type(p, q); if (!t || (t === 4 && Math.random() < .6)) continue; A[t === 1 || (t > 2 && Math.random() < .55) ? 0 : 1].push([p, q]); }
+      [[new T.ConeGeometry(13, 42, 6), '#2f6b45', 21], [new T.IcosahedronGeometry(15, 0), '#6d9b45', 17]].forEach(([g, col, dy], k) => {
+        if (!A[k].length) return; g.translate(0, dy, 0); const m = new T.MeshLambertMaterial({ flatShading: true });
+        m.onBeforeCompile = q => { q.uniforms.vent = vent; q.vertexShader = 'uniform float vent;\n' + q.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed.x+=sin(vent+instanceMatrix[3][0]*.01+instanceMatrix[3][2]*.013)*position.y*.045;'); };
+        const I = new T.InstancedMesh(g, m, A[k].length), q = new T.Color();
+        A[k].forEach(([a, e], i) => { const r = Math.random(), z = .75 + r * .6; O.position.set(a, h(a, e) - 3, e); O.scale.set(z, z * (.9 + r * .3), z); O.rotation.set(0, r * 6, 0); O.updateMatrix(); I.setMatrixAt(i, O.matrix); I.setColorAt(i, q.set(col).offsetHSL((r - .5) * .04, 0, (r - .5) * .1)); }); I.frustumCulled = false; s.deco.add(I);
+      });
+      // Bâtiments
+      const B = []; for (const [q, g] of bat) { const p = polys(g)[0]?.[0]; if (!p) continue; const l = p.map(loc); let ar = 0, k = 1, L = 0, mxx = 0, my = 0; for (let i = 1; i < l.length; i++) { ar += l[i - 1][0] * l[i][1] - l[i][0] * l[i - 1][1]; const d = Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]); if (d > L) { L = d; k = i; } mxx += l[i][0]; my += l[i][1]; } ar = Math.abs(ar) / 2; if (ar < 60) continue; mxx /= l.length - 1; my /= l.length - 1; if (Math.abs(mxx) > W / 2 || Math.abs(my) > H / 2) continue; B.push([mxx, my, L, Math.max(5, ar / L), q.hauteur || 6, Math.atan2(l[k][1] - l[k - 1][1], l[k][0] - l[k - 1][0])]); }
+      if (B.length) { const g = new T.BoxGeometry(1, 1, 1); g.translate(0, .5, 0); const t = new T.CylinderGeometry(.01, .72, 1, 4, 1); t.rotateY(Math.PI / 4); t.translate(0, .5, 0); const Mu = new T.InstancedMesh(g, new T.MeshLambertMaterial({ color: '#f1e6d2' }), B.length), To = new T.InstancedMesh(t, new T.MeshLambertMaterial({ color: '#a8492f', flatShading: true }), B.length); B.forEach(([a, e, l, w, ht, an], i) => { const k = 1.25; O.rotation.set(0, -an, 0); O.position.set(a, h(a, e) - 3, e); O.scale.set(l * k, ht * k + 3, w * k); O.updateMatrix(); Mu.setMatrixAt(i, O.matrix); O.position.y += ht * k + 3; O.scale.set(l * k * 1.1, ht * .8, w * k * 1.1); O.updateMatrix(); To.setMatrixAt(i, O.matrix); }); Mu.frustumCulled = To.frustumCulled = false; s.deco.add(Mu, To); }
+      rivieres(s, riv); nuages(s);
+      const pres = (a, e) => { for (const [i, j] of [[90, 0], [-90, 0], [0, 90], [0, -90]]) if (type(a + i, e + j)) return true; return false; }; betes(s, type, pres, B);
+      await etiqueter(); if (moi === jeton) info('');
+    }
+    function habiller(s, c) { const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; s.tex = t; peau(); }
+    function peau() { if (!S) return; const m = S.sol.material, t = !leger && S.tex ? S.tex : null; m.map = t; m.vertexColors = !t; m.needsUpdate = true; S.deco.visible = !leger; }
+    function rivieres(s, riv) {
+      const c = document.createElement('canvas'); c.width = 32; c.height = 256; const x = c.getContext('2d'); x.fillStyle = '#3d92c4'; x.fillRect(0, 0, 32, 256); for (let i = 0; i < 46; i++) { x.fillStyle = `rgba(${i % 3 ? '225,246,255' : '30,105,155'},${.25 + Math.random() * .5})`; x.fillRect(Math.random() * 30, Math.random() * 256, 2 + Math.random() * 3, 12 + Math.random() * 34); }
+      const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; s.eau = t; const V = [], U = [], I = [];
+      for (const [q, g] of riv) { if (q.persistance !== 'Permanent' || /buse/.test(q.nature || '')) continue; const n = q.cpx_toponyme_de_cours_d_eau || '', w = !n || /uisseau|Goutte|Rupt/i.test(n) ? 6 : 14;
+        for (let l0 of lignes(g)) { if ((l0[0][2] ?? 0) < (l0[l0.length - 1][2] ?? 0)) l0 = [...l0].reverse(); const p = l0.map(loc).filter(k => Math.abs(k[0]) < s.W / 2 - w && Math.abs(k[1]) < s.H / 2 - w); if (p.length < 2) continue; const l = [p[0]]; for (let i = 1; i < p.length; i++) { const a = p[i - 1], e = p[i], k = Math.ceil(Math.hypot(e[0] - a[0], e[1] - a[1]) / 24); for (let j = 1; j <= k; j++) l.push([a[0] + (e[0] - a[0]) * j / k, a[1] + (e[1] - a[1]) * j / k]); }
+          let d = 0; l.forEach((k, i) => { const a = l[Math.max(0, i - 1)], e = l[Math.min(l.length - 1, i + 1)], L = Math.hypot(e[0] - a[0], e[1] - a[1]) || 1, ox = -(e[1] - a[1]) / L * w, oy = (e[0] - a[0]) / L * w; if (i) d += Math.hypot(k[0] - l[i - 1][0], k[1] - l[i - 1][1]); const y = Math.max(h(k[0], k[1]), h(k[0] + ox, k[1] + oy), h(k[0] - ox, k[1] - oy)) + 4, m = V.length / 3; V.push(k[0] + ox, y, k[1] + oy, k[0] - ox, y, k[1] - oy); U.push(0, -d / 190, 1, -d / 190); if (i) I.push(m - 2, m - 1, m, m, m - 1, m + 1); }); } }
+      if (!I.length) return; const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(V, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setIndex(I); s.deco.add(new T.Mesh(g, new T.MeshBasicMaterial({ map: t, side: 2, polygonOffset: true, polygonOffsetFactor: -2 })));
+    }
+    function nuages(s) { const y = (s.max - s.min) * EX + 420; for (let i = 0; i < 9; i++) { const g = new T.Group(), k = Math.max(1, Math.max(s.W, s.H) / 9000); for (let j = 0; j < 5; j++) { const m = new T.Mesh(new T.IcosahedronGeometry(90 + Math.random() * 70, 1), new T.MeshLambertMaterial({ color: '#fff', transparent: true, opacity: .78, flatShading: true })); m.position.set(j * 115 - 230, (j % 2) * 35, Math.random() * 120 - 60); m.scale.y = .5; g.add(m); } g.scale.setScalar(k); g.position.set((Math.random() - .5) * s.W, y + (i % 3) * 160, (Math.random() - .5) * s.H); s.nuages.push(g); s.deco.add(g); } }
+    function betes(s, type, pres, B) {
+      const bo = (g, c, d, p) => { const m = new T.Mesh(new T.BoxGeometry(...d), new T.MeshLambertMaterial({ color: c })); m.position.set(...p); g.add(m); };
+      const bete = t => { const g = new T.Group(), c = { vache: '#f4efe6', cerf: '#9a5b2c', sanglier: '#4a3b33' }[t], e = { vache: 9, cerf: 13, sanglier: 6 }[t]; bo(g, c, [22, 11, 10], [0, e + 5, 0]); for (const x of [-8, 8]) for (const z of [-3.5, 3.5]) bo(g, c, [2.6, e, 2.6], [x, e / 2, z]); if (t === 'cerf') { bo(g, c, [5, 13, 5], [11, e + 14, 0]); for (const z of [-4, 4]) bo(g, '#e0c9a0', [2, 12, 2], [12, e + 27, z]); } bo(g, c, [9, 7, 7], [t === 'cerf' ? 15 : 14, e + { vache: 9, cerf: 19, sanglier: 5 }[t], 0]); if (t === 'vache') bo(g, '#3a2a22', [9, 11.4, 10.4], [-3, e + 5, 0]); return g; };
+      const loin = (x, y) => B.every(b => Math.abs(b[0] - x) > 80 || Math.abs(b[1] - y) > 80);
+      for (const [t, n] of [['vache', 16], ['cerf', 9], ['sanglier', 6]]) for (let k = 0, e = 0; k < n && e < 1500; e++) { const x = (Math.random() - .5) * s.W * .92, y = (Math.random() - .5) * s.H * .92; if (type(x, y) || (t === 'vache' ? pres(x, y) : !pres(x, y)) || Math.hypot(h(x + 30, y) - h(x - 30, y), h(x, y + 30) - h(x, y - 30)) / 60 > .3 || !loin(x, y)) continue; const g = bete(t); s.deco.add(g); s.betes.push({ g, x, y, x0: x, y0: y, a: Math.random() * 6.3, p: Math.random() * 8, v: t === 'vache' ? 3 : 7 }); k++; }
+      for (let f = 0; f < 3; f++) { const cx = (Math.random() - .5) * s.W * .6, cy = (Math.random() - .5) * s.H * .6, ra = 350 + Math.random() * 500; for (let i = 0; i < (f ? 6 : 1); i++) { const g = new T.Group(), al = [-1, 1].map(k => { const q = new T.BufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute([10, 0, 0, -8, 0, 0, -4, 0, k * (f ? 26 : 42)], 3)); const m = new T.Mesh(q, new T.MeshBasicMaterial({ color: f ? '#22303a' : '#5b3a22', side: 2 })); g.add(m); return m; }); s.deco.add(g); const r = Math.ceil(i / 2); s.ois.push({ g, al, cx, cy, ra: ra + (i % 2 ? 1 : -1) * r * 26, d: r * 30 / ra, v: f ? .16 : .1, z: h(cx, cy) + 520 + f * 60, s: f ? 9 : 2.5 }); } }
+    }
+
+    // ---------- Parcours ----------
+    const pt = q => { const [x, y] = loc(q); return new T.Vector3(x, h(x, y) + 12 + ep() * .4, y); }, ep = () => Math.max(8, Math.max(S.W, S.H) / 900);
+    const pin = new T.Group(); { const c = new T.Mesh(new T.ConeGeometry(34, 110, 12), new T.MeshBasicMaterial({ color: '#15302a' })); c.rotation.x = Math.PI; c.position.y = 55; const s = new T.Mesh(new T.SphereGeometry(40, 16, 12), new T.MeshBasicMaterial({ color: '#fff' })); s.position.y = 120; pin.add(c, s); pin.visible = false; sc.add(pin); }
+    const boule = new T.Group(); { const a = new T.Mesh(new T.SphereGeometry(34, 16, 12), new T.MeshBasicMaterial({ color: '#fff' })), b = new T.Mesh(new T.SphereGeometry(24, 16, 12), new T.MeshBasicMaterial({ color: '#15302a', depthTest: false })); b.renderOrder = 7; boule.add(a, b); boule.visible = false; sc.add(boule); }
+    function depart(p) { posee = p; if (!S) return; const [x, y] = loc(p); pin.position.set(x, h(x, y), y); pin.visible = true; }
+    const ligne = (p, r) => { const l = [p[0]]; for (const q of p) if (q.distanceTo(l[l.length - 1]) > 22) l.push(q); if (l.length < 2) l.push(p[p.length - 1].clone().addScalar(.1)); return new T.TubeGeometry(new T.CatmullRomCurve3(l, false, 'centripetal'), Math.max(4, Math.min(1600, l.length * 2)), r, 5); };
+    function parcours(l) {
+      for (const r of R) jeter(r.g); vol = null; boule.visible = false;
+      R = l.map(p => { const pts = p.pts.map(pt), cum = [0]; for (let i = 1; i < p.pts.length; i++) cum.push(cum[i - 1] + Parcours.dist(p.pts[i - 1], p.pts[i])); const g = new T.Group(), fin = new T.Group(); fin.add(new T.Mesh(ligne(pts, ep() * 1.9), new T.MeshBasicMaterial({ color: '#fff', side: T.BackSide })), new T.Mesh(ligne(pts, ep() * 1.25), new T.MeshBasicMaterial({ color: p.couleur, fog: false }))); g.add(fin); gP.add(g); return { p, pts, cum, L: cum[cum.length - 1], g, fin, fort: null }; }); sel = -1;
+    }
+    function choisir(i, cadre = true) {
+      sel = i; vol = null;
+      R.forEach((r, k) => { const a = k === i; r.fin.visible = !a; r.fin.children[0].visible = i < 0; r.fin.children[1].material.opacity = i < 0 ? 1 : .55; r.fin.children[1].material.transparent = i >= 0; r.fin.children[1].material.needsUpdate = true; if (r.fort) { jeter(r.fort); r.fort = null; } if (a) { const e = ep(), c = r.p.couleur, m = (g, o) => new T.Mesh(g, new T.MeshBasicMaterial(o)), g = r.fort = new T.Group(), t = ligne(r.pts, e * 1.25); const x = m(t, { color: c, transparent: true, opacity: .35, depthTest: false, depthWrite: false }); x.renderOrder = 5; g.add(m(ligne(r.pts, e * 1.75), { color: '#fff', side: T.BackSide }), m(t, { color: c }), x); r.p.blocs.forEach(b => { if (b.nom === 'cote') g.add(m(ligne(r.pts.slice(b.debut, b.fin + 1), e * 2.1), { color: '#ffd21f' })); }); r.g.add(g); } });
+      boule.visible = i >= 0; av = 0; if (cadre) cadrer(i < 0 ? null : R[i]);
+    }
+    const place = (r, d) => { let a = 0, b = r.cum.length - 1; while (a < b) { const m = (a + b) >> 1; r.cum[m] < d ? a = m + 1 : b = m; } const i = Math.max(1, a), u = (d - r.cum[i - 1]) / ((r.cum[i] - r.cum[i - 1]) || 1); return r.pts[i - 1].clone().lerp(r.pts[i], Math.min(1, Math.max(0, u))); };
+
+    // ---------- Caméra ----------
+    function cadrer(r, tout) { if (!S) return; vol = null; surVol(false); const P = r ? r.pts : !tout && R.length ? R.flatMap(q => q.pts) : null, b = new T.Box3(), as = Math.max(.5, cam.aspect); if (P) b.setFromPoints(P); else b.set(new T.Vector3(-S.W * .32, 0, -S.H * .32), new T.Vector3(S.W * .32, (S.max - S.min) * EX * .5, S.H * .32)); const s = b.getSize(new T.Vector3()); b.getCenter(but.t); but.d = Math.max(s.x / as, s.z * .8, 1500) * (r ? 1.2 : 1.45) + 500; if (tout) { Object.assign(v, { az: but.az, el: but.el, d: but.d * 1.3 }); v.t.copy(but.t); } }
+    let surVol = () => {}, av = 0, pr = 0, fige = 0; const lim = () => S ? Math.max(S.W, S.H) * 1.8 : 14000;
+    const doigts = new Map(); let ec = 0;
+    const glisse = (dx, dy) => { const k = v.d / cv.clientHeight * .8, c = Math.cos(but.az), s = Math.sin(but.az); but.t.x = Math.max(-S.W / 2, Math.min(S.W / 2, but.t.x - (dx * c + dy * s) * k)); but.t.z = Math.max(-S.H / 2, Math.min(S.H / 2, but.t.z - (-dx * s + dy * c) * k)); };
+    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); doigts.set(e.pointerId, [e.clientX, e.clientY, e.clientX, e.clientY, doigts.size]); if (vol) { vol = null; surVol(false); } ec = 0; });
+    cv.addEventListener('pointermove', e => { const p = doigts.get(e.pointerId); if (!p || !S) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; if (doigts.size === 1) { if (e.buttons === 2 || e.shiftKey) glisse(dx, dy); else { but.az -= dx * .006; but.el = Math.max(.16, Math.min(1.54, but.el + dy * .005)); } } else { const [a, b] = [...doigts.values()], n = Math.hypot(a[0] - b[0], a[1] - b[1]); a[4] = b[4] = 9; if (ec) but.d = Math.max(600, Math.min(lim(), but.d * ec / n)); ec = n; glisse(dx / 2, dy / 2); } });
+    const fin = e => {
+      const p = doigts.get(e.pointerId); doigts.delete(e.pointerId); ec = 0;
+      if (!p || !S || e.type !== 'pointerup' || p[4] || Math.hypot(p[0] - p[2], p[1] - p[3]) > 7) return;
+      const r = cv.getBoundingClientRect();
+      let m = 24, j = -1; R.forEach((x, i) => { for (let k = 0; k < x.pts.length; k += 2) { const q = x.pts[k].clone().project(cam), d = Math.hypot((q.x + 1) / 2 * r.width + r.left - e.clientX, (1 - q.y) / 2 * r.height + r.top - e.clientY); if (q.z < 1 && d < m) { m = d; j = i; } } });
+      if (j >= 0) return surChoix(j);
+      const ra = new T.Raycaster(); ra.setFromCamera(new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), cam); const i = ra.intersectObject(S.sol)[0]; if (i) surPoint([S.c[0] + i.point.x / S.kx, S.c[1] - i.point.z / M]);
+    };
+    cv.addEventListener('pointerup', fin); cv.addEventListener('pointercancel', fin); cv.addEventListener('contextmenu', e => e.preventDefault());
+    cv.addEventListener('wheel', e => { e.preventDefault(); vol = null; surVol(false); but.d = Math.max(600, Math.min(lim(), but.d * Math.exp(e.deltaY * .001))); }, { passive: false });
+
+    function etiquettes() { const w = cv.clientWidth, H = cv.clientHeight, pl = []; for (const k of etiq) { const q = k.p.clone().project(cam), x = (q.x + 1) / 2 * w, y = (1 - q.y) / 2 * H, l = k.e.textContent.length * 7.5, ok = q.z < 1 && x > l / 2 && x < w - l / 2 && y > 10 && y < H - 30 && !(x + l / 2 > w - 104 && y < 160) && pl.length < 16 && pl.every(r => Math.abs(r[0] - x) > (r[2] + l) / 2 + 6 || Math.abs(r[1] - y) > 19); k.e.style.visibility = ok ? 'visible' : 'hidden'; if (ok) { pl.push([x, y, l]); k.e.style.transform = `translate(${x - l / 2}px,${y - 10}px)`; } } }
+    function tour(t) {
+      requestAnimationFrame(tour); if (!actif || document.hidden) return; const dt = Math.min(.05, (t - pr) / 1000 || 0); pr = t;
+      const w = boite.clientWidth, H = boite.clientHeight, cl = w + 'x' + H + leger; if (!w || !H) return; if (cv.dataset.t !== cl) { cv.dataset.t = cl; rd.setPixelRatio(leger ? 1 : Math.min(2, devicePixelRatio)); rd.setSize(w, H, false); cam.aspect = w / H; cam.updateProjectionMatrix(); }
+      if (S) {
+        if (!calme && !leger) { vent.value += dt * 1.6; if (S.eau) S.eau.offset.y = (S.eau.offset.y + dt * .28) % 1; S.nuages.forEach((n, i) => { n.position.x += dt * (16 + i * 2); if (n.position.x > S.W / 2 + 400) n.position.x = -S.W / 2 - 400; n.visible = !R.length && v.d > 3500 && v.el < 1.3; });
+          S.betes.forEach(b => { b.p -= dt; if (b.p < -4) { b.p = 3 + Math.random() * 7; b.a = Math.hypot(b.x - b.x0, b.y - b.y0) > 60 ? Math.atan2(b.y0 - b.y, b.x0 - b.x) : Math.random() * 6.3; } if (b.p < 0) { b.x += Math.cos(b.a) * b.v * dt; b.y += Math.sin(b.a) * b.v * dt; } b.g.position.set(b.x, h(b.x, b.y) + (b.p < 0 ? Math.abs(Math.sin(t / 160)) * 1.5 : 0), b.y); b.g.rotation.y = -b.a; });
+          S.ois.forEach(o => { const a = t / 1000 * o.v - o.d; o.g.position.set(o.cx + Math.cos(a) * o.ra, o.z + Math.sin(a * 3) * 25, o.cy + Math.sin(a) * o.ra); o.g.rotation.y = -a - Math.PI / 2; const k = Math.sin(t / 1000 * o.s + o.d * 9) * .5 + .12; o.al[0].rotation.x = k; o.al[1].rotation.x = -k; }); }
+        const r = R[sel];
+        if (r) { if (vol) { vol.d += dt * Math.max(230, r.L / 90); if (vol.d >= r.L) cadrer(r); else { av = vol.d; const a = place(r, vol.d), b = place(r, Math.min(r.L, vol.d + 450)); but.t.copy(a); const c = Math.atan2(a.x - b.x, a.z - b.z); but.az += Math.atan2(Math.sin(c - but.az), Math.cos(c - but.az)) * Math.min(1, dt * .9); but.el = .5; but.d = 1500; } } else if (!calme && t > fige) av += dt * Math.max(170, r.L / 70); if (av > r.L) av = 0; boule.position.copy(place(r, av)); boule.scale.setScalar(Math.max(.6, v.d / 6000)); }
+        pin.scale.setScalar(Math.max(.6, v.d / 7000));
+        const f = 1 - Math.exp(-dt * (vol ? 3 : 5)); v.t.lerp(but.t, f); for (const k of ['az', 'el', 'd']) v[k] += (but[k] - v[k]) * f; cam.position.set(v.t.x + Math.sin(v.az) * Math.cos(v.el) * v.d, v.t.y + Math.sin(v.el) * v.d, v.t.z + Math.cos(v.az) * Math.cos(v.el) * v.d);
+        const sol = h(Math.max(-S.W / 2, Math.min(S.W / 2, cam.position.x)), Math.max(-S.H / 2, Math.min(S.H / 2, cam.position.z))) + 120; if (cam.position.y < sol) cam.position.y = sol; cam.lookAt(v.t);
+      }
+      rd.render(sc, cam); if (S) etiquettes();
+    }
+    requestAnimationFrame(tour);
+    return {
+      secteur, contient, depart, parcours, choisir, tout: () => { but.el = .7; cadrer(null); }, dessus: o => { but.el = o ? 1.54 : .7; if (o) but.az = 0; },
+      survoler: f => { surVol = f; if (sel < 0) return; if (vol) return cadrer(R[sel]); vol = { d: 0 }; f(true); }, curseur: d => { av = d; fige = performance.now() + 4000; },
+      alleger: (o, info = () => {}) => { leger = o; if (!S) return; peau(); if (!o && !S.decore) decorer(jeton, S.b.map(x => x.toFixed(4)).join(), info).catch(() => info('')); }, get etat() { return S && { decor: !!S.tex, betes: S.betes.length, parcours: R.length, etiquettes: etiq.length }; },
+    };
+  }
+  root.Scene3D = { creer };
+})(self);

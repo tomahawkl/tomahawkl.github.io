@@ -1,0 +1,18 @@
+// Cache local partagé par la page et le calcul : les secteurs déjà vus se rouvrent vite, même sans réseau.
+(function (root) {
+  const base = new Promise(ok => { try { const r = indexedDB.open('trail-secteurs', 2); r.onupgradeneeded = () => { if (r.result.objectStoreNames.contains('t')) r.result.deleteObjectStore('t'); r.result.createObjectStore('t'); }; r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); ok(r.result); }; r.onerror = r.onblocked = () => ok(null); } catch { ok(null); } });
+  const op = async (mode, f) => { const b = await base; if (!b) return null; return new Promise(ok => { try { const t = b.transaction('t', mode), q = f(t.objectStore('t')); q.onsuccess = () => ok(q.result); q.onerror = t.onabort = () => ok(null); } catch { ok(null); } }); };
+  const AGE = 90 * 864e5;
+  // Rend la donnée en cache si elle est récente, sinon la charge ; en cas de panne, une donnée ancienne vaut mieux que rien
+  async function garder(cle, charger) {
+    const c = await op('readonly', s => s.get(cle));
+    if (c && Date.now() - c.d < AGE) return c.v;
+    try { const v = await charger(); await op('readwrite', s => s.put({ v, d: Date.now() }, cle)); return v; }
+    catch (e) { if (c && e.name !== 'AbortError') return c.v; throw e; }
+  }
+  root.Cache = {
+    garder, vider: () => op('readwrite', s => s.clear()),
+    ign: (t, signal) => garder('ign:' + t.cle, () => root.Parcours.lireIGN(t, signal)),
+    osm: (b, signal) => garder('osm:' + b.join(), () => root.Parcours.lireOSM(b, signal)),
+  };
+})(typeof self !== 'undefined' ? self : globalThis);

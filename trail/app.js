@@ -1,0 +1,156 @@
+(() => {
+  const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)], V = s => $('#' + s);
+  const M = 111195, fr = (n, d = 0) => n.toLocaleString('fr-FR', { maximumFractionDigits: d, minimumFractionDigits: d });
+  const COULEURS = ['#e8431a', '#1769d2', '#8a2be2', '#d4147f', '#00808a', '#b35a00', '#4338ca', '#c01f2e', '#0f7a4d', '#7a4a2b', '#a100a8', '#005f9e', '#e0701b', '#5b6b00', '#3b3f46'];
+  const CRIT = [['seance', 'Séance'], ['distance', 'Distance'], ['dplus', 'D+'], ['route', 'Route']];
+  const MANQUE = { distance: 'distance', dplus: 'dénivelé', route: 'trop de route', echauffement: 'échauffement vallonné', liaison: 'pas plat entre les côtes', retour: 'retour vallonné', montee: 'une montée plus grosse que les côtes de la séance' };
+  const dire = m => m === 'route' && E.sport === 'course' ? 'pas assez de route' : MANQUE[m];
+  const critere = m => ['distance', 'dplus', 'route'].includes(m) ? m : 'seance';
+  const NIV = [['frequente', 'Fréquenté', '#0f7a4d'], ['balise', 'Balisé', '#4aa36b'], ['connu', 'Connu', '#d9b13b'], ['a_verifier', 'À vérifier', '#d4551f']];
+
+  // ---------- Réglages, gardés sur l'appareil ----------
+  const DEFAUT = { nom: 'Saint-Dié-des-Vosges', centre: [6.9497, 48.2889], rayon: 3, sport: 'trail', km: 12, dmin: 200, dmax: 400, route: 10, tech: false, seance: false, ech: 20, nbc: 2, lmin: 300, lmax: 500, pmin: 10, pmax: 15, ret: 15, rep: true, allure: 6.5, exig: { seance: 1, distance: 1, dplus: 1, route: 1 }, leger: navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '') };
+  let E = structuredClone(DEFAUT);
+  try { const s = JSON.parse(localStorage.getItem('trail-reglages')); if (s) E = { ...E, ...s, exig: { ...E.exig, ...s.exig } }; } catch { /* réglages illisibles : valeurs par défaut */ }
+  const garder = () => { try { localStorage.setItem('trail-reglages', JSON.stringify(E)); } catch { /* stockage refusé */ } };
+  const CURS = { rayon: v => v ? '± ' + fr(v, v % 1 ? 1 : 0) + ' km' : 'Ce point précis', km: v => v + ' km', route: v => v + ' %' };
+  const NOMBRES = ['dmin', 'dmax', 'ech', 'nbc', 'lmin', 'lmax', 'pmin', 'pmax', 'ret', 'allure'];
+
+  V('exig').innerHTML = CRIT.map(([k, n]) => `<div class="cr" data-k="${k}"><span>${n}</span><div class="s" data-e="${k}">${['Exigé', 'Souhaité', 'Peu importe'].map((t, i) => `<button type="button" data-v="${2 - i}">${t}</button>`).join('')}</div></div>`).join('');
+  function peindre() {
+    for (const k in CURS) { V(k).value = E[k]; $(`output[for=${k}]`).textContent = CURS[k](E[k]); }
+    for (const k of NOMBRES) if (document.activeElement !== V(k)) V(k).value = E[k];
+    for (const k of ['tech', 'seance', 'rep']) V(k).checked = E[k];
+    $$('[data-c=sport] button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === E.sport));
+    $$('[data-si]').forEach(e => e.hidden = e.dataset.si !== E.sport);
+    V('seanceDetail').hidden = !E.seance; $('[data-k=seance]').hidden = !E.seance;
+    $$('[data-e]').forEach(s => [...s.children].forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === E.exig[s.dataset.e])));
+    if (document.activeElement !== V('lieu')) V('lieu').value = E.nom;
+    V('leger').setAttribute('aria-pressed', !!E.leger);
+  }
+  const change = o => { Object.assign(E, o); garder(); peindre(); };
+  for (const k in CURS) V(k).oninput = e => change({ [k]: +e.target.value });
+  for (const k of NOMBRES) V(k).onchange = e => { const i = e.target, v = parseFloat(i.value.replace(',', '.')); i.blur(); change(isFinite(v) ? { [k]: Math.min(+i.max, Math.max(+i.min, v)) } : {}); };
+  for (const k of ['tech', 'seance', 'rep']) V(k).onchange = e => change({ [k]: e.target.checked });
+  $$('[data-c=sport] button').forEach(b => b.onclick = () => change({ sport: b.dataset.v }));
+  $$('[data-e] button').forEach(b => b.onclick = () => change({ exig: { ...E.exig, [b.parentNode.dataset.e]: +b.dataset.v } }));
+
+  // ---------- Carte ----------
+  let scene = null, res = [], sel = -1, tous = false;
+  const info = t => { V('etatCarte').textContent = t; V('etatCarte').hidden = !t; };
+  const boite = (c, m) => { const y = m / M, x = y / Math.cos(c[1] * Math.PI / 180); return [c[0] - x, c[1] - y, c[0] + x, c[1] + y]; };
+  try { scene = Scene3D.creer(V('vue'), { surChoix: i => choisir(i), surPoint: p => { if (document.body.dataset.o === 'r') partir(p, 'Point sur la carte', true); } }); } catch (e) { console.warn(e); info('La carte 3D ne démarre pas sur ce navigateur. La recherche fonctionne quand même.'); }
+  const montrer = async b => { if (!scene) return; try { await scene.secteur(b, info); } catch (e) { info(/France/.test(e.message) ? e.message : 'Carte indisponible : vérifie le réseau.'); } };
+  async function partir(c, nom, precis) {
+    c = c.map(v => +v.toFixed(5)); change({ centre: c, nom }); V('lieu').value = nom; scene?.depart(c);
+    if (!(precis && scene?.contient(boite(c, 1500)))) { vider(); await montrer(boite(c, 5000)); }
+  }
+  function vider() { res = []; sel = -1; scene?.parcours([]); V('liste').replaceChildren(); V('detail').replaceChildren(); V('vol').hidden = true; V('titre').hidden = V('resume').hidden = false; V('titre').textContent = 'Parcours'; V('resume').textContent = 'Choisis tes réglages, puis lance la recherche.'; }
+
+  // Recherche de lieu
+  let minut, tour = 0;
+  V('lieu').oninput = e => {
+    clearTimeout(minut); const q = e.target.value.trim(), t = ++tour; if (q.length < 3) return V('props').hidden = true;
+    minut = setTimeout(async () => {
+      try {
+        const r = await fetch('https://data.geopf.fr/geocodage/search?index=poi,address&limit=6&q=' + encodeURIComponent(q)); if (!r.ok) throw 0; const l = (await r.json()).features; if (t !== tour) return;
+        const vus = new Set(); V('props').replaceChildren(...l.map(f => { const p = f.properties, un = x => Array.isArray(x) ? x[0] : x, n = p.label || [un(p.name) || un(p.toponym), un(p.city), un(p.postcode)].filter((x, i, a) => x && a.indexOf(x) === i).join(', '); if (vus.has(n)) return null; vus.add(n); const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.onclick = () => { V('props').hidden = true; partir(f.geometry.coordinates, n); }; return b; }).filter(Boolean));
+        if (!l.length) V('props').textContent = 'Aucun lieu trouvé.'; V('props').hidden = false;
+      } catch { if (t === tour) { V('props').textContent = 'Recherche indisponible.'; V('props').hidden = false; } }
+    }, 300);
+  };
+  V('lieu').onfocus = e => e.target.select();
+  V('lieu').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); V('props').querySelector('button')?.click(); e.target.blur(); } };
+  V('ici').onclick = () => { if (!navigator.geolocation) return erreur('Position indisponible sur cet appareil.'); info('Recherche de ta position'); navigator.geolocation.getCurrentPosition(p => { info(''); partir([p.coords.longitude, p.coords.latitude], 'Ma position'); }, () => { info(''); erreur("Position refusée ou introuvable. Autorise-la dans le navigateur, ou choisis un lieu."); }, { enableHighAccuracy: true, timeout: 15000 }); };
+
+  // ---------- Recherche de parcours ----------
+  let ouvrier = null, id = 0;
+  const erreur = t => { V('err').textContent = t; V('err').hidden = !t; };
+  const onglet = o => { document.body.dataset.o = o; $$('[data-o]').forEach(e => { if (e !== document.body) e.hidden = e.dataset.o !== o; }); $$('nav button').forEach(b => b.setAttribute('aria-pressed', b.dataset.n === o)); $('main').scrollTop = 0; };
+  $$('nav button').forEach(b => b.onclick = () => onglet(b.dataset.n));
+  function demande() {
+    if (E.dmin > E.dmax) throw 'Le dénivelé minimum dépasse le maximum.';
+    if (E.seance && (E.lmin >= E.lmax || E.pmin >= E.pmax)) throw 'Longueur et pente des côtes : le minimum doit être plus petit que le maximum.';
+    const kmE = E.ech / E.allure, kmR = E.ret / E.allure;
+    if (E.seance && kmE + kmR + E.nbc * E.lmin / 1000 > E.km) throw `La séance ne tient pas dans ${E.km} km : augmente la distance ou réduis la séance.`;
+    return { sport: E.sport, centre: E.centre, rayon: E.rayon * 1000, km: E.km, dplus: [E.dmin, E.dmax], routeMax: E.route / 100, nb: 15, eviterTechnique: E.sport === 'trail' && E.tech, exigences: E.exig, graine: 1 + Math.floor(Math.random() * 1e6),
+      seance: E.seance ? { echauffement: Math.max(.3, kmE), retour: kmR, nb: Math.round(E.nbc), lmin: E.lmin, lmax: E.lmax, pmin: E.pmin / 100, pmax: E.pmax / 100, repeter: E.rep } : null };
+  }
+  const attendre = o => { V('attente').hidden = !o; V('go').disabled = o; };
+  V('reglages').onsubmit = e => {
+    e.preventDefault(); if (V('go').disabled) return; document.activeElement?.blur(); let d; try { d = demande(); erreur(''); } catch (t) { return erreur(String(t)); }
+    vider(); V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
+    const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js'); }
+    ouvrier.onerror = () => { ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
+    ouvrier.onmessage = async ({ data }) => {
+      if (data.id !== id) return;
+      if (data.type === 'suivi') { $('progress').value = data.texte.startsWith('Chargement') ? data.part * .5 : .5 + data.part * .5; V('etape').textContent = data.texte; return; }
+      if (data.type === 'erreur') return rate(data.message);
+      attendre(false); res = data.parcours.map((p, i) => ({ ...p, n: i + 1, couleur: COULEURS[i % 15], balisage: data.balisage, d: d }));
+      res.forEach(p => { p.hors = p.manque.some(m => E.exig[critere(m)] === 2); }); tous = res.every(p => p.hors);
+      lister();
+      const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const p of res) for (const q of p.pts) { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); }
+      const kx = Math.cos(b[1] * Math.PI / 180), g = Math.max((b[2] - b[0]) * kx, b[3] - b[1]) * .06 + .003; b[0] -= g / kx; b[2] += g / kx; b[1] -= g; b[3] += g;
+      if (!scene) return; if (!scene.contient(b)) { info('Chargement du relief'); await montrer(b); } if (moi !== id) return; dessiner(); 
+    };
+    ouvrier.postMessage({ id: moi, demande: d });
+  };
+  V('stop').onclick = () => { id++; ouvrier?.terminate(); ouvrier = null; attendre(false); vider(); onglet('r'); };
+
+  const visibles = () => res.filter(p => tous || !p.hors);
+  function dessiner() { try { scene?.parcours(visibles()); scene?.choisir(visibles().findIndex(p => p.n === sel)); } catch (e) { console.warn(e); } }
+  const duree = p => { const m = Math.round((p.km + p.plus / 100) * E.allure / 5) * 5; return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); };
+  function lister() {
+    const l = visibles(), c = res.length - res.filter(p => !p.hors).length, ok = l.filter(p => !p.manque.length).length;
+    V('titre').hidden = V('resume').hidden = false; V('titre').textContent = `${l.length} parcours`; V('resume').textContent = tous && c === res.length ? "Aucun ne respecte tout ce que tu exiges. Voici les plus proches." : `${!ok ? 'Aucun ne respecte' : ok > 1 ? ok + ' respectent' : '1 respecte'} toute ta demande. Appuie sur un parcours pour le voir.`;
+    V('liste').replaceChildren(...l.map((p) => {
+      const b = document.createElement('button'); b.className = 'k'; b.style.setProperty('--c', p.couleur); b.dataset.n = p.n;
+      b.innerHTML = `<b>${p.n}</b><b>${fr(p.km, 1)} km</b><b>${fr(p.plus)} m D+</b><small>${fr(p.route * 100)} % de route, environ ${duree(p)}${p.cotes.length ? ', côtes ' + p.cotes.map(c => fr(c.l) + ' m à ' + fr(c.p * 100) + ' %').join(' + ') : ''}</small>${p.manque.length ? `<span class="m">À savoir : ${p.manque.map(dire).join(', ')}</span>` : ''}`;
+      b.onclick = () => choisir(l.indexOf(p)); return b;
+    }));
+    if (c && c < res.length) { const b = document.createElement('button'); b.className = 'ch2'; b.textContent = tous ? 'Masquer ceux hors critères exigés' : `Voir aussi les ${c} hors critères exigés`; b.onclick = () => { tous = !tous; sel = -1; V('detail').replaceChildren(); lister(); dessiner(); }; V('liste').append(b); }
+  }
+  function choisir(i) {
+    const p = visibles()[i]; if (!p) return; sel = p.n; onglet('p'); scene?.choisir(i); V('vol').hidden = !scene;
+    $$('.k').forEach(b => { b.hidden = +b.dataset.n === sel; });
+    detail(p);
+  }
+  const BLOC = { echauffement: 'Échauffement', liaison: 'Entre les côtes', retour: 'Retour', boucle: 'Boucle' };
+  function detail(p) {
+    const cum = [0]; for (let i = 1; i < p.pts.length; i++) cum.push(cum[i - 1] + Parcours.dist(p.pts[i - 1], p.pts[i])); const L = cum[cum.length - 1];
+    const zs = p.pts.map(q => q[2]), a = Math.min(...zs), z = Math.max(...zs), h = Math.max(60, z - a), X = d => d / L * 1000, Y = v => 94 - (v - a) / h * 82, pas = Math.max(1, Math.floor(p.pts.length / 600));
+    const tr = (d, f) => { let s = ''; for (let i = d; i <= f; i += pas) s += `${X(cum[i]).toFixed(1)},${Y(zs[i]).toFixed(1)} `; return s + `${X(cum[f]).toFixed(1)},${Y(zs[f]).toFixed(1)}`; };
+    const cotes = p.blocs.filter(b => b.nom === 'cote'), aire = (d, f, c) => `<polygon points="${X(cum[d])},100 ${tr(d, f)} ${X(cum[f])},100" fill="${c}"/>`;
+    const conf = NIV.map(([k, n, c]) => [n, c, p.confiance[k] || 0]).filter(x => x[2] > .004), som = conf.reduce((s, x) => s + x[2], 0); let nc = 0;
+    const e = document.createElement('article'); e.style.setProperty('--c', p.couleur);
+    e.innerHTML = `<h1><i></i>Parcours ${p.n}</h1><div class="gros"><span><b>${fr(p.km, 1)}</b> km</span><span><b>${fr(p.plus)}</b> m D+</span><span><b>${duree(p)}</b> environ</span></div>
+      ${p.manque.length ? `<p class="avert">Pas entièrement respecté : ${p.manque.map(dire).join(', ')}.</p>` : ''}${p.coteRepetee ? '<p class="avert">Une même côte est répétée.</p>' : ''}
+      <svg class="profil" viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label="Profil, de ${fr(a)} à ${fr(z)} mètres d'altitude">${aire(0, zs.length - 1, '#cfdcc9')}${cotes.map(b => aire(b.debut, b.fin, '#ffd21f')).join('')}<polyline points="${tr(0, zs.length - 1)}" fill="none" stroke="${p.couleur}" stroke-width="2.5" vector-effect="non-scaling-stroke"/><line class="cur" y1="0" y2="100" stroke="#15302a" stroke-width="2" vector-effect="non-scaling-stroke" visibility="hidden"/></svg>
+      <p class="p lu">Altitude de ${fr(a)} à ${fr(z)} m. Glisse sur le profil pour te repérer.</p>
+      <a class="go gpx" role="button" tabindex="0" style="line-height:52px;border-radius:10px;text-decoration:none">Télécharger le GPX</a>
+      ${cotes.length ? `<h2>Déroulé</h2><ul class="blocs">${p.blocs.map(b => `<li><span>${b.nom === 'cote' ? 'Côte ' + ++nc : BLOC[b.nom]}</span><strong>${b.nom === 'cote' ? `${fr(b.l)} m à ${fr(b.p * 100)} %` : `${fr(b.long / 1000, 1)} km, ${fr(b.plus)} m D+`}</strong></li>`).join('')}</ul>` : ''}
+      <h2>Terrain</h2><div class="barre">${[['#8a5a2b', p.sentier], ['#d9bd86', p.chemin], ['#787068', p.route]].map(([c, v]) => `<i style="background:${c};width:${v * 100}%"></i>`).join('')}</div><ul class="leg"><li><i style="background:#8a5a2b"></i>Sentier ${fr(p.sentier * 100)} %</li><li><i style="background:#d9bd86"></i>Chemin ${fr(p.chemin * 100)} %</li><li><i style="background:#787068"></i>Route ${fr(p.route * 100)} %</li></ul>
+      ${som > .02 ? `<h2>Confiance dans les sentiers et chemins</h2>${p.balisage ? `<div class="barre">${conf.map(([, c, v]) => `<i style="background:${c};width:${v / som * 100}%"></i>`).join('')}</div><ul class="leg">${conf.map(([n, c, v]) => `<li><i style="background:${c}"></i>${n} ${fr(v / som * 100)} %</li>`).join('')}</ul><p class="p">Indice d'après deux cartes et le balisage. Il ne garantit pas qu'un chemin est ouvert.</p>` : '<p class="p">Balisage indisponible pour cette recherche : confiance non évaluée.</p>'}` : ''}
+      <button class="ch2 rt">Revoir tous les parcours</button><h2>Les autres parcours</h2>`;
+    V('detail').replaceChildren(e); $('main').scrollTop = 0; V('titre').hidden = V('resume').hidden = true;
+    const g = e.querySelector('.gpx'); g.href = URL.createObjectURL(new Blob([gpx(p)], { type: 'application/gpx+xml' })); g.download = `${E.nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').slice(0, 24).replace(/-$/, '')}-${Math.round(p.km)}km-${Math.round(p.plus)}m-${p.n}.gpx`;
+    e.querySelector('.rt').onclick = () => { sel = -1; V('vol').hidden = true; V('detail').replaceChildren(); lister(); scene?.choisir(-1); };
+    const s = e.querySelector('svg'), cu = e.querySelector('.cur'), lu = e.querySelector('.lu');
+    s.onpointermove = s.onpointerdown = ev => { const r = s.getBoundingClientRect(), d = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)) * L; let i = cum.findIndex(c => c >= d); if (i < 0) i = cum.length - 1; for (const k of ['x1', 'x2']) cu.setAttribute(k, X(d)); cu.setAttribute('visibility', 'visible'); lu.textContent = `Au km ${fr(d / 1000, 1)}, altitude ${fr(zs[i])} m`; scene?.curseur(d); };
+  }
+  const xml = s => s.replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]);
+  function gpx(p) {
+    const n = xml(`${E.nom} ${fr(p.km, 1)} km ${Math.round(p.plus)} m`), pts = p.pts.filter((q, i, a) => !i || i === a.length - 1 || q[0] !== a[i - 1][0] || q[1] !== a[i - 1][1]);
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Traces trail" xmlns="http://www.topografix.com/GPX/1/1">\n<metadata><name>${n}</name></metadata>\n<trk><name>${n}</name><trkseg>\n${pts.map(q => `<trkpt lat="${q[1]}" lon="${q[0]}"><ele>${q[2].toFixed(1)}</ele></trkpt>`).join('\n')}\n</trkseg></trk>\n</gpx>\n`;
+  }
+
+  // Outils de la carte
+  V('leger').onclick = () => { change({ leger: !E.leger }); scene?.alleger(E.leger, info); };
+  V('recad').onclick = () => { V('dessus').setAttribute('aria-pressed', false); const i = visibles().findIndex(p => p.n === sel); i >= 0 ? scene?.choisir(i) : scene?.tout(); };
+  V('dessus').onclick = e => { const o = e.target.getAttribute('aria-pressed') !== 'true'; e.target.setAttribute('aria-pressed', o); scene?.dessus(o); };
+  V('vol').onclick = () => scene?.survoler(o => { V('vol').textContent = o ? 'Arrêter' : 'Survoler'; });
+
+  peindre(); onglet('r'); vider(); scene?.alleger(E.leger); scene?.depart(E.centre); montrer(boite(E.centre, 5000));
+  self.__trail = { get etat() { return { scene: scene?.etat, n: res.length }; } };
+})();
