@@ -166,10 +166,16 @@
       if (tout) { Object.assign(v, { az: but.az, el: but.el, d: but.d * 1.3 }); v.t.copy(but.t); }
     }
     let surVol = () => {}, av = 0, pr = 0, fige = 0; const lim = () => S ? Math.max(S.W, S.H) * 1.8 : 14000;
-    const doigts = new Map(); let ec = 0;
-    const glisse = (dx, dy) => { const k = v.d / cv.clientHeight * .8, c = Math.cos(but.az), s = Math.sin(but.az); but.t.x = Math.max(-S.W / 2, Math.min(S.W / 2, but.t.x - (dx * c + dy * s) * k)); but.t.z = Math.max(-S.H / 2, Math.min(S.H / 2, but.t.z - (-dx * s + dy * c) * k)); };
-    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); doigts.set(e.pointerId, [e.clientX, e.clientY, e.clientX, e.clientY, doigts.size]); if (vol) { vol = null; surVol(false); } ec = 0; });
-    cv.addEventListener('pointermove', e => { const p = doigts.get(e.pointerId); if (!p || !S) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; if (doigts.size === 1) { if (e.buttons === 2 || e.shiftKey) glisse(dx, dy); else { but.az -= dx * .006; but.el = Math.max(.16, Math.min(1.54, but.el + dy * .005)); } } else { const [a, b] = [...doigts.values()], n = Math.hypot(a[0] - b[0], a[1] - b[1]); a[4] = b[4] = 9; if (ec) but.d = Math.max(600, Math.min(lim(), but.d * ec / n)); ec = n; glisse(dx / 2, dy / 2); } });
+    const doigts = new Map(); let ec = 0, an = 0; // écart et angle entre les deux doigts
+    const tourner = (a, e) => { but.az += a; but.el = Math.max(.16, Math.min(1.54, but.el + e)); };
+    const glisse = (dx, dy) => { dy /= Math.max(.35, Math.sin(but.el)); const k = v.d / cv.clientHeight * .8, c = Math.cos(but.az), s = Math.sin(but.az); but.t.x = Math.max(-S.W / 2, Math.min(S.W / 2, but.t.x - (dx * c + dy * s) * k)); but.t.z = Math.max(-S.H / 2, Math.min(S.H / 2, but.t.z - (-dx * s + dy * c) * k)); };
+    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); doigts.set(e.pointerId, [e.clientX, e.clientY, e.clientX, e.clientY, doigts.size]); if (vol) { vol = null; surVol(false); } ec = 0; if (doigts.size === 2) { const [a, b] = [...doigts.values()]; ec = Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])); an = Math.atan2(b[1] - a[1], b[0] - a[0]); } });
+    cv.addEventListener('pointermove', e => { const p = doigts.get(e.pointerId); if (!p || !S) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; 
+      if (doigts.size === 1) { if (e.buttons === 2 || e.shiftKey) tourner(-dx * .006, dy * .005); else glisse(dx, dy); return; }
+      // Deux doigts : écarter pour zoomer, tourner pour pivoter, monter ou descendre ensemble pour incliner
+      const [a, b] = [...doigts.values()], n = Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])), g = Math.atan2(b[1] - a[1], b[0] - a[0]); a[4] = b[4] = 9;
+      if (ec) { but.d = Math.max(600, Math.min(lim(), but.d * ec / n)); tourner(Math.atan2(Math.sin(g - an), Math.cos(g - an)), dy / 2 * .006); } ec = n; an = g;
+    });
     const fin = e => {
       const p = doigts.get(e.pointerId); doigts.delete(e.pointerId); ec = 0;
       if (!p || !S || e.type !== 'pointerup' || p[4] || Math.hypot(p[0] - p[2], p[1] - p[3]) > 7) return;
@@ -192,7 +198,7 @@
         const r = R[sel];
         if (r) { if (vol) { vol.d += dt * Math.max(230, r.L / 90); if (vol.d >= r.L) cadrer(r); else { av = vol.d; const a = place(r, vol.d), b = place(r, Math.min(r.L, vol.d + 450)); but.t.copy(a); const c = Math.atan2(a.x - b.x, a.z - b.z); but.az += Math.atan2(Math.sin(c - but.az), Math.cos(c - but.az)) * Math.min(1, dt * .9); but.el = .5; but.d = 1500; } } else if (!calme && t > fige) av += dt * Math.max(170, r.L / 70); if (av > r.L) av = 0; boule.position.copy(place(r, av)); boule.scale.setScalar(Math.max(.6, v.d / 6000)); }
         pin.scale.setScalar(Math.max(.6, v.d / 7000));
-        const f = 1 - Math.exp(-dt * (vol ? 3 : 5)); v.t.lerp(but.t, f); for (const k of ['az', 'el', 'd']) v[k] += (but[k] - v[k]) * f; cam.position.set(v.t.x + Math.sin(v.az) * Math.cos(v.el) * v.d, v.t.y + Math.sin(v.el) * v.d, v.t.z + Math.cos(v.az) * Math.cos(v.el) * v.d);
+        const f = 1 - Math.exp(-dt * (vol ? 3 : doigts.size ? 16 : 5)); v.t.lerp(but.t, f); for (const k of ['az', 'el', 'd']) v[k] += (but[k] - v[k]) * f; cam.position.set(v.t.x + Math.sin(v.az) * Math.cos(v.el) * v.d, v.t.y + Math.sin(v.el) * v.d, v.t.z + Math.cos(v.az) * Math.cos(v.el) * v.d);
         const sol = h(Math.max(-S.W / 2, Math.min(S.W / 2, cam.position.x)), Math.max(-S.H / 2, Math.min(S.H / 2, cam.position.z))) + 120; if (cam.position.y < sol) cam.position.y = sol; cam.lookAt(v.t);
       }
       rd.render(sc, cam); if (S) etiquettes();
@@ -201,7 +207,7 @@
     return {
       secteur, contient, depart, recadrer: () => cadrer(R[sel] || null), parcours, choisir, tout: () => { but.el = .7; cadrer(null); }, dessus: o => { but.el = o ? 1.54 : .7; if (o) but.az = 0; cadrer(R[sel] || null); },
       survoler: f => { surVol = f; if (sel < 0) return; if (vol) return cadrer(R[sel]); vol = { d: 0 }; f(true); }, curseur: d => { av = d; fige = performance.now() + 4000; },
-      alleger: (o, info = () => {}) => { leger = o; if (!S) return; peau(); if (!o && !S.decore) decorer(jeton, S.b.map(x => x.toFixed(4)).join(), info).catch(() => info('')); }, get etat() { return S && { visible: R[sel] ? R[sel].pts.filter(k => { const q = k.clone().project(cam); return Math.abs(q.x) < 1 && Math.abs(q.y) < 1; }).length / R[sel].pts.length : null, decor: !!S.tex, betes: S.betes.length, parcours: R.length, etiquettes: etiq.length }; },
+      alleger: (o, info = () => {}) => { leger = o; if (!S) return; peau(); if (!o && !S.decore) decorer(jeton, S.b.map(x => x.toFixed(4)).join(), info).catch(() => info('')); }, get etat() { return S && { vue: { az: but.az, el: but.el, d: but.d, x: but.t.x, z: but.t.z }, visible: R[sel] ? R[sel].pts.filter(k => { const q = k.clone().project(cam); return Math.abs(q.x) < 1 && Math.abs(q.y) < 1; }).length / R[sel].pts.length : null, decor: !!S.tex, betes: S.betes.length, parcours: R.length, etiquettes: etiq.length }; },
     };
   }
   root.Scene3D = { creer };
