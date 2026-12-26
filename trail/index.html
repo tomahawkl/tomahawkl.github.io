@@ -9,7 +9,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2315302a'/><path d='M4 25 13 9l5 8 3-4 7 12z' fill='%23e5481d'/></svg>">
 <link rel="preload" href="vendor/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css?v=1">
-<link rel="stylesheet" href="style.css?v=26">
+<link rel="stylesheet" href="style.css?v=27">
 </head>
 <body>
 <div id="vue">
@@ -21,7 +21,7 @@
     <button id="recad" aria-label="Recadrer" title="Recadrer"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3"/><circle cx="12" cy="12" r="2.500"/></svg></button>
     <button id="calques" aria-expanded="false" aria-controls="styles" aria-label="Style de carte" title="Style de carte"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4 8.500 4.500L12 13 3.500 8.500zM4 12.500l8 4.300 8-4.300M4 16.500l8 4.300 8-4.300"/></svg></button>
   </div>
-  <div id="styles" hidden role="group" aria-label="Style de carte"><button data-v="nature"><i></i>Nature</button><button data-v="topo"><i></i>Topo</button><button data-v="nuit"><i></i>Nuit</button><button data-v="satellite"><i></i>Satellite</button></div>
+  <div id="styles" hidden role="group" aria-label="Style de carte"><button data-v="nature"><i></i>Nature</button><button data-v="topo"><i></i>Topo</button><button data-v="nuit"><i></i>Nuit</button><button data-v="satellite"><i></i>Satellite</button><label id="trLbl"><span>Transparence du tracé</span><output for="transp"></output><input type="range" id="transp" min="0" max="80" step="10"></label></div>
   <button id="vol" hidden aria-pressed="false" aria-label="Survoler le parcours" title="Survoler le parcours"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path class="ag" d="M8 5.500v13l10.500-6.500z" fill="currentColor"/><path class="re" d="M8 6v12M16 6v12"/></svg></button>
   <svg id="viseur" hidden viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="15"/><path d="M24 2v14M24 32v14M2 24h14M32 24h14"/><circle class="c" cx="24" cy="24" r="2"/></svg>
   <div id="valider" hidden><p>Déplace la carte pour mettre le viseur sur ton départ. Deux doigts pour zoomer.</p><div class="s" id="fondPlan"><button data-v="plan">Plan</button><button data-v="photo">Photo</button></div><div class="deux"><button id="nonPoint" class="ch2">Annuler</button><button id="okPoint" class="go">Partir d'ici</button></div></div>
@@ -39,6 +39,7 @@
   <form id="reglages" data-o="r" novalidate>
     <div class="tete"><h1>Ma sortie</h1><button type="button" class="lien" data-n="p" id="versP" hidden>Parcours<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
     <button type="button" class="ch2 pl" id="reprise" hidden></button>
+    <button type="button" class="ch2 pl" id="mesP" hidden></button>
     <h2><label for="lieu">Départ</label></h2>
     <div class="cherche"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg><input id="lieu" type="search" autocomplete="off" enterkeyhint="search" placeholder="Ville, lieu ou adresse avec numéro"><button type="button" id="ici" aria-label="Partir de ma position" title="Ma position"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.500" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div>
     <div id="props" hidden></div>
@@ -55,7 +56,8 @@
     <p class="p" data-si="course">Au moins 95 % de route goudronnée.</p>
 
     <div id="neufs" hidden><h2>Nouveauté</h2>
-    <div class="s" data-c="neuf"><button type="button" data-v="non">Peu importe</button><button type="button" data-v="inedit">Chemins inédits</button><button type="button" data-v="tuiles">Nouvelles tuiles</button></div><p class="p" id="neufDit"></p></div>
+    <div class="g"><label class="f c"><span>Inédit d'abord<small>Les chemins que tu n'as jamais courus</small></span><input type="checkbox" id="inedit"></label>
+    <label class="f c"><span>Nouvelles tuiles d'abord<small>Les carrés de carte où tu n'es jamais passé. Un rayon plus grand en donne davantage.</small></span><input type="checkbox" id="tuiles"></label></div><p class="p" id="neufDit"></p></div>
 
     <h2>Séance</h2>
     <div class="g"><label class="f c"><span>Suivre une séance avec des côtes</span><input type="checkbox" id="seance"></label>
@@ -99,12 +101,12 @@
 </main>
 </div>
 <script src="vendor/three.min.js"></script>
-<script src="parcours.js?v=26"></script>
-<script src="cache.js?v=26"></script>
-<script src="historique.js?v=26"></script>
-<script src="hors.js?v=26"></script>
-<script src="suivi.js?v=26"></script>
-<script type="module" src="scene.js?v=26"></script>
-<script defer src="app.js?v=26"></script>
+<script src="parcours.js?v=27"></script>
+<script src="cache.js?v=27"></script>
+<script src="historique.js?v=27"></script>
+<script src="hors.js?v=27"></script>
+<script src="suivi.js?v=27"></script>
+<script type="module" src="scene.js?v=27"></script>
+<script defer src="app.js?v=27"></script>
 </body>
 </html>

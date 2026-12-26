@@ -16,6 +16,7 @@ const vide = () => ({ type: 'FeatureCollection', features: [] });
 const s = ['get', 'symbo'], dans = (...l) => ['match', s, l, true, false], z = (...l) => ['interpolate', ['exponential', 1.5], ['zoom'], ...l], classe = ['slice', s, 0, 5];
 const rond = { layout: { 'line-cap': 'round', 'line-join': 'round' } }, vis = o => o ? 'visible' : 'none';
 // Description complète de la carte pour un style et un état donnés
+  const opTrace = a => ['case', ['boolean', ['feature-state', 'cache'], false], 0, a ?? 1];
 function style(nom, D, o) {
   const c = P[nom], C = [], ajout = (id, couche, type, paint, o = {}) => C.push({ id, source: 'ign', 'source-layer': couche, type, paint, ...o });
   C.push({ id: 'fond', type: 'background', paint: { 'background-color': c.fond } });
@@ -43,10 +44,13 @@ function style(nom, D, o) {
   C.push({ id: 'grille', type: 'line', source: 'grille', minzoom: 10.5, layout: { visibility: vis(o.carres) }, paint: { 'line-color': c.hist, 'line-opacity': .5, 'line-width': 1.2 } });
   C.push({ id: 'hist', type: 'line', source: 'hist', layout: { 'line-join': 'round', visibility: vis(o.traces) }, paint: { 'line-color': c.hist, 'line-opacity': .8, 'line-width': z(5, 1, 12, 1.8, 16, 4) } });
   // Parcours : liseré blanc, couleur, côtes de la séance
-  const etat = k => ['boolean', ['feature-state', k], false], op = ['case', etat('cache'), 0, 1];
-  C.push({ id: 'tr-bord', type: 'line', source: 'tr', filter: ['!', ['has', 'cote']], ...rond, paint: { 'line-color': '#fff', 'line-width': ['case', etat('fort'), 8, 6], 'line-opacity': op } });
+  const etat = k => ['boolean', ['feature-state', k], false], op = opTrace(o.alpha), GAP = ['case', etat('fort'), 4.4, 3]; // liseré posé autour et non dessous : la transparence laisse voir la carte
+  C.push({ id: 'tr-bord', type: 'line', source: 'tr', filter: ['!', ['has', 'cote']], ...rond, paint: { 'line-color': '#fff', 'line-gap-width': GAP, 'line-width': 1.7, 'line-opacity': op } });
   C.push({ id: 'tr', type: 'line', source: 'tr', filter: ['!', ['has', 'cote']], ...rond, paint: { 'line-color': ['get', 'couleur'], 'line-width': ['case', etat('fort'), 5, 3.6], 'line-opacity': op } });
-  C.push({ id: 'tr-cote', type: 'line', source: 'tr', filter: ['has', 'cote'], ...rond, paint: { 'line-color': '#ffc21a', 'line-width': 5.5, 'line-opacity': ['case', etat('fort'), 1, 0] } });
+  // Parcours ouvert : mêmes couleurs que son profil. Liseré sombre, les teintes claires se perdraient sur la carte ; jaune le long des côtes de la séance
+  C.push({ id: 'teinte-bord', type: 'line', source: 'teinte', filter: ['has', 'bord'], ...rond, paint: { 'line-color': ['case', ['has', 'cote'], '#ffc21a', '#15302a'], 'line-gap-width': 4.4, 'line-width': ['case', ['has', 'cote'], 3, 1.8], 'line-opacity': o.alpha ?? 1 } });
+  C.push({ id: 'teinte', type: 'line', source: 'teinte', filter: ['has', 'c'], layout: { 'line-join': 'round', 'line-cap': 'butt' }, paint: { 'line-color': ['get', 'c'], 'line-width': 5, 'line-opacity': o.alpha ?? 1 } });
+  C.push({ id: 'tr-cote', type: 'line', source: 'tr', filter: ['has', 'cote'], ...rond, paint: { 'line-color': '#ffc21a', 'line-width': 5.5, 'line-opacity': ['case', etat('fort'), o.alpha ?? 1, 0] } });
   C.push({ id: 'zones-f', type: 'fill', source: 'zones', paint: { 'fill-color': '#24573f', 'fill-opacity': .16 } }, { id: 'lien', type: 'line', source: 'lien', paint: { 'line-color': '#1668d6', 'line-width': 4, 'line-dasharray': [1.5, 1.5] } }, { id: 'zones', type: 'line', source: 'zones', paint: { 'line-color': c.jour && !c.photo ? '#24573f' : '#9fe0bd', 'line-width': 2, 'line-dasharray': [3, 2] } });
   if (!c.photo) C.push({ id: 'maisons', source: 'ign', 'source-layer': 'bati_surf', type: 'fill-extrusion', minzoom: 14, layout: { visibility: vis(!o.leger) }, filter: ['match', s, ['CIMETIERE_SURF', 'CIMETIERE_MILI_SURF', 'NECROPOLE_NATIONALE', 'BARRAGE_SURF', 'ECLUSE_SURF', 'RESERVOIR_EAU_SURF', 'PECHERIE_SURF'], false, true], paint: { 'fill-extrusion-color': c.mur, 'fill-extrusion-height': ['*', EX, ['match', ['slice', s, 0, 6], ['EGLISE', 'CHATEA', 'FORTIF'], 16, ['BATI_P', 'MAIRIE'], 10, ['BATI_C', 'BATI_I', 'HANGAR'], 8, 6.5]], 'fill-extrusion-opacity': .95 } });
   // Noms
@@ -62,7 +66,7 @@ function style(nom, D, o) {
   nom2('v2', 'toponyme_localite_ponc', ['commune 2 capitale', 'commune 2', 'TYPO_A_2', 'BAT_COMMUNE_2', 'BAT_COMMUNE-2', 'BAT_COMMUNE_2_T'], 16.5, { min: 4, police: 'Source Sans Pro Bold' });
   nom2('v1', 'toponyme_localite_ponc', ['commune 1', 'TYPO_A_1', 'BAT_COMMUNE_1', 'BAT_COMMUNE_1_T'], 18, { min: 3, police: 'Source Sans Pro Bold' });
   // Sens de course, sur le parcours choisi
-  C.push({ id: 'tr-fleche', type: 'symbol', source: 'sens', layout: { 'symbol-placement': 'line', 'symbol-spacing': 95, 'icon-image': ['concat', 'fleche-', ['get', 'couleur']], 'icon-size': .5, 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map' } });
+  C.push({ id: 'tr-fleche', type: 'symbol', source: 'sens', layout: { 'symbol-placement': 'line', 'symbol-spacing': 95, 'icon-image': ['concat', 'fleche-', ['get', 'couleur']], 'icon-size': .5, 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map' }, paint: { 'icon-opacity': Math.min(1, (o.alpha ?? 1) + .2) } });
   // Fonds du mode « placer un point »
   C.push({ id: 'viser-plan', type: 'raster', source: 'plan', layout: { visibility: 'none' } }, { id: 'viser-photo', type: 'raster', source: 'photo', layout: { visibility: 'none' }, paint: { 'raster-brightness-min': .06 } });
   const mnt = { type: 'raster-dem', tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, maxzoom: 13 };
@@ -72,7 +76,7 @@ function style(nom, D, o) {
       ign: { type: 'vector', tiles: ['https://data.geopf.fr/tms/1.0.0/PLAN.IGN/{z}/{x}/{y}.pbf'], maxzoom: 18 },
       photo: { type: 'raster', tiles: [WMTS('ORTHOIMAGERY.ORTHOPHOTOS') + '&FORMAT=image/jpeg'], tileSize: 256, maxzoom: 19 },
       plan: { type: 'raster', tiles: [WMTS('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2') + '&FORMAT=image/png'], tileSize: 256, maxzoom: 18 },
-      mnt, pente: mnt, hist: { type: 'geojson', data: D.hist, tolerance: .5 }, carres: { type: 'geojson', data: D.carres }, grille: { type: 'geojson', data: D.grille }, tr: { type: 'geojson', data: D.tr, tolerance: .2 }, sens: { type: 'geojson', data: D.sens, tolerance: .2 }, zones: { type: 'geojson', data: D.zones }, lien: { type: 'geojson', data: D.lien },
+      mnt, pente: mnt, hist: { type: 'geojson', data: D.hist, tolerance: .5 }, carres: { type: 'geojson', data: D.carres }, grille: { type: 'geojson', data: D.grille }, tr: { type: 'geojson', data: D.tr, tolerance: .2 }, teinte: { type: 'geojson', data: D.teinte, tolerance: .2 }, sens: { type: 'geojson', data: D.sens, tolerance: .2 }, zones: { type: 'geojson', data: D.zones }, lien: { type: 'geojson', data: D.lien },
     },
     terrain: { source: 'mnt', exaggeration: EX }, sky: { 'sky-color': c.ciel, 'horizon-color': c.brume, 'fog-color': c.brume, 'fog-ground-blend': .7, 'horizon-fog-blend': .6, 'sky-horizon-blend': .7 },
     light: { anchor: 'map', position: [1.2, 315, 45], intensity: .35 }, layers: C,
@@ -81,7 +85,7 @@ function style(nom, D, o) {
 
 function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, surFond = () => {}, surCarte, surTrace = () => {}, surCadre = () => {}, surSuivi = () => {}, style: nom0 = 'nature', leger: leger0 = false, centre = [2.6, 46.6] }) {
   let nom = P[nom0] ? nom0 : 'nature', leger = leger0, R = [], sel = -1, vol = null, posee = null, vise = null, cadre = false, suivi = null, edition = null, libre = false, pret = false, premier = true, base = null, cible = null, avant = null, aVerifier = 0, recues = 0;
-  const D = { hist: vide(), carres: vide(), grille: vide(), tr: vide(), sens: vide(), zones: vide(), lien: vide() }, opt = { traces: false, carres: false }, calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const D = { hist: vide(), carres: vide(), grille: vide(), tr: vide(), teinte: vide(), sens: vide(), zones: vide(), lien: vide() }, opt = { traces: false, carres: false, alpha: 1 }, calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const etatStyle = () => ({ ...opt, leger });
   const carte = new L.Map({ container: boite.querySelector('#carte'), style: style(nom, D, etatStyle()), center: centre, zoom: 12.4, pitch: 50, bearing: 28.6, maxPitch: 78, minZoom: 3, maxZoom: 18.5, attributionControl: false, clickTolerance: 7, boxZoom: false, canvasContextAttributes: { antialias: true }, pixelRatio: leger ? 1 : Math.min(2, devicePixelRatio) });
   const cv = carte.getCanvas(); cv.setAttribute('aria-label', "Carte 3D. Un appui place le départ ou choisit un parcours.");
@@ -112,9 +116,20 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, s
     const f = []; R.forEach((r, i) => { f.push(trait(i * 100 + 1, r.p.pts, { couleur: r.p.couleur })); r.p.blocs.filter(b => b.nom === 'cote').forEach((b, k) => f.push(trait(i * 100 + 2 + k, r.p.pts.slice(b.debut, b.fin + 1), { cote: 1 }))); });
     D.tr = { type: 'FeatureCollection', features: f }; carte.getSource('tr')?.setData(D.tr); tracer();
   }
+  // Couleurs du profil reportées sur la carte ; en suivi, une seule couleur franche se lit mieux
+  let teintes = null, teinteVue = null, teintePrete = false; // le tracé uni reste visible tant que les couleurs ne sont pas chargées
+  const teint = () => teintes && teintes.p === R[sel]?.p && !suivi && !vise && !cadre ? teintes : null;
+  function peindreTeinte() {
+    const t = teint(); if (t === teinteVue && t) return; if (!t || t.p !== teinteVue?.p) teintePrete = false; teinteVue = t; const r = R[sel], bout = (d, f) => [place(r, d), ...r.p.pts.filter((_, i) => r.cum[i] > d && r.cum[i] < f), place(r, f)];
+    D.teinte = t ? { type: 'FeatureCollection', features: [trait(1, r.p.pts, { bord: 1 }), ...r.p.blocs.filter(b => b.nom === 'cote').map((b, k) => trait(2 + k, r.p.pts.slice(b.debut, b.fin + 1), { bord: 1, cote: 1 })), ...t.l.map((b, k) => trait(100 + k, bout(b.d, b.f), { c: b.c }))] } : vide(); carte.getSource('teinte')?.setData(D.teinte);
+  }
+  carte.on('sourcedata', e => { if (e.sourceId === 'teinte' && !teintePrete && teint() && teinteVue && carte.isSourceLoaded('teinte')) { teintePrete = true; tracer(); } });
+  const teinter = (p, l) => { teintes = l ? { p, l } : null; tracer(); };
+  function transparence(v) { opt.alpha = 1 - v / 100; if (!carte.getLayer('tr')) return; for (const k of ['tr-bord', 'tr']) carte.setPaintProperty(k, 'line-opacity', opTrace(opt.alpha)); for (const k of ['teinte-bord', 'teinte']) carte.setPaintProperty(k, 'line-opacity', opt.alpha); carte.setPaintProperty('tr-cote', 'line-opacity', ['case', ['boolean', ['feature-state', 'fort'], false], opt.alpha, 0]); carte.setPaintProperty('tr-fleche', 'icon-opacity', Math.min(1, opt.alpha + .2)); }
   function tracer() {
-    if (carte.getSource('tr')) for (const f of D.tr.features) { const a = Math.floor(f.id / 100) === sel; carte.setFeatureState({ source: 'tr', id: f.id }, { fort: a && !vise && !cadre, cache: !!vise || cadre || (sel >= 0 && !a) }); }
-    const r = vise || cadre ? null : R[sel]; D.sens = r ? trait(1, suivi ? troncon(r, suivi.d) : r.p.pts, { couleur: r.p.couleur }) : vide(); if (r) fleche(r.p.couleur); carte.getSource('sens')?.setData(D.sens); decor.refaire();
+    if (carte.getSource('tr')) for (const f of D.tr.features) { const a = Math.floor(f.id / 100) === sel, t = a && teintePrete && !!teint(); carte.setFeatureState({ source: 'tr', id: f.id }, { fort: a && !vise && !cadre && !t, cache: !!vise || cadre || t || (sel >= 0 && !a) }); }
+    peindreTeinte();
+    const r = vise || cadre ? null : R[sel]; D.sens = r ? trait(1, suivi ? troncon(r, suivi.d) : r.p.pts, { couleur: teint() ? '#15302a' : r.p.couleur }) : vide(); if (r) fleche(teint() ? '#15302a' : r.p.couleur); carte.getSource('sens')?.setData(D.sens); decor.refaire();
   }
   // En suivi, les flèches ne montrent que la suite proche : pas d'hésitation là où le parcours repasse
   const troncon = (r, d) => { const l = r.p.pts.filter((_, i) => r.cum[i] > d && r.cum[i] < d + 1200); return [place(r, d), ...l, place(r, Math.min(r.L, d + 1200))]; };
@@ -202,7 +217,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, s
   // ---------- Décor vivant ----------
   const decor = creerDecor(carte, { palette: () => P[nom], actif: () => !leger && !vise && !P[nom].photo, tracés: () => vise ? [] : sel >= 0 ? [R[sel]] : R, nuages: () => !R.length, calme });
   const poserDecor = () => { if (!carte.getLayer('decor') && carte.getLayer('n-rues')) carte.addLayer(decor.couche, 'n-rues'); };
-  carte.on('style.load', () => { poserDecor(); carte.getSource('tr')?.setData(D.tr); tracer(); carte.getSource('hist')?.setData(D.hist); carte.getSource('carres')?.setData(D.carres); carte.getSource('zones')?.setData(D.zones); montrerHist(); if (vise) fondVise(); });
+  carte.on('style.load', () => { poserDecor(); carte.getSource('tr')?.setData(D.tr); carte.getSource('teinte')?.setData(D.teinte); tracer(); carte.getSource('hist')?.setData(D.hist); carte.getSource('carres')?.setData(D.carres); carte.getSource('zones')?.setData(D.zones); montrerHist(); if (vise) fondVise(); });
   function habiller() { if (carte.getLayer('decor')) carte.removeLayer('decor'); carte.setStyle(style(nom, D, etatStyle()), { diff: true }); poserDecor(); tracer(); if (vise) fondVise(); }
 
   // ---------- Placement précis : vue du dessus, le point visé est au centre de l'écran ----------
@@ -245,7 +260,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, s
   }
 
   return {
-    historique, editer, pointiller,
+    historique, editer, pointiller, teinter, transparence,
     style: async (n, info = dire) => { if (!P[n] || n === nom) return; dire = info; nom = n; habiller(); occuper('Chargement de la carte'); },
     plan: photo => { if (vise) { vise.photo = photo; fondVise(); } },
     viser: p => { const deja = !!vise; if (!deja) avant = cible || vue(); vol = null; surVol(false); libre = true; vise ||= { photo: false }; if (!deja) { tracer(); boule.remove(); } montrerPin(); if (!deja) fondVise(); aller({ c: p, az: 0, el: Math.PI / 2, d: deja ? vue().d : Math.min(vue().d, 1500) }); },
