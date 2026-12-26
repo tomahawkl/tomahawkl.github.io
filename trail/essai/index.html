@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Essai de carte continue</title>
+<link rel="stylesheet" href="../vendor/maplibre/maplibre-gl.css?v=1">
+<style>
+@font-face{font-family:Figtree;src:url(../vendor/figtree.woff2) format('woff2');font-weight:300 900;font-display:swap}
+:root{--n:#1d2b25;--d:#64736a;--v:#24573f;--ch:#eef2ec}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body,#carte{height:100%;margin:0}
+body{font:15px/1.4 Figtree,system-ui,sans-serif;color:var(--n);overflow:hidden}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+button:focus-visible{outline:2px solid var(--v);outline-offset:-2px}
+.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.outils{position:fixed;right:10px;top:calc(10px + env(safe-area-inset-top));width:42px;background:#fff;border-radius:21px;box-shadow:0 2px 10px #0003;display:grid}
+.outils button{height:44px;display:grid;place-items:center;font-weight:650;font-size:13px}
+#styles{position:fixed;right:60px;top:calc(10px + env(safe-area-inset-top));display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#fff;border-radius:16px;box-shadow:0 2px 14px #0003;padding:6px}
+#styles button{padding:10px 12px;border-radius:11px;font-size:14px;min-width:86px;min-height:44px}
+#styles button[aria-pressed=true]{background:var(--v);color:#fff;font-weight:650}
+#styles[hidden]{display:none}
+#bas{position:fixed;left:10px;right:10px;bottom:calc(24px + env(safe-area-inset-bottom));max-width:460px;margin:auto;background:#fbfbf8;border-radius:20px;box-shadow:0 2px 14px #0003;padding:12px 14px}
+#bas p{margin:0 0 10px;font-size:13.5px;color:var(--d)}
+#bas b{color:var(--n)}
+.deux{display:flex;gap:8px}
+.deux button{flex:1;min-height:46px;border-radius:16px;background:var(--ch);font-weight:650}
+.deux .fort{background:var(--v);color:#fff}
+.maplibregl-ctrl-bottom-right,.maplibregl-ctrl-bottom-left{z-index:0}
+</style>
+</head>
+<body>
+<div id="carte"></div>
+<div class="outils">
+  <button id="nord" aria-label="Remettre le nord en haut"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="stroke:none"><path d="M12 3l3.500 9h-7z" fill="#e5481d"/><path d="M12 21l-3.500-9h7z" fill="#aeb8b2"/></svg></button>
+  <button id="incl" aria-label="Basculer entre 2D et 3D">3D</button>
+  <button id="calques" aria-label="Style de carte" aria-expanded="false" aria-controls="styles"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4 8.500 4.500L12 13 3.500 8.500zM4 12.500l8 4.300 8-4.300M4 16.500l8 4.300 8-4.300"/></svg></button>
+</div>
+<div id="styles" hidden><button data-v="nature">Nature</button><button data-v="topo">Topo</button><button data-v="nuit">Nuit</button><button data-v="satellite">Satellite</button></div>
+<div id="bas"><p id="etat" role="status">Chargement de la carte</p><div class="deux"><button id="france">France</button><button id="depart" class="fort">Mon départ en 3D</button></div></div>
+<script src="../vendor/three.min.js"></script>
+<script src="../cache.js?v=16"></script>
+<script src="../historique.js?v=16"></script>
+<script type="module" src="essai.js?v=1"></script>
+</body>
+</html>
