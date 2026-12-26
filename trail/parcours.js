@@ -137,6 +137,9 @@
     return { X, Y, Z, E, adj, interdits, connu: !!connu };
   }
 
+  // Direction de chaque chemin partant d'un carrefour, en degrés : sert aux annonces de virage, dans les deux sens
+  const sorties = (g, n) => g.adj[n].map(e => { const E = g.E[e], l = E.a === n ? E.geo : [...E.geo].reverse(); let d = 0, i = 1; while (i < l.length - 1 && (d += dist(l[i - 1], l[i])) < 15) i++; return Math.round((Math.atan2((l[i][0] - l[0][0]) * Math.cos(l[0][1] * RAD), l[i][1] - l[0][1]) / RAD + 360) % 360); });
+
   // Côtes : montées continues respectant longueur et pente
   function cotes(g, s, ok) {
     const T = [], cible = (s.lmin + s.lmax) / 2, pc = (s.pmin + s.pmax) / 2, bas = Math.max(.03, s.pmin * .5), haut = s.pmax * 1.6;
@@ -352,7 +355,7 @@
         const E = g.E[e], av = E.a === n; if (!av && E.b !== n) return null;
         const geo = av ? E.geo : [...E.geo].reverse(); for (let i = 1; i < geo.length; i++) { pts.push([geo[i][0], geo[i][1], geo[i][2], E.ty, E.niv]); alt(geo[i][2]); }
         L += E.l; if (E.vu) W += E.l; if (E.neuf) neufs.add(E.neuf); par[E.ty] += E.l; if (E.ty !== ROUTE) niv[E.niv] += E.l; if (vu.has(e)) rep += E.l; else vu.add(e);
-        n = av ? E.b : E.a; prof.push([L - l0, g.Z[n]]);
+        n = av ? E.b : E.a; if (g.adj[n].length > 2) pts[pts.length - 1][5] = sorties(g, n); prof.push([L - l0, g.Z[n]]);
       }
       let j = 0; for (let i = 1; i < prof.length; i++) { while (prof[i][0] - prof[j][0] > 130 && j < i - 1) j++; const p = (prof[i][1] - prof[j][1]) / Math.max(60, prof[i][0] - prof[j][0]), d = prof[i][0] - prof[i - 1][0]; if (Math.abs(p) > .06) raide += d; if ((p > .06 || p < -.1) && L - l0 - prof[i][0] < rk) fin3 += d; }
       // Plus grosse montée soutenue du bloc, hors côtes de la séance

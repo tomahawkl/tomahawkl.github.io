@@ -15,9 +15,17 @@
         const c = e + cout(d) + (marche != null && e < 80 && ecartCap(cap(d), marche) > 110 ? 30 : 0); if (!r || c < r.c) r = { c, e, d, x: a[0] + vx * u, y: a[1] + vy * u };
       } return r;
     }
+    // Virages à annoncer : seulement aux carrefours, quand la suite n'est pas évidente. Un lacet sans croisement ne dit rien.
+    const virages = [], dir = (a, b) => (Math.atan2(b[0] - a[0], b[1] - a[1]) / RAD + 360) % 360, tourne = (a, b) => ((b - a) % 360 + 540) % 360 - 180;
+    for (let i = 1; i < n - 1; i++) { const s = pts[i][5]; if (!s || cum[i] < 15 || cum[i] > L - 15) continue;
+      const c = P[i], av = dir(point(cum[i] - 18), c), ap = dir(c, point(cum[i] + 18)), t = tourne(av, ap), autres = s.map(x => tourne(av, x)).filter(x => Math.abs(x) < 150 && Math.abs(tourne(x, t)) > 12), rival = autres.reduce((m, x) => Math.abs(x) < Math.abs(m) ? x : m, 999);
+      let quoi = ''; const cote = t > 0 ? 'à droite' : 'à gauche', a = Math.abs(t);
+      if (a > 172) quoi = 'demi-tour'; else if (a > 135) quoi = 'virage serré ' + cote; else if (a > 55) quoi = cote; else if (Math.abs(rival) < 40 && autres.length) quoi = 'reste ' + (tourne(rival, t) > 0 ? 'à droite' : 'à gauche'); else if (a > 30) quoi = 'légèrement ' + cote;
+      if (quoi && !(virages.length && cum[i] - virages[virages.length - 1].d < 12)) virages.push({ d: cum[i], quoi });
+    }
     let d = null, max = 0, sur = false, t0 = 0, ancre = null, prem = null, marche = null, loin = 0, hors = false, envers = 0;
     return {
-      L, plus, cap, point,
+      L, plus, cap, point, virages,
       reprendre: v => { d = max = v; sur = true; t0 = 0; },
       avancer({ p, precision = 10, t = Date.now(), cap: capGps = null, vitesse = null }) {
         const q = xy(p); prem ||= q; ancre ||= q; const bouge = Math.hypot(q[0] - ancre[0], q[1] - ancre[1]); if (bouge > Math.max(18, precision)) { marche = (Math.atan2(q[0] - ancre[0], q[1] - ancre[1]) / RAD + 360) % 360; ancre = q; } if (vitesse > .8 && capGps != null && isFinite(capGps)) marche = capGps;

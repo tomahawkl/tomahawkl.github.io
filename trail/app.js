@@ -10,7 +10,7 @@
   const NIV = [['frequente', 'Fréquenté', '#0f7a4d'], ['balise', 'Balisé', '#4aa36b'], ['connu', 'Connu', '#d9b13b'], ['a_verifier', 'À vérifier', '#d4551f']];
 
   // ---------- Réglages, gardés sur l'appareil ----------
-  const DEFAUT = { nom: 'Saint-Dié-des-Vosges', centre: [6.9497, 48.2889], rayon: 3, autour: 3, sport: 'trail', km: 12, dmin: 200, dmax: 400, route: 10, tech: false, seance: false, ech: 20, nbc: 2, lmin: 300, lmax: 500, pmin: 10, pmax: 15, ret: 15, rep: true, allure: 6.5, style: 'nature', inedit: true, traces: false, carres: false, exig: { seance: 1, distance: 1, dplus: 1, route: 1 }, garderCarte: false, leger: navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '') };
+  const DEFAUT = { nom: 'Saint-Dié-des-Vosges', centre: [6.9497, 48.2889], rayon: 3, autour: 3, sport: 'trail', km: 12, dmin: 200, dmax: 400, route: 10, tech: false, seance: false, ech: 20, nbc: 2, lmin: 300, lmax: 500, pmin: 10, pmax: 15, ret: 15, rep: true, allure: 6.5, style: 'nature', inedit: true, traces: false, carres: false, exig: { seance: 1, distance: 1, dplus: 1, route: 1 }, garderCarte: false, voix: !!self.Natif, leger: navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '') };
   let E = structuredClone(DEFAUT);
   try { const s = JSON.parse(localStorage.getItem('trail-reglages')); if (s) E = { ...E, ...s, exig: { ...E.exig, ...s.exig } }; } catch { /* réglages illisibles : valeurs par défaut */ }
   const garder = () => { try { localStorage.setItem('trail-reglages', JSON.stringify(E)); } catch { /* stockage refusé */ } };
@@ -21,7 +21,7 @@
   function peindre() {
     for (const k in CURS) { V(k).value = E[k]; $(`output[for=${k}]`).textContent = CURS[k](E[k]); }
     for (const k of NOMBRES) if (document.activeElement !== V(k)) V(k).value = E[k];
-    for (const k of ['tech', 'seance', 'rep', 'leger', 'inedit', 'traces', 'carres']) V(k).checked = E[k];
+    for (const k of ['tech', 'seance', 'rep', 'voix', 'leger', 'inedit', 'traces', 'carres']) V(k).checked = E[k];
     $$('[data-c=sport] button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === E.sport));
     $$('[data-si]').forEach(e => e.hidden = e.dataset.si !== E.sport);
     $$('#exact button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.v === '0') === !E.rayon)); V('rayon').closest('.g').hidden = !E.rayon;
@@ -33,13 +33,13 @@
   const change = o => { Object.assign(E, o); garder(); peindre(); };
   for (const k in CURS) V(k).oninput = e => change({ [k]: +e.target.value });
   for (const k of NOMBRES) V(k).onchange = e => { const i = e.target, v = parseFloat(i.value.replace(',', '.')); i.blur(); change(isFinite(v) ? { [k]: Math.min(+i.max, Math.max(+i.min, v)) } : {}); };
-  for (const k of ['tech', 'seance', 'rep', 'inedit']) V(k).onchange = e => change({ [k]: e.target.checked });
+  for (const k of ['tech', 'seance', 'rep', 'inedit', 'voix']) V(k).onchange = e => change({ [k]: e.target.checked });
   $$('#exact button').forEach(b => b.onclick = () => change(b.dataset.v === '0' ? { autour: E.rayon || E.autour, rayon: 0 } : { rayon: E.rayon || E.autour || 3 }));
   $$('[data-c=sport] button').forEach(b => b.onclick = () => change({ sport: b.dataset.v }));
   $$('[data-e] button').forEach(b => b.onclick = () => change({ exig: { ...E.exig, [b.parentNode.dataset.e]: +b.dataset.v } }));
 
   // ---------- Carte ----------
-  let enSuivi = null, vise = false, scene = null, res = [], sel = -1, tous = false;
+  const natif = self.Natif || null; let enSuivi = null, vise = false, scene = null, res = [], sel = -1, tous = false;
   const info = t => { V('etatCarte').textContent = t; V('etatCarte').hidden = !t; };
   const boite = (c, m) => { const y = m / M, x = y / Math.cos(c[1] * Math.PI / 180); return [c[0] - x, c[1] - y, c[0] + x, c[1] + y]; };
   try { scene = Scene3D.creer(V('vue'), { style: E.style, leger: E.leger, centre: E.centre, bas: () => cache(), surFond: t => info(t), surCadre: () => peser(), surSuivi: o => { V('suCentre').hidden = o; }, surTrace: d => document.querySelector('#detail article')?.viser(d), surCap: a => { $('#nord svg').style.transform = `rotate(${a}rad)`; }, surChoix: i => choisir(i), surPoint: p => { if (vise) scene.viser(p); else if (document.body.dataset.o === 'r') poserPoint(p); } }); } catch (e) { console.warn(e); info('La carte 3D ne démarre pas sur ce navigateur. La recherche fonctionne quand même.'); }
@@ -130,7 +130,7 @@
     e.preventDefault(); if (V('go').disabled) return; document.activeElement?.blur(); let d; try { d = demande(); erreur(''); } catch (t) { return erreur(String(t)); }
     vider(); V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=19'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=20'); }
     ouvrier.onerror = () => { ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return;
@@ -226,6 +226,7 @@
       <h2>Les autres parcours</h2>`;
     V('detail').replaceChildren(e); $('main').scrollTop = 0; V('entete').hidden = V('resume').hidden = true;
     const g = e.querySelector('.gpx'); g.href = URL.createObjectURL(new Blob([gpx(p)], { type: 'application/gpx+xml' })); g.download = `${p.nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').slice(0, 24).replace(/-$/, '')}-${Math.round(p.km)}km-${Math.round(p.plus)}m-${p.n}${p.inverse ? '-inverse' : ''}${p.decale ? '-depart' : ''}.gpx`;
+    if (natif) g.addEventListener('click', ev => { ev.preventDefault(); natif.gpx(g.download, gpx(p)); });
     lierCarte(e, p); const su = e.querySelector('.su'); if (su) su.onclick = () => suivre(p);
     e.querySelector('.av').onclick = () => voisin(-1); e.querySelector('.ap').onclick = () => voisin(1);
     e.querySelector('.inv').onclick = () => inverser(p);
@@ -302,15 +303,35 @@
     telecharger(z);
   };
   // ---------- Suivi en direct ----------
+  // Virages, écarts, côtes et kilomètres, dits à voix haute et doublés d'une vibration : une longue à gauche, deux courtes à droite
+  const VIB = { gauche: [0, 500], droite: [0, 160, 140, 160], alerte: [0, 250, 120, 250, 120, 250], ok: [0, 120] }, mots = v => v < 950 ? Math.max(10, Math.round(v / 10) * 10) + ' mètres' : fr(v / 1000, 1) + ' kilomètres';
+  V('voixAide').textContent = natif ? 'Virages, écarts, côtes et kilomètres, même écran éteint' : "Seulement quand l'écran est allumé";
+  function annoncer(t, vib) {
+    if (natif) return natif.annoncer(E.voix ? t : '', (VIB[vib] || []).join()); if (vib) navigator.vibrate?.(VIB[vib].slice(1));
+    if (E.voix && self.speechSynthesis) { const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; speechSynthesis.speak(u); }
+  }
+  function guider(s, e, cum) {
+    const t = Date.now(), Vi = s.calcul.virages, dire = (cle, texte, vib, repete) => { if (s.dits.has(cle) && !(repete && t - s.dits.get(cle) > repete)) return; s.dits.set(cle, t); annoncer(texte, vib); };
+    if (e.flou) { s.flou ||= t; if (t - s.flou > 30000) dire('flou', 'G P S imprécis', '', 300000); return; } s.flou = 0;
+    if (e.hors) { if (s.parti) dire('hors', `Tu t'écartes du parcours. Il est à ${mots(e.ecart)}${e.cote ? ', sur ta ' + e.cote : ''}.`, 'alerte', 45000); return; }
+    if (s.dits.delete('hors')) annoncer('De retour sur le parcours.', 'ok');
+    if (e.fini) return dire('fini', 'Parcours terminé.', 'ok'); if (e.envers) return dire('envers', 'Tu vas à contresens du parcours.', 'alerte', 60000); s.dits.delete('envers');
+    const i = Vi.findIndex(v => v.d > e.d - 4), v = Vi[i]; e.virage = v && v.d - e.d < 120 ? v : null; if (v) {
+      const r = v.d - e.d, n = Vi[i + 1], suite = n && n.d - v.d < 45 ? `, puis ${n.quoi}` : '', vib = v.quoi.includes('gauche') ? 'gauche' : v.quoi.includes('droite') ? 'droite' : 'alerte';
+      if (r <= 20) { s.dits.set('v' + i, t); dire('V' + i, `Maintenant, ${v.quoi}${suite}.`, vib); } else if (r <= 75 && r > 30) dire('v' + i, `Dans ${mots(r)}, ${v.quoi}${suite}.`);
+    }
+    s.p.blocs.forEach((b, k) => { if (b.nom !== 'cote') return; const r = cum[b.debut] - e.d, nom = s.p.inverse ? 'Descente' : 'Côte'; if (r > 0 && r < 150) dire('c' + k, `${nom} dans ${mots(r)} : ${mots(b.l)}, à ${fr(b.p * 100)} pour cent.`); if (s.dits.has('c' + k) && e.d >= cum[b.fin]) dire('C' + k, `Fin de la ${nom.toLowerCase()}.`); });
+    const km = Math.floor(e.d / 1000); if (s.km == null) s.km = km; else if (km > s.km) { s.km = km; annoncer(`${km} kilomètre${km > 1 ? 's' : ''}. Il en reste ${fr(e.reste / 1000, 1)}.`); }
+  }
   const copieDe = ({ ens, relief, ...c }) => c, m10 = v => v < 950 ? Math.round(v / 10) * 10 + ' m' : fr(v / 1000, 1) + ' km';
-  const veiller = async () => { if (!enSuivi || document.hidden || (enSuivi.veille && !enSuivi.veille.released)) return; const s = enSuivi; try { const w = await navigator.wakeLock.request('screen'); if (enSuivi === s) s.veille = w; else w.release(); } catch { s.sansVeille = true; } };
+  const veiller = async () => { if (enSuivi?.dernier && !document.hidden) scene.position(enSuivi.dernier); if (natif || !enSuivi || document.hidden || (enSuivi.veille && !enSuivi.veille.released)) return; const s = enSuivi; try { const w = await navigator.wakeLock.request('screen'); if (enSuivi === s) s.veille = w; else w.release(); } catch { s.sansVeille = true; } };
   document.addEventListener('visibilitychange', veiller);
   const messageS = (t, c = '') => { if (V('suMsg').textContent !== t) V('suMsg').textContent = t; V('suivi').dataset.e = c; };
   function suivre(p, d) {
-    if (enSuivi || !scene?.etat) return; V('reprise').hidden = true; const s = enSuivi = { p, calcul: Suivi.creer(p.pts, p.plus), hors: false, note: 0, vu: 0 }; if (d) s.calcul.reprendre(d);
+    if (enSuivi || !scene?.etat) return; V('reprise').hidden = true; const s = enSuivi = { p, calcul: Suivi.creer(p.pts, p.plus), hors: false, note: 0, vu: 0, dits: new Map() }; if (d) s.calcul.reprendre(d);
     if (!document.body.classList.contains('grand')) { history.pushState({ grand: 1 }, ''); grand(true); } document.body.classList.add('suivi'); V('suivi').hidden = false; V('styles').hidden = true; V('dessus').setAttribute('aria-pressed', false); V('suCentre').hidden = true; V('suStop').textContent = 'Arrêter';
     chiffres({ reste: s.calcul.L - (d || 0), plusReste: p.plus - s.calcul.plus(d || 0), d: d || 0 }); messageS('Recherche de ta position'); scene.suivre(true); veiller(); Cache.poser('suivi', { p: copieDe(p), d: d || 0, t: Date.now() });
-    s.id = navigator.geolocation.watchPosition(g => recevoir(s, g), e => { if (enSuivi === s) messageS(e.code === 1 ? "Position refusée : autorise-la pour ce site dans le navigateur." : 'Signal GPS perdu, nouvel essai en cours.', 'ko'); }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+    if (natif) natif.suivre(`${fr(p.km, 1)} km, ${fr(p.plus)} m D+`); else s.id = navigator.geolocation.watchPosition(g => recevoir(s, g), e => { if (enSuivi === s) messageS(e.code === 1 ? "Position refusée : autorise-la pour ce site dans le navigateur." : 'Signal GPS perdu, nouvel essai en cours.', 'ko'); }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
     s.garde = setInterval(() => { if (s.vu && Date.now() - s.vu > 25000 && !document.hidden) messageS('Signal GPS perdu, dernière position affichée.', 'ko'); }, 5000);
   }
   function chiffres(e) {
@@ -318,24 +339,30 @@
   }
   function recevoir(s, g) {
     if (enSuivi !== s) return; const c = g.coords, e = s.calcul.avancer({ p: [c.longitude, c.latitude], precision: c.accuracy, t: g.timestamp, cap: c.heading, vitesse: c.speed }); s.vu = Date.now();
-    scene.position({ ...e, p: [c.longitude, c.latitude] }); if (!e.hors) chiffres(e);
-    if (e.hors && !s.hors && s.parti) navigator.vibrate?.([250, 120, 250]); else if (!e.hors && s.hors && s.parti) navigator.vibrate?.(120); s.hors = e.hors; if (!e.hors && e.d > 40) s.parti = true;
-    const cum = (s.p.relief ||= relief(s.p)).cum, ici = s.p.blocs.find(b => b.nom === 'cote' && e.d >= cum[b.debut] && e.d < cum[b.fin]), suite = s.p.blocs.find(b => b.nom === 'cote' && cum[b.debut] > e.d && cum[b.debut] - e.d < 500), nom = s.p.inverse ? 'Descente' : 'Côte';
+    s.dernier = { ...e, p: [c.longitude, c.latitude] }; if (!document.hidden) scene.position(s.dernier); if (!e.hors) chiffres(e);
+    s.hors = e.hors; if (!e.hors && e.d > 40) s.parti = true;
+    const cum = (s.p.relief ||= relief(s.p)).cum; guider(s, e, cum); const ici = s.p.blocs.find(b => b.nom === 'cote' && e.d >= cum[b.debut] && e.d < cum[b.fin]), suite = s.p.blocs.find(b => b.nom === 'cote' && cum[b.debut] > e.d && cum[b.debut] - e.d < 500), nom = s.p.inverse ? 'Descente' : 'Côte';
     if (e.flou) messageS(`GPS imprécis, à ${Math.round(e.precision)} m près`, 'ko');
     else if (e.hors) messageS(s.parti ? `Tu t'écartes : parcours à ${m10(e.ecart)}${e.cote ? ', sur ta ' + e.cote : ''}` : `Parcours à ${m10(e.ecart)} de toi à vol d'oiseau`, 'ko');
     else if (e.fini) messageS('Parcours terminé', 'ok'); else if (e.envers) messageS('Tu vas à contresens du parcours', 'ko');
-    else if (ici) messageS(`${nom} : encore ${m10(cum[ici.fin] - e.d)}`); else if (suite) messageS(`${nom} dans ${m10(cum[suite.debut] - e.d)} : ${m10(suite.l)} à ${fr(suite.p * 100)} %`); else messageS('Sur le parcours', 'ok');
+    else if (e.virage) messageS(`${e.virage.quoi.replace(/^./, c => c.toUpperCase())} dans ${m10(Math.max(10, e.virage.d - e.d))}`); else if (ici) messageS(`${nom} : encore ${m10(cum[ici.fin] - e.d)}`); else if (suite) messageS(`${nom} dans ${m10(cum[suite.debut] - e.d)} : ${m10(suite.l)} à ${fr(suite.p * 100)} %`); else messageS('Sur le parcours', 'ok');
     if (Date.now() - s.note > 20000) { s.note = Date.now(); e.fini ? Cache.oublier('suivi') : Cache.poser('suivi', { p: copieDe(s.p), d: e.d, t: Date.now() }); }
   }
   function arreter() {
-    const s = enSuivi; if (!s) return; enSuivi = null; navigator.geolocation.clearWatch(s.id); clearInterval(s.garde); s.veille?.release().catch(() => {}); Cache.oublier('suivi'); document.body.classList.remove('suivi'); V('suivi').hidden = true; scene.suivre(false); history.back();
+    const s = enSuivi; if (!s) return; enSuivi = null; if (natif) natif.arreter(); else navigator.geolocation.clearWatch(s.id); self.speechSynthesis?.cancel(); clearInterval(s.garde); s.veille?.release().catch(() => {}); Cache.oublier('suivi'); document.body.classList.remove('suivi'); V('suivi').hidden = true; scene.suivre(false); history.back();
   }
   // Un appui involontaire en courant n'arrête rien : il faut confirmer
   let armé = 0; function demanderArret() { clearTimeout(armé); V('suStop').dataset.s = 1; V('suStop').textContent = 'Confirmer'; armé = setTimeout(() => { delete V('suStop').dataset.s; V('suStop').textContent = 'Arrêter'; }, 4000); }
   V('suStop').onclick = () => { if (!V('suStop').dataset.s) return demanderArret(); clearTimeout(armé); delete V('suStop').dataset.s; arreter(); };
   V('suCentre').onclick = () => scene.recadrer();
   // Appli fermée par Android en pleine sortie : on propose de reprendre
-  Cache.lire('suivi').then(x => { if (!x || enSuivi) return; if (Date.now() - x.t > 12 * 36e5) return Cache.oublier('suivi'); const b = V('reprise'); b.textContent = `Reprendre le suivi, ${fr(x.p.km, 1)} km`; b.hidden = false; b.onclick = () => { if (scene?.etat) suivre(ouvrir(x.p), x.d); else erreur("La carte n'est pas encore prête."); }; });
+  Cache.lire('suivi').then(x => { if (!x || enSuivi) return; if (Date.now() - x.t > 12 * 36e5) return Cache.oublier('suivi'); const b = V('reprise'); b.textContent = `Reprendre le suivi, ${fr(x.p.km, 1)} km`; const go = () => { if (scene?.etat) suivre(ouvrir(x.p), x.d); else erreur("La carte n'est pas encore prête."); return !!enSuivi; }; b.hidden = false; b.onclick = go;
+    // Page rechargée par Android pendant la sortie : le service tourne encore, on reprend sans rien demander
+    if (natif?.actif?.()) { const r = setInterval(() => { if (enSuivi || (scene?.etat && go())) clearInterval(r); }, 500); } });
+  // Appelé par l'appli Android à chaque position, écran éteint compris ; rend 1 pour prouver que le calcul tourne toujours
+  self.__gps = (longitude, latitude, accuracy, timestamp, heading, speed) => { if (enSuivi) recevoir(enSuivi, { coords: { longitude, latitude, accuracy, heading, speed }, timestamp }); return enSuivi ? 1 : 0; };
+  self.__gpsPerdu = () => { if (enSuivi) { messageS('Signal GPS perdu, dernière position affichée.', 'ko'); annoncer('Signal G P S perdu.', 'alerte'); } return enSuivi ? 1 : 0; };
+  self.__gpsRefus = () => { if (enSuivi) messageS("Position refusée : autorise-la dans les réglages de l'appli.", 'ko'); };
   navigator.serviceWorker?.register('sw.js').catch(e => console.warn(e));
 
   // ---------- Historique Statshunters ----------
