@@ -227,6 +227,17 @@ body:not(.grand)[data-p='2'] #vol{visibility:visible}
 #edMsg.ko,#edAvert{color:#a83a10}
 #edAvert{font-size:13.5px;margin-top:-6px!important}
 #editeur .gros{margin:6px 0 10px;justify-content:flex-start;gap:34px}
+#editeur .gros{align-items:center}
+#edPlier{margin-left:auto;width:44px;min-height:44px;padding:0;display:grid;place-items:center}
+#edPlier .i{transition:transform .2s}
+#edPlier[aria-expanded=true] .i{transform:rotate(180deg)}
+#edProfil{display:block;width:100%;height:auto;margin:0 0 6px}
+#edProfil text{font-size:10px;fill:var(--d)}
+#edProfil .av{fill:none;stroke:#1d2b25;stroke-width:1.1;stroke-dasharray:3 3;opacity:.45}
+#edProfil .gr line{stroke:#1d2b2514}
+#editeur #edAvert{margin:0 0 4px!important}
+#edAimant{padding:4px 0;min-height:44px}
+#edAimant small{display:block;font-size:12.5px;color:var(--d)}
 #editeur .deux{padding:8px 0 0}
 #editeur .deux>*{flex:1;min-height:48px;width:auto;display:flex;align-items:center;justify-content:center;gap:7px;padding:0 10px}
 #edGestes #edSuppr{flex:1.5}
@@ -245,3 +256,6 @@ body:not(.grand)[data-p='2'] #vol{visibility:visible}
 .duo .edt{width:auto;flex:none;padding:0 16px}
 .duo .su{flex:1}
 .mod .lien{min-height:32px;padding:0 4px;color:var(--o);font-weight:600;text-decoration:underline}
+.vues{margin-bottom:10px}
+.vues button{font-size:14px}
+.note{font-size:12px;color:var(--d);margin:7px 2px 0}

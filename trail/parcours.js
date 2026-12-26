@@ -2,7 +2,7 @@
 // Fonctionne dans une page, un Web Worker ou Node. Aucune clé.
 (function (root) {
   const RAD = Math.PI / 180, M = 111195, PAS = 40;
-  const SENTIER = 0, CHEMIN = 1, ROUTE = 2;
+  const SENTIER = 0, CHEMIN = 1, ROUTE = 2, LIBRE = 3; // LIBRE : tracé à la main, hors des chemins connus
   // Confiance dans le passage, du plus sûr au moins sûr
   const NIVEAUX = ['frequente', 'balise', 'connu', 'a_verifier'];
   const dist = (a, b) => Math.hypot((b[0] - a[0]) * Math.cos(a[1] * RAD), b[1] - a[1]) * M;
@@ -356,16 +356,16 @@
 
   // Mesure un tracé donné par ses morceaux de réseau. dep : carrefour de départ ; blocs : [{ nom, es }] ; double : une côte est répétée
   function mesurer(g, dep, blocs, o, cotes, double) {
-    const pts = [], vu = new Set(), niv = [0, 0, 0, 0], par = [0, 0, 0]; const neufs = new Set(); let n = dep, L = 0, W = 0, rep = 0, z = g.Z[n], ref = z, up = 0, dn = 0; pts.push([g.X[n], g.Y[n], z, ROUTE, 1]);
+    const pts = [], vu = new Set(), niv = [0, 0, 0, 0], par = [0, 0, 0, 0]; const neufs = new Set(); let n = dep, L = 0, W = 0, rep = 0, z = g.Z[n], ref = z, up = 0, dn = 0; pts.push([g.X[n], g.Y[n], z, ROUTE, 1]);
     const alt = v => { if (v - ref >= 4) { up += v - ref; ref = v; } else if (ref - v >= 4) { dn += ref - v; ref = v; } };
     const rk = (o.seance?.retour || 0) * 1000;
     for (const bl of blocs) {
       bl.debut = pts.length - 1; const l0 = L, u0 = up, d0 = dn; let raide = 0, fin3 = 0; const prof = [[0, g.Z[n]]];
-      for (const e of bl.es) {
+      for (const [k, e] of bl.es.entries()) {
         const E = g.E[e], av = E.a === n; if (!av && E.b !== n) return null;
         const geo = av ? E.geo : [...E.geo].reverse(); for (let i = 1; i < geo.length; i++) { pts.push([geo[i][0], geo[i][1], geo[i][2], E.ty, E.niv]); alt(geo[i][2]); }
-        L += E.l; if (E.vu) W += E.l; if (E.neuf) neufs.add(E.neuf); par[E.ty] += E.l; if (E.ty !== ROUTE) niv[E.niv] += E.l; if (vu.has(e)) rep += E.l; else vu.add(e);
-        n = av ? E.b : E.a; if (g.adj[n].length > 2) pts[pts.length - 1][5] = sorties(g, n); prof.push([L - l0, g.Z[n]]);
+        L += E.l; if (E.vu) W += E.l; if (E.neuf) neufs.add(E.neuf); par[E.ty] += E.l; if (E.ty < ROUTE) niv[E.niv] += E.l; if (vu.has(e)) rep += E.l; else vu.add(e);
+        n = av ? E.b : E.a; const s = g.E[bl.es[k + 1]]; if (g.adj[n].length > 2 || g.coins?.has(n) || (s && (s.ty === LIBRE) !== (E.ty === LIBRE))) pts[pts.length - 1][5] = sorties(g, n); prof.push([L - l0, g.Z[n]]);
       }
       let j = 0; for (let i = 1; i < prof.length; i++) { while (prof[i][0] - prof[j][0] > 130 && j < i - 1) j++; const p = (prof[i][1] - prof[j][1]) / Math.max(60, prof[i][0] - prof[j][0]), d = prof[i][0] - prof[i - 1][0]; if (Math.abs(p) > .06) raide += d; if ((p > .06 || p < -.1) && L - l0 - prof[i][0] < rk) fin3 += d; }
       // Plus grosse montée soutenue du bloc, hors côtes de la séance
@@ -385,7 +385,7 @@
     if (cotes.length > 1 && rli > .15) manque.push('liaison');
     if (cotes.length && rk && rf > .15) manque.push('retour');
     if (extra > .25) manque.push('montee');
-    return { manque, inedit: g.connu ? 1 - W / L : null, carres: neufs.size, km: L / 1000, plus: up, moins: dn, route: par[ROUTE] / L, sentier: par[SENTIER] / L, chemin: par[CHEMIN] / L, repete: rep / L, confiance: Object.fromEntries(NIVEAUX.map((k, i) => [k, niv[i] / L])),
+    return { manque, inedit: g.connu ? 1 - W / L : null, carres: neufs.size, km: L / 1000, plus: up, moins: dn, route: par[ROUTE] / L, sentier: par[SENTIER] / L, chemin: par[CHEMIN] / L, libre: par[LIBRE] / L, repete: rep / L, confiance: Object.fromEntries(NIVEAUX.map((k, i) => [k, niv[i] / L])),
       cotes: cotes.map(c => ({ l: c.l, p: c.p })), coteRepetee: double, liaisonRaide: cotes.length > 1 ? rli : null, blocs, pts, ens: vu, _: { L, up, route: par[ROUTE], douteux: niv[3], rep, re, rli, rf, rl, extra } };
   }
 

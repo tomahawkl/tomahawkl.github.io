@@ -79,7 +79,7 @@ function style(nom, D, o) {
   };
 }
 
-function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, surFond = () => {}, surTrace = () => {}, surCadre = () => {}, surSuivi = () => {}, style: nom0 = 'nature', leger: leger0 = false, centre = [2.6, 46.6] }) {
+function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, surFond = () => {}, surCarte, surTrace = () => {}, surCadre = () => {}, surSuivi = () => {}, style: nom0 = 'nature', leger: leger0 = false, centre = [2.6, 46.6] }) {
   let nom = P[nom0] ? nom0 : 'nature', leger = leger0, R = [], sel = -1, vol = null, posee = null, vise = null, cadre = false, suivi = null, edition = null, libre = false, pret = false, premier = true, base = null, cible = null, avant = null, aVerifier = 0, recues = 0;
   const D = { hist: vide(), carres: vide(), grille: vide(), tr: vide(), sens: vide(), zones: vide(), lien: vide() }, opt = { traces: false, carres: false }, calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const etatStyle = () => ({ ...opt, leger });
@@ -172,7 +172,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, s
     if (vise) return surPoint([e.lngLat.lng, e.lngLat.lat]);
     const { x, y } = e.point, pres = (r, pas) => { let m = Infinity, k = -1; for (let i = 0; i < r.p.pts.length; i += pas) { const q = carte.project([r.p.pts[i][0], r.p.pts[i][1]]), d = Math.hypot(q.x - x, q.y - y); if (d < m) { m = d; k = i; } } return [m, k]; };
     if (sel < 0) { let m = 24, j = -1; R.forEach((r, i) => { const [d] = pres(r, 2); if (d < m) { m = d; j = i; } }); if (j >= 0) return surChoix(j); }
-    else { const [d, k] = pres(R[sel], 1); if (d < 26) return surTrace(R[sel].cum[k]); if (edition) return; }
+    else { const [d, k] = pres(R[sel], 1); if (d < 26) return surTrace(R[sel].cum[k]); if (edition) return surCarte?.([e.lngLat.lng, e.lngLat.lat]); }
     surPoint([e.lngLat.lng, e.lngLat.lat]);
   });
 
@@ -229,21 +229,23 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, s
   requestAnimationFrame(tour); occuper('Chargement de la carte');
 
   // ---------- Éditeur : une poignée par point, à tirer du doigt ----------
-  function editer(l, choisi, coul, { tirer, toucher } = {}) {
+  // Aperçu du tracé pendant qu'on tire un point
+  const pointiller = l => { D.lien = l ? trait(1, l, {}) : vide(); carte.getSource('lien')?.setData(D.lien); };
+  function editer(l, choisi, coul, { tirer, glisser, toucher } = {}) {
     const neuf = !edition; edition?.forEach(m => m.remove()); edition = null; D.lien = vide(); carte.getSource('lien')?.setData(D.lien);
     if (!l) { montrerPin(); if (R[sel]) boule.addTo(carte); return; } boule.remove();
     edition = l.map((h, k) => {
       const e = document.createElement('div'); e.className = 'poi' + (k ? '' : ' dep') + (k === choisi ? ' choisi' : ''); e.style.setProperty('--c', coul); e.innerHTML = '<i></i>'; e.setAttribute('role', 'button'); e.ariaLabel = k ? 'Point ' + k : 'Départ';
       const m = new L.Marker({ element: e, draggable: true, clickTolerance: 6, opacityWhenCovered: '0.6' }).setLngLat(h.p).addTo(carte); let fin = 0;
       const a = l[(k + l.length - 1) % l.length].p, b = l[(k + 1) % l.length].p;
-      m.on('dragstart', () => { e.classList.add('tire'); }); m.on('drag', () => { const q = m.getLngLat(); D.lien = trait(1, [a, [q.lng, q.lat], b], {}); carte.getSource('lien')?.setData(D.lien); });
+      m.on('dragstart', () => { e.classList.add('tire'); }); m.on('drag', () => { const q = m.getLngLat(); if (!glisser(k, [q.lng, q.lat])) pointiller([a, [q.lng, q.lat], b]); });
       m.on('dragend', () => { fin = performance.now(); const q = m.getLngLat(); tirer(k, [q.lng, q.lat]); }); e.addEventListener('click', () => { if (performance.now() - fin > 300) toucher(k); }); return m;
     });
     if (neuf) { vol = null; surVol(false); montrerPin(); }
   }
 
   return {
-    historique, editer,
+    historique, editer, pointiller,
     style: async (n, info = dire) => { if (!P[n] || n === nom) return; dire = info; nom = n; habiller(); occuper('Chargement de la carte'); },
     plan: photo => { if (vise) { vise.photo = photo; fondVise(); } },
     viser: p => { const deja = !!vise; if (!deja) avant = cible || vue(); vol = null; surVol(false); libre = true; vise ||= { photo: false }; if (!deja) { tracer(); boule.remove(); } montrerPin(); if (!deja) fondVise(); aller({ c: p, az: 0, el: Math.PI / 2, d: deja ? vue().d : Math.min(vue().d, 1500) }); },

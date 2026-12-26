@@ -10,7 +10,7 @@
   const NIV = [['frequente', 'Fréquenté', '#0f7a4d'], ['balise', 'Balisé', '#4aa36b'], ['connu', 'Connu', '#d9b13b'], ['a_verifier', 'À vérifier', '#d4551f']];
 
   // ---------- Réglages, gardés sur l'appareil ----------
-  const DEFAUT = { nom: 'Saint-Dié-des-Vosges', centre: [6.9497, 48.2889], rayon: 3, autour: 3, sport: 'trail', km: 12, dmin: 200, dmax: 400, route: 10, tech: false, seance: false, ech: 20, nbc: 2, lmin: 300, lmax: 500, pmin: 10, pmax: 15, ret: 15, rep: true, allure: 6.5, style: 'nature', inedit: true, traces: false, carres: false, exig: { seance: 1, distance: 1, dplus: 1, route: 1 }, garderCarte: false, alertes: self.Natif ? 'tout' : 'vibre', leger: navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '') };
+  const DEFAUT = { nom: 'Saint-Dié-des-Vosges', centre: [6.9497, 48.2889], rayon: 3, autour: 3, sport: 'trail', km: 12, dmin: 200, dmax: 400, route: 10, tech: false, seance: false, ech: 20, nbc: 2, lmin: 300, lmax: 500, pmin: 10, pmax: 15, ret: 15, rep: true, allure: 6.5, style: 'nature', inedit: true, vue: 'pente', profilEd: true, traces: false, carres: false, exig: { seance: 1, distance: 1, dplus: 1, route: 1 }, garderCarte: false, alertes: self.Natif ? 'tout' : 'vibre', leger: navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '') };
   let E = structuredClone(DEFAUT);
   try { const s = JSON.parse(localStorage.getItem('trail-reglages')); if (s) { E = { ...E, ...s, exig: { ...E.exig, ...s.exig } }; if ('voix' in E) { if (!s.alertes) E.alertes = E.voix ? 'tout' : 'vibre'; delete E.voix; } } } catch { /* réglages illisibles : valeurs par défaut */ }
   const garder = () => { try { localStorage.setItem('trail-reglages', JSON.stringify(E)); } catch { /* stockage refusé */ } };
@@ -42,7 +42,7 @@
   const natif = self.Natif || null; let enSuivi = null, pause = null, ed = null, vise = false, scene = null, res = [], sel = -1, tous = false;
   const info = t => { V('etatCarte').textContent = t; V('etatCarte').hidden = !t; };
   const boite = (c, m) => { const y = m / M, x = y / Math.cos(c[1] * Math.PI / 180); return [c[0] - x, c[1] - y, c[0] + x, c[1] + y]; };
-  try { scene = Scene3D.creer(V('vue'), { style: E.style, leger: E.leger, centre: E.centre, bas: () => cache(), surFond: t => info(t), surCadre: () => peser(), surSuivi: o => { V('suCentre').hidden = o; }, surTrace: d => ed ? retoucher('ajouter', d) : document.querySelector('#detail article')?.viser(d), surCap: a => { $('#nord svg').style.transform = `rotate(${a}rad)`; }, surChoix: i => choisir(i), surPoint: p => { if (vise) scene.viser(p); else if (document.body.dataset.o === 'r') poserPoint(p); } }); } catch (e) { console.warn(e); info('La carte 3D ne démarre pas sur ce navigateur. La recherche fonctionne quand même.'); }
+  try { scene = Scene3D.creer(V('vue'), { style: E.style, leger: E.leger, centre: E.centre, bas: () => cache(), surFond: t => info(t), surCadre: () => peser(), surSuivi: o => { V('suCentre').hidden = o; }, surCarte: q => { if (ed && !V('aimant').checked) retoucher('inserer', ed.choisi, q); }, surTrace: d => ed ? retoucher('ajouter', d) : document.querySelector('#detail article')?.viser(d), surCap: a => { $('#nord svg').style.transform = `rotate(${a}rad)`; }, surChoix: i => choisir(i), surPoint: p => { if (vise) scene.viser(p); else if (document.body.dataset.o === 'r') poserPoint(p); } }); } catch (e) { console.warn(e); info('La carte 3D ne démarre pas sur ce navigateur. La recherche fonctionne quand même.'); }
   const montrer = async (b, entier) => { if (!scene) return; try { await scene.secteur(b, info, entier); } catch (e) { info(/France/.test(e.message) ? e.message : 'Carte indisponible : vérifie le réseau.'); } };
   // exact : une adresse numérotée, ma position ou un point posé à la main font partir le parcours de là, pas des environs
   async function partir(c, nom, precis, exact) {
@@ -133,7 +133,7 @@
     e.preventDefault(); document.activeElement?.blur(); let d; try { d = demande(); erreur(''); } catch (t) { return erreur(String(t)); }
     couper(); vider(); V('versP').hidden = false; V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=24'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=25'); }
     ouvrier.onerror = () => { ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return;
@@ -173,14 +173,14 @@
   }
   // Même boucle, même départ, dans l'autre sens : les côtes de la séance deviennent des descentes
   function inverser(p) {
-    const n = p.pts.length - 1; p.pts = [...p.pts].reverse(); p.relief = null; p.inverse = !p.inverse; [p.plus, p.moins] = [p.moins, p.plus];
+    const n = p.pts.length - 1; const R = [...p.pts].reverse(); p.pts = R.map((q, i) => { const a = [...q], o = R[i - 1]; if (o) { a[3] = o[3]; a[4] = o[4]; } return a; }); p.relief = null; p.inverse = !p.inverse; [p.plus, p.moins] = [p.moins, p.plus];
     p.blocs = p.blocs.map(b => ({ ...b, debut: n - b.fin, fin: n - b.debut, plus: b.moins, moins: b.plus, nom: { echauffement: 'retour', retour: 'echauffement' }[b.nom] || b.nom })).reverse();
     const i = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(i, false); lister(); choisir(i, false);
   }
   // Fait partir la boucle d'un autre de ses points. Une côte de la séance n'est jamais coupée : on part alors de son pied.
   function departIci(p, i) {
     const n = p.pts.length - 1, c = p.blocs.find(b => b.nom === 'cote' && i > b.debut && i < b.fin); if (c) i = c.debut; i = Math.max(0, i) % n; if (!i) return;
-    p.origine ||= p.pts[0]; p.pts = [...p.pts.slice(i, n), ...p.pts.slice(0, i + 1)]; p.relief = null;
+    p.origine ||= p.pts[0]; p.pts = [...p.pts.slice(i, n), p.pts[n], ...p.pts.slice(1, i + 1)]; p.relief = null;
     const L = []; for (const b of p.blocs) if (i > b.debut && i < b.fin) L.push({ ...b, debut: i }, { ...b, fin: i }); else L.push({ ...b });
     L.forEach(b => { if (b.debut >= i) { b.debut -= i; b.fin -= i; } else { b.debut += n - i; b.fin += n - i; } }); L.sort((a, b) => a.debut - b.debut || a.fin - b.fin);
     // Les morceaux voisins hors côte se rejoignent, puis reprennent leur nom selon leur place
@@ -203,10 +203,19 @@
     for (let i = 0; i < n; i++) { const c = teinte(r.pente((i + .5) * pas)), b = l[l.length - 1]; b && b.c === c ? b.f = i + 1 : l.push({ c, d: i, f: i + 1 }); }
     return l.map(b => `<polygon points="${X(b.d * pas).toFixed(1)},${B} ${tr.slice(b.d, b.f + 1).join(' ')} ${X(b.f * pas).toFixed(1)},${B}" fill="${b.c}"/>`).join('') + `<polyline points="${tr.join(' ')}" fill="none" stroke="#1d2b25" stroke-width="${n > 60 ? 1.6 : 1.2}" stroke-linejoin="round"/>`;
   }
+  // Terrain et confiance : bandes posées exactement là où le chemin change
+  const SOLS = [['Sentier', '#8a5a2b'], ['Chemin', '#d9bd86'], ['Route', '#787068'], ['Hors chemin', '#7a5bb0']];
+  const solDe = q => SOLS[q[3]], sureDe = q => q[3] === 3 ? SOLS[3] : q[3] === 2 ? ['Route', '#b9bdb8'] : NIV[q[4]].slice(1), VUES = { pente: 'Pente', sol: 'Terrain', sure: 'Confiance' };
+  function tranches(p, r, de) { const l = []; for (let i = 1; i < p.pts.length; i++) { const [n, c] = de(p.pts[i]), b = l[l.length - 1]; if (b?.n === n) b.f = r.cum[i]; else if (r.cum[i] > r.cum[i - 1]) l.push({ n, c, d: r.cum[i - 1], f: r.cum[i] }); } return l; }
+  function bandesDe(l, r, X, Y, B) {
+    const pas = r.L / 150, P = d => `${X(d).toFixed(1)},${Y(r.en(d)).toFixed(1)}`;
+    return l.map(b => { const t = [P(b.d)]; for (let k = Math.floor(b.d / pas) + 1; k * pas < b.f; k++) t.push(P(k * pas)); t.push(P(b.f)); return `<polygon points="${X(b.d).toFixed(1)},${B} ${t.join(' ')} ${X(b.f).toFixed(1)},${B}" fill="${b.c}"/>`; }).join('') + `<polyline points="${Array.from({ length: 151 }, (_, i) => P(i * pas)).join(' ')}" fill="none" stroke="#1d2b25" stroke-width="1.6" stroke-linejoin="round"/>`;
+  }
   // Même échelle d'altitude pour toute la liste : les profils se comparent d'un coup d'œil
   function mini(p, ampl) { const r = p.relief ||= relief(p); return `<svg class="mini" viewBox="0 0 100 38" aria-hidden="true">${bandes(r, 40, d => d / r.L * 100, v => 36 - (v - r.a) / ampl * 33, 38)}</svg>`; }
   // Où commence vraiment le parcours par rapport au lieu demandé
   const depart = p => { const m = Parcours.dist(p.d.centre, p.pts[0]), t = m < 950 ? Math.round(m / 10) * 10 + ' m' : fr(m / 1000, 1) + ' km', n = xml(p.nom); if (p.decale) return `Départ déplacé, à ${t} de ${n}`; return m < 40 ? `Départ : ${n}` : p.d.rayon ? `Départ à ${t} de ${n}` : `Départ sur le chemin le plus proche, à ${t} du point choisi`; };
+  const mL = m => { const v = m.libre * m.km; return v < .95 ? `${Math.max(10, Math.round(v * 100) * 10)} m` : `${fr(v, 1)} km`; };
   function detail(p) {
     const r = p.relief ||= relief(p), { cum, L, zs, en, a, z, pente } = r, G = 34, W = 360, B = 126, HT = 14;
     const pz = [20, 50, 100, 200, 250, 500, 1000].find(v => (z - a) / v <= 3.2) || 1000, z0 = Math.floor(a / pz) * pz, z1 = Math.max(z0 + pz * 2, Math.ceil(z / pz) * pz), X = d => G + d / L * (W - G - 4), Y = v => B - (v - z0) / (z1 - z0) * (B - HT);
@@ -216,15 +225,15 @@
     const e = document.createElement('article'); e.style.setProperty('--c', p.couleur);
     e.innerHTML = `<div class="dt"><i></i><h1>Parcours ${p.n}</h1><small>sur ${res.length}</small><span class="nav"><button class="rt" aria-label="Tous les parcours" title="Tous les parcours">${FL('M4 7h16M4 12h16M4 17h16')}</button><button class="av" aria-label="Parcours précédent">${FL('M15 5l-7 7 7 7')}</button><button class="ap" aria-label="Parcours suivant">${FL('M9 5l7 7-7 7')}</button></span></div><div class="gros"><span><b>${fr(p.km, 1)}</b>km</span><span><b>${fr(p.plus)}</b>m D+</span><span><b>${duree(p)}</b>environ</span><span><b>${fr(p.route * 100)}<em> %</em></b>route</span></div>
       <p class="p">${depart(p)}</p>${p.initial ? '<p class="p mod">Tracé modifié par toi. <button class="lien rtb">Rétablir l\'original</button></p>' : ''}
-      ${p.decale && cotes.length ? '<p class="avert">Départ déplacé : l\'échauffement et le retour au calme peuvent ne plus correspondre à ta séance.</p>' : ''}${p.inverse && cotes.length ? '<p class="avert">Sens inversé : les côtes de la séance se courent en descente.</p>' : p.manque.length ? `<p class="avert">Pas entièrement respecté : ${p.manque.map(dire).join(', ')}.</p>` : ''}${p.coteRepetee ? '<p class="avert">Une même côte est répétée.</p>' : ''}
-      <div class="cadre"><svg class="profil" viewBox="0 0 360 146" role="img" aria-label="Profil, de ${fr(a)} à ${fr(z)} mètres d'altitude"><g class="gr">${grille}</g>${bandes(r, 150, X, Y, B)}${cotes.map((b, i) => `<rect x="${X(cum[b.debut])}" y="2" width="${Math.max(3, X(cum[b.fin]) - X(cum[b.debut]))}" height="4" rx="2" fill="#1d2b25"/>`).join('')}<g class="cur" visibility="hidden"><line y1="${HT - 6}" y2="${B}"/><circle r="4"/></g></svg>
-      <p class="lu">De ${fr(a)} à ${fr(z)} m. Glisse sur le profil ou touche le tracé pour te repérer.</p><div class="deux ici"${p.decale ? '' : ' hidden'}><button class="ch2 orig"${p.decale ? '' : ' hidden'}>Départ d'origine</button><button class="ch2 part" hidden>Partir de ce point</button></div><ul class="leg">${PENTES.map(([, c, t]) => `<li><i style="background:${c}"></i>${t}</li>`).join('')}</ul></div>
+      ${p.decale && cotes.length ? '<p class="avert">Départ déplacé : l\'échauffement et le retour au calme peuvent ne plus correspondre à ta séance.</p>' : ''}${p.inverse && cotes.length ? '<p class="avert">Sens inversé : les côtes de la séance se courent en descente.</p>' : p.manque.length ? `<p class="avert">Pas entièrement respecté : ${p.manque.map(dire).join(', ')}.</p>` : ''}${p.libre ? `<p class="avert">Tracé libre sur ${mL(p)} : passage non vérifié. Terrain privé, clôture ou falaise possibles.</p>` : ''}${p.coteRepetee ? '<p class="avert">Une même côte est répétée.</p>' : ''}
+      <div class="cadre"><div class="s vues" role="group" aria-label="Couleurs du profil">${Object.entries(VUES).map(([k, n]) => `<button type="button" data-v="${k}">${n}</button>`).join('')}</div><svg class="profil" viewBox="0 0 360 146" role="img" aria-label="Profil, de ${fr(a)} à ${fr(z)} mètres d'altitude"><g class="gr">${grille}</g><g class="fond"></g>${cotes.map((b, i) => `<rect x="${X(cum[b.debut])}" y="2" width="${Math.max(3, X(cum[b.fin]) - X(cum[b.debut]))}" height="4" rx="2" fill="#1d2b25"/>`).join('')}<g class="cur" visibility="hidden"><line y1="${HT - 6}" y2="${B}"/><circle r="4"/></g></svg>
+      <p class="lu"></p><div class="deux ici"${p.decale ? '' : ' hidden'}><button class="ch2 orig"${p.decale ? '' : ' hidden'}>Départ d'origine</button><button class="ch2 part" hidden>Partir de ce point</button></div><ul class="leg lv"></ul><p class="note" hidden></p></div>
       <div class="acts"><button class="inv"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h15M15 5l4 4-4 4M20 16H5M9 12.500l-4 3.500 4 4"/></svg>Inverser</button><a class="go gpx" ><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Télécharger le GPX</a></div>
       ${scene ? `<div class="duo">${p.d?.centre ? `<button class="ch2 edt">${FL('M4 20l1-5L16 4l4 4L9 19zM13.500 6.500l4 4')}Modifier</button>` : ''}${navigator.geolocation ? `<button class="ch2 su">${FL('M20 4 4 11l7 2 2 7z')}Suivre ma position</button>` : ''}</div>` : ''}
       ${Hors.possible() ? `<label class="f c hc"><span>Garder la carte hors réseau<small></small></span><input type="checkbox"${E.garderCarte ? ' checked' : ''}></label>` : ''}
       ${cotes.length ? `<h2>Déroulé</h2><ul class="blocs">${p.blocs.map(b => `<li><span>${b.nom === 'cote' ? (p.inverse ? 'Descente ' : 'Côte ') + ++nc : BLOC[b.nom]}</span><strong>${b.nom === 'cote' ? `${fr(b.l)} m à ${fr(b.p * 100)} %` : `${fr(b.long / 1000, 1)} km, ${fr(b.plus)} m D+`}</strong></li>`).join('')}</ul>` : ''}
       ${p.inedit == null ? '' : `<h2>Nouveauté</h2><div class="barre"><i style="background:#24573f;width:${p.inedit * 100}%"></i><i style="background:#b9a5e6;width:${100 - p.inedit * 100}%"></i></div><ul class="leg"><li><i style="background:#24573f"></i>Inédit ${fr(p.inedit * 100)} %</li><li><i style="background:#b9a5e6"></i>Déjà couru ${fr(100 - p.inedit * 100)} %</li><li>${p.carres || 'Aucun'} nouveau${p.carres > 1 ? 'x' : ''} carré${p.carres > 1 ? 's' : ''}</li></ul>`}
-      <h2>Terrain</h2><div class="barre">${[['#8a5a2b', p.sentier], ['#d9bd86', p.chemin], ['#787068', p.route]].map(([c, v]) => `<i style="background:${c};width:${v * 100}%"></i>`).join('')}</div><ul class="leg"><li><i style="background:#8a5a2b"></i>Sentier ${fr(p.sentier * 100)} %</li><li><i style="background:#d9bd86"></i>Chemin ${fr(p.chemin * 100)} %</li><li><i style="background:#787068"></i>Route ${fr(p.route * 100)} %</li></ul>
+      <h2>Terrain</h2><div class="barre">${[['#8a5a2b', p.sentier], ['#d9bd86', p.chemin], ['#787068', p.route], ['#7a5bb0', p.libre || 0]].map(([c, v]) => `<i style="background:${c};width:${v * 100}%"></i>`).join('')}</div><ul class="leg"><li><i style="background:#8a5a2b"></i>Sentier ${fr(p.sentier * 100)} %</li><li><i style="background:#d9bd86"></i>Chemin ${fr(p.chemin * 100)} %</li><li><i style="background:#787068"></i>Route ${fr(p.route * 100)} %</li>${p.libre ? `<li><i style="background:#7a5bb0"></i>Hors chemin ${fr(p.libre * 100)} %</li>` : ''}</ul>
       ${som > .02 ? `<h2>Confiance dans les sentiers et chemins</h2>${p.balisage ? `<div class="barre">${conf.map(([, c, v]) => `<i style="background:${c};width:${v / som * 100}%"></i>`).join('')}</div><ul class="leg">${conf.map(([n, c, v]) => `<li><i style="background:${c}"></i>${n} ${fr(v / som * 100)} %</li>`).join('')}</ul><p class="p">Indice d'après deux cartes et le balisage. Il ne garantit pas qu'un chemin est ouvert.</p>` : '<p class="p">Balisage indisponible pour cette recherche : confiance non évaluée.</p>'}` : ''}
       <h2>Les autres parcours</h2>`;
     V('detail').replaceChildren(e); $('main').scrollTop = 0; V('entete').hidden = V('resume').hidden = true;
@@ -235,7 +244,17 @@
     e.querySelector('.inv').onclick = () => inverser(p);
     e.querySelector('.rt').onclick = () => { sel = -1; V('vol').hidden = true; V('detail').replaceChildren(); lister(); scene?.choisir(-1); };
     const s = e.querySelector('.profil'), cu = e.querySelector('.cur'), lu = e.querySelector('.lu');
-    let ou = 0; e.viser = d => { ou = d; const v = en(d), pc = pente(d); cu.setAttribute('transform', `translate(${X(d)} 0)`); cu.lastElementChild.setAttribute('cy', Y(v)); cu.setAttribute('visibility', 'visible'); lu.innerHTML = `<b>Km ${fr(d / 1000, 1)}</b> altitude ${fr(v)} m, pente ${pc > 0 ? '+' : ''}${fr(pc)} %`; scene?.curseur(d); const b = e.querySelector('.part'); b.hidden = false; b.parentNode.hidden = false; b.textContent = `Partir du km ${fr(d / 1000, 1)}`; };
+    // Trois lectures du même profil : pente, terrain, confiance
+    const colorer = () => {
+      const m = VUES[E.vue] ? E.vue : 'pente', sans = m === 'sure' && !p.balisage, F = e.querySelector('.fond'), l = m === 'pente' || sans ? null : tranches(p, r, m === 'sol' ? solDe : sureDe), som = {}; e.querySelectorAll('.vues button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === m));
+      F.innerHTML = l ? bandesDe(l, r, X, Y, B) : sans ? bandesDe([{ d: 0, f: L, c: '#e3e6e0' }], r, X, Y, B) : bandes(r, 150, X, Y, B); l?.forEach(b => { som[b.n] = (som[b.n] || 0) + b.f - b.d; });
+      const part = v => v / L < .01 ? 'moins de 1' : fr(v / L * 100); e.querySelector('.lv').innerHTML = (m === 'pente' ? PENTES.map(([, c, t]) => [t, c]) : sans ? [] : (m === 'sol' ? SOLS : [...NIV.map(x => x.slice(1)), ['Route', '#b9bdb8'], SOLS[3]]).filter(([n]) => som[n]).map(([n, c]) => [`${n} ${part(som[n])} %`, c])).map(([t, c]) => `<li><i style="background:${c}"></i>${t}</li>`).join('');
+      const n = e.querySelector('.note'); n.hidden = m !== 'sure'; n.textContent = sans ? 'Balisage indisponible pour cette recherche : confiance non évaluée.' : "Indice d'après deux cartes et le balisage : même « Balisé » ne garantit pas qu'un chemin est ouvert. « À vérifier » : à contrôler avant de partir.";
+      if (cu.getAttribute('visibility') === 'visible') e.viser(ou); else lu.textContent = `De ${fr(a)} à ${fr(z)} m. Glisse sur le profil ou touche le tracé pour te repérer.`;
+    };
+    e.querySelectorAll('.vues button').forEach(b => b.onclick = () => { change({ vue: b.dataset.v }); colorer(); });
+    let ou = 0; e.viser = d => { ou = d; const v = en(d), pc = pente(d); cu.setAttribute('transform', `translate(${X(d)} 0)`); cu.lastElementChild.setAttribute('cy', Y(v)); cu.setAttribute('visibility', 'visible'); lu.innerHTML = `<b>Km ${fr(d / 1000, 1)}</b> altitude ${fr(v)} m, pente ${pc > 0 ? '+' : ''}${fr(pc)} %${ici(d)}`; scene?.curseur(d); const b = e.querySelector('.part'); b.hidden = false; b.parentNode.hidden = false; b.textContent = `Partir du km ${fr(d / 1000, 1)}`; };
+    const ici = d => { let i = 1; while (i < cum.length - 1 && cum[i] < d) i++; const q = p.pts[i], c = solDe(q)[0].toLowerCase(); return q[3] >= 2 || !p.balisage ? `, ${c}` : `, ${c}, ${NIV[q[4]][1].toLowerCase()}`; }; colorer();
     s.onpointermove = s.onpointerdown = ev => { if (ev.type === 'pointermove' && ev.pointerType === 'mouse' && !ev.buttons && !e.querySelector('.part').hidden) return; const r = s.getBoundingClientRect(); e.viser(Math.min(1, Math.max(0, ((ev.clientX - r.left) / r.width * W - G) / (W - G - 4))) * L); };
     e.querySelector('.part').onclick = () => { let k = 0; for (let i = 0; i < cum.length; i++) if (Math.abs(cum[i] - ou) < Math.abs(cum[k] - ou)) k = i; departIci(p, k); };
     e.querySelector('.orig').onclick = () => { let k = 0, m = Infinity; p.pts.forEach((q, i) => { const d = Parcours.dist(q, p.origine); if (d < m) { m = d; k = i; } }); departIci(p, k); };
@@ -250,28 +269,50 @@
   const redessiner = p => { const k = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(k, false); lister(); choisir(k, false); };
   const messageE = (t, ko) => { if (!V('edJeter').hidden && ed?.r) t = 'Abandonner tes modifications ?'; V('edMsg').textContent = t; V('edMsg').classList.toggle('ko', !!ko); };
   function editer(p) {
-    if (ed || enSuivi || !scene?.etat) return; const w = new Worker('travailleur.js?v=24'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, Parcours.emprise(p.d) + 500);
-    if (!document.body.classList.contains('grand')) { history.pushState({ grand: 1 }, ''); grand(true); } document.body.classList.add('edite'); V('editeur').hidden = false; V('styles').hidden = true; choixE(false);
+    if (ed || enSuivi || !scene?.etat) return; const w = new Worker('travailleur.js?v=25'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, Parcours.emprise(p.d) + 500);
+    if (!document.body.classList.contains('grand')) { history.pushState({ grand: 1 }, ''); grand(true); } document.body.classList.add('edite'); V('editeur').hidden = false; V('styles').hidden = true; choixE(false); V('aimant').checked = true; aimantE(); plierE(); tracerE(p);
     V('edKm').textContent = fr(p.km, 1); V('edPlus').textContent = fr(p.plus); V('edRoute').textContent = fr(p.route * 100) + ' %'; V('edAvert').hidden = true; V('edRetour').disabled = V('edSuppr').disabled = V('edOui').disabled = true; messageE('Chargement des chemins');
     const panne = m => { if (ed !== moi) return; moi.occupe = true; moi.panne = true; scene.editer(null); messageE(m, true); V('edOui').disabled = V('edRetour').disabled = V('edSuppr').disabled = true; };
     w.onerror = () => panne("L'éditeur n'a pas pu démarrer."); w.onmessage = ({ data }) => { if (ed !== moi || data.type === 'suivi') return; if (data.type === 'erreur') return panne(data.message); recevoirE(data); };
     w.postMessage({ type: 'ouvrir', demande: p.d, parcours: { pts: p.pts, blocs: p.blocs }, connu: histo && { lignes: histo.autour(z), carres: [...histo.carres] } });
   }
-  function retoucher(action, ...args) { if (!ed || ed.occupe) return ed?.r && poigneesE(); ed.occupe = true; ed.action = action; ed.k = args[0]; ed.w.postMessage({ type: 'retouche', action, args }); }
-  const poigneesE = () => scene.editer(ed.r.poignees, ed.choisi, ed.p.couleur, { tirer: (k, q) => retoucher('deplacer', k, q), toucher: k => { ed.choisi = ed.choisi === k ? -1 : k; ed.touche = ed.choisi >= 0; peindreE(); } });
+  function retoucher(action, ...args) { if (ed) ed.tire = false; if (!ed || ed.occupe) return ed?.r && poigneesE(); ed.occupe = true; ed.action = action; ed.k = args[0]; ed.w.postMessage({ type: 'retouche', action, args }); }
+  const poigneesE = () => scene.editer(ed.r.poignees, ed.choisi, ed.p.couleur, { tirer: (k, q) => retoucher('deplacer', k, q, !V('aimant').checked), glisser: essayerE, toucher: k => { ed.choisi = ed.choisi === k ? -1 : k; ed.touche = ed.choisi >= 0; peindreE(); } });
+  // Pendant qu'on tire un point : un essai à la fois, le dernier endroit gagne. Rend vrai quand le vrai tracé remplace le simple trait.
+  function essayerE(k, q) { if (!ed || ed.occupe) return false; ed.tire = true; if (ed.essai) ed.suite = [k, q]; else { ed.essai = true; ed.w.postMessage({ type: 'retouche', action: 'essayer', args: ['deplacer', k, q, !V('aimant').checked] }); } return ed.vuEssai; }
   function recevoirE(d) {
+    if (d.essai) {
+      ed.essai = false; if (!ed.tire) return; const s = ed.suite; ed.suite = null; ed.vuEssai = !d.refus; if (s) essayerE(...s); if (d.refus) return chiffresE(ed.r, false);
+      const A = ed.r.mesure.pts, B = d.mesure.pts, id = (a, b) => a[0] === b[0] && a[1] === b[1]; let i = 0, j = 0; while (i < Math.min(A.length, B.length) - 1 && id(A[i], B[i])) i++; while (j < Math.min(A.length, B.length) - i - 1 && id(A[A.length - 1 - j], B[B.length - 1 - j])) j++;
+      const l = B.slice(Math.max(0, i - 1), B.length - j + 1); scene.pointiller(l.length > 1 ? l : null); return chiffresE(d, true);
+    }
+    // Altitudes de l'IGN arrivées après coup : seuls les chiffres et le profil changent
+    if (d.affine) { ed.attend = Math.max(0, (ed.attend || 0) - 1); ed.estime = d.estime; if (!ed.occupe || ed.fin) { ed.r = { ...d, choisi: ed.r.choisi }; if (!ed.tire) peindreE(); } if (ed.fin && !ed.attend) fermerE(true); return; }
+    if (d.attente) ed.attend = (ed.attend || 0) + 1; ed.vuEssai = false; ed.suite = null;
     ed.occupe = false; if (d.refus) { messageE(d.refus, true); return poigneesE(); }
-    ed.choisi = ed.action === 'deplacer' ? ed.k : d.choisi ?? -1; ed.r = d; ed.r0 ||= d; ed.touche = d.choisi !== undefined; ed.change = d.mesure.pts.length !== ed.r0.mesure.pts.length || d.mesure.pts.some((q, i) => q[0] !== ed.r0.mesure.pts[i][0] || q[1] !== ed.r0.mesure.pts[i][1]); if (d.choisi === undefined || !ed.vu) { scene.parcours([{ ...ed.p, ...d.mesure }]); scene.choisir(0, false); } ed.vu = true; peindreE();
+    ed.choisi = d.choisi ?? (ed.action === 'deplacer' ? ed.k : -1); ed.r = d; ed.r0 ||= d; ed.touche = d.choisi !== undefined && !d.bouge; ed.change = d.mesure.pts.length !== ed.r0.mesure.pts.length || d.mesure.pts.some((q, i) => q[0] !== ed.r0.mesure.pts[i][0] || q[1] !== ed.r0.mesure.pts[i][1]); if (d.choisi === undefined || d.bouge || !ed.vu) { scene.parcours([{ ...ed.p, ...d.mesure }]); scene.choisir(0, false); } ed.vu = true; peindreE();
   }
   function peindreE() {
-    const { p, r, choisi } = ed, m = r.mesure, dk = m.km - p.km, dp = m.plus - p.plus, si = (v, n) => (v > 0 ? '+' : '−') + fr(Math.abs(v), n); poigneesE();
-    V('edKm').textContent = fr(m.km, 1); V('edPlus').textContent = fr(m.plus); V('edRoute').textContent = fr(m.route * 100) + ' %';
-    V('edRetour').disabled = !r.retours; V('edOui').disabled = !ed.change; V('edSuppr').disabled = choisi < 1;
-    messageE(ed.touche && !choisi ? 'Départ choisi : tire-le pour le déplacer.' : ed.touche ? 'Point choisi : tire-le ou supprime-le.' : ed.change ? `${si(dk, 1)} km, ${si(dp)} m D+ par rapport à avant.` : 'Tire un point pour changer le tracé. Touche le tracé pour en ajouter un.');
-    const n = p.inverse ? m.manque.filter(x => ['distance', 'dplus', 'route'].includes(x)) : m.manque; V('edAvert').hidden = !ed.change || !n.length; V('edAvert').textContent = `Sort de ta demande : ${n.map(dire).join(', ')}.`;
+    poigneesE(); V('edRetour').disabled = !ed.r.retours; V('edOui').disabled = !ed.change; V('edSuppr').disabled = ed.choisi < 1; chiffresE(ed.r, false);
   }
+  function chiffresE(r, essai) {
+    const { p, choisi } = ed, m = r.mesure, dk = m.km - p.km, dp = m.plus - p.plus, si = (v, n) => (v > 0 ? '+' : '−') + fr(Math.abs(v), n), change = essai || ed.change, touche = !essai && ed.touche, aim = V('aimant').checked;
+    V('edKm').textContent = fr(m.km, 1); V('edPlus').textContent = fr(m.plus); V('edRoute').textContent = fr(m.route * 100) + ' %';
+    messageE(touche && !choisi ? 'Départ choisi : tire-le pour le déplacer.' : touche ? 'Point choisi : tire-le ou supprime-le.' : change && Math.abs(dk) < .05 && Math.abs(dp) < .5 ? 'Même distance et même D+ qu\'avant.' : change ? `${si(dk, 1)} km, ${si(dp)} m D+ par rapport à avant.` : aim ? 'Tire un point pour changer le tracé. Touche le tracé pour en ajouter un.' : 'Touche la carte pour poser un point libre, ou tire un point.');
+    const n = p.inverse ? m.manque.filter(x => ['distance', 'dplus', 'route'].includes(x)) : m.manque; const av = [change && n.length && `Sort de ta demande : ${n.map(dire).join(', ')}.`, m.libre && `Hors chemin sur ${mL(m)}, passage non vérifié.`, m.libre && ed.estime && 'Altitude estimée, sans réseau.'].filter(Boolean); V('edAvert').hidden = !av.length; V('edAvert').textContent = av.join(' ');
+    tracerE(m, r.poignees[essai ? r.choisi ?? -1 : choisi]?.d);
+  }
+  const aimantE = () => { V('edAimant').querySelector('small').textContent = V('aimant').checked ? 'Les points se posent sur les chemins connus' : 'Points libres, reliés en ligne droite'; }, plierE = () => { V('edProfil').toggleAttribute('hidden', !E.profilEd); V('edProfil').style.display = E.profilEd ? '' : 'none'; V('edPlier').setAttribute('aria-expanded', E.profilEd); V('edPlier').ariaLabel = E.profilEd ? 'Replier le profil' : 'Voir le profil'; };
+  // Profil du tracé en cours, avec celui d'avant en pointillé, à la même échelle
+  function tracerE(m, d) {
+    if (!E.profilEd) return; const r = relief(m), o = ed.avant ||= relief(ed.p), L = Math.max(r.L, o.L), a = Math.min(r.a, o.a), z = Math.max(r.z, o.z, a + 60), X = v => 30 + v / L * 326, Y = v => 76 - (v - a) / (z - a) * 66, km = [1, 2, 5, 10, 20, 25].find(v => L / 1000 / v <= 6.5) || 25; let t = '';
+    for (let k = 0; k <= L / 1000 - km * .25; k += km) t += `<text x="${X(k * 1000)}" y="89" text-anchor="${k ? 'middle' : 'start'}">${k}${k ? '' : ' km'}</text>`; for (const v of [a, z]) t += `<line x1="30" x2="356" y1="${Y(v)}" y2="${Y(v)}"/><text x="26" y="${Y(v) + 3.5}" text-anchor="end">${Math.round(v)}</text>`;
+    V('edProfil').innerHTML = `<g class="gr">${t}</g>${bandes(r, 110, X, Y, 76)}<polyline class="av" points="${Array.from({ length: 111 }, (_, i) => `${X(i * o.L / 110).toFixed(1)},${Y(o.en(i * o.L / 110)).toFixed(1)}`).join(' ')}"/>${d >= 0 ? `<circle cx="${X(d)}" cy="${Y(r.en(d))}" r="4.5" fill="#fff" stroke="${ed.p.couleur}" stroke-width="3"/>` : ''}`;
+  }
+  V('aimant').onchange = () => { aimantE(); if (ed?.r && !ed.occupe) { if (!V('aimant').checked) ed.touche = false; peindreE(); } };
+  V('edPlier').onclick = () => { change({ profilEd: !E.profilEd }); plierE(); if (ed) tracerE(ed.r?.mesure || ed.p, ed.r?.poignees[ed.choisi]?.d); };
   // Quitter avec des changements en cours : on demande, comme pour l'arrêt du suivi
-  function choixE(o) { V('edNon').hidden = V('edOui').hidden = V('edGestes').hidden = o; V('edJeter').hidden = V('edSuite').hidden = !o; if (o) messageE('Abandonner tes modifications ?'); }
+  function choixE(o) { V('edNon').hidden = V('edOui').hidden = V('edGestes').hidden = o; V('edAimant').hidden = o; V('edJeter').hidden = V('edSuite').hidden = !o; if (o) messageE('Abandonner tes modifications ?'); }
   function quitterEd() { if ((ed.change || (ed.occupe && ed.r)) && !ed.panne && V('edJeter').hidden) return choixE(true); fermerE(false); }
   function fermerE(oui) {
     const { p, w, r } = ed; w.terminate(); ed = null; document.body.classList.remove('edite'); V('editeur').hidden = true; scene.editer(null);
@@ -282,7 +323,7 @@
     redessiner(p); history.back();
   }
   V('edRetour').onclick = () => retoucher('annuler'); V('edSuppr').onclick = () => { if (ed.choisi > 0) retoucher('supprimer', ed.choisi); };
-  V('edNon').onclick = () => quitterEd(); V('edOui').onclick = () => { if (!ed.occupe) fermerE(true); }; V('edJeter').onclick = () => fermerE(false); V('edSuite').onclick = () => { choixE(false); peindreE(); };
+  V('edNon').onclick = () => quitterEd(); V('edOui').onclick = () => { if (ed.occupe) return; if (ed.attend) { ed.fin = true; ed.occupe = true; V('edOui').disabled = true; return messageE("Lecture de l'altitude"); } fermerE(true); }; V('edJeter').onclick = () => fermerE(false); V('edSuite').onclick = () => { choixE(false); peindreE(); };
 
   // ---------- Cartes hors réseau ----------
   const mo = o => o < 1048576 * .95 ? Math.max(1, Math.round(o / 1024)) + ' Ko' : fr(o / 1048576, o < 10485760 ? 1 : 0) + ' Mo', LIMITE = 250 * 1048576;
