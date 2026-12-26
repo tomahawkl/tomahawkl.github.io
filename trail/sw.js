@@ -1,5 +1,5 @@
 // Fait marcher l'appli sans réseau : ses fichiers sont gardés, et les tuiles enregistrées servent avant le réseau.
-const VERSION = '25', APPLI = 'appli-' + VERSION, v = '?v=' + VERSION;
+const VERSION = '26', APPLI = 'appli-' + VERSION, v = '?v=' + VERSION;
 const FICHIERS = ['./', 'style.css' + v, 'parcours.js' + v, 'cache.js' + v, 'historique.js' + v, 'hors.js' + v, 'suivi.js' + v, 'retouche.js' + v, 'scene.js' + v, 'app.js' + v, 'travailleur.js' + v, 'vendor/figtree.woff2', 'vendor/three.min.js', 'vendor/maplibre/maplibre-gl.css?v=1', 'vendor/maplibre/maplibre-gl.mjs', 'vendor/maplibre/maplibre-gl-worker.mjs?v=6.23.1', 'vendor/maplibre/maplibre-gl-shared.mjs'];
 self.addEventListener('install', e => e.waitUntil((async () => { const c = await caches.open(APPLI); await c.addAll(FICHIERS.map(f => new Request(f, { cache: 'no-cache' }))); await self.skipWaiting(); })()));
 self.addEventListener('activate', e => e.waitUntil((async () => { for (const n of await caches.keys()) if (n.startsWith('appli-') && n !== APPLI) await caches.delete(n); await self.clients.claim(); })()));

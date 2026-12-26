@@ -134,7 +134,7 @@
       const deja = dejaCouru(connu.lignes, centre), pris = new Set(connu.carres);
       for (const e of E) { const m = e.geo[e.geo.length >> 1], q = e.geo[0], p = [(m[0] + q[0]) / 2, (m[1] + q[1]) / 2], c = carre(p[0], p[1]); e.vu = deja(p) ? 1 : 0; e.neuf = pris.has(c) ? '' : c; }
     }
-    return { X, Y, Z, E, adj, interdits, connu: !!connu, trouver: p => id.get(p[0] + ',' + p[1]) };
+    return { X, Y, Z, E, adj, interdits, connu: !!connu, pris: connu && new Set(connu.carres), trouver: p => id.get(p[0] + ',' + p[1]) };
   }
 
   // Direction de chaque chemin partant d'un carrefour, en degrés : sert aux annonces de virage, dans les deux sens
@@ -170,11 +170,11 @@
     for (let i = 0; i < n; i++) if ((g.adj[i].length !== 2 && g.adj[i].length) || utiles.has(i)) { idx[i] = N.length; N.push(i); }
     const A = [], sortie = N.map(() => []);
     for (let i = 0; i < N.length; i++) for (const e0 of g.adj[N[i]]) {
-      let x = N[i], e = e0, a = { es: [], l: 0, u: 0, d: 0, c: 0, r: 0, v: 0, k: 0, f: 0 }, tours = 0; const pr = [[0, 0]];
+      let x = N[i], e = e0, a = { es: [], q: null, l: 0, u: 0, d: 0, c: 0, r: 0, v: 0, k: 0, f: 0 }, tours = 0; const pr = [[0, 0]];
       for (;;) {
         const E = g.E[e], dz = E.a === x ? E.dz : -E.dz;
         a.es.push(e); a.l += E.l; dz > 0 ? a.u += dz : a.d -= dz; a.c += cout(E);
-        if (E.ty === ROUTE) a.r += E.l; if (E.niv === 3) a.v += E.l; pr.push([a.l, a.u - a.d]);
+        if (E.neuf && !a.q?.includes(E.neuf)) (a.q ||= []).push(E.neuf); if (E.ty === ROUTE) a.r += E.l; if (E.niv === 3) a.v += E.l; pr.push([a.l, a.u - a.d]);
         x = E.a === x ? E.b : E.a;
         if (idx[x] >= 0 || ++tours > 5000) break;
         e = g.adj[x][0] === e ? g.adj[x][1] : g.adj[x][0];
@@ -212,9 +212,9 @@
        seance: null | { echauffement (km), retour (km), nb, lmin, lmax, pmin, pmax, repeter }, graine } */
   function calculer(g, o, suivi = () => {}) {
     const t0 = Date.now(), alea = hasard(o.graine || 7), trail = o.sport !== 'course', Dm = o.km * 1000, s = o.seance, nb = o.nb || 15;
-    const routeMax = trail ? o.routeMax ?? .1 : 1, dMoy = (o.dplus[0] + o.dplus[1]) / 2, doux = !!s || dMoy / o.km < 18, neuf = g.connu && o.inedit ? 1 : 0;
+    const routeMax = trail ? o.routeMax ?? .1 : 1, dMoy = (o.dplus[0] + o.dplus[1]) / 2, doux = !!s || dMoy / o.km < 18, neuf = g.connu && o.inedit ? 1 : 0, chasse = !!(g.connu && o.tuiles);
     const PT = trail ? [1, 1.05, 2 + 6 * (1 - Math.min(1, routeMax * 1.6))] : [9, 5, 1], PN = [1, 1, 1.25, 2.4];
-    const cout = E => { const p = Math.abs(E.dz) / Math.max(E.l, 15); return E.l * PT[E.ty] * (E.rapide ? (trail ? 1.6 : 3) : 1) * (E.ty === ROUTE ? 1 : PN[E.niv]) * (E.tech && o.eviterTechnique ? 6 : 1) * (doux ? 1 + Math.min(8, (p / .07) ** 2) : 1 + Math.max(0, p - .25) * 6); };
+    const cout = E => { const p = Math.abs(E.dz) / Math.max(E.l, 15); return E.l * PT[E.ty] * (E.rapide ? (trail ? 1.6 : 3) : 1) * (E.ty === ROUTE ? 1 : PN[E.niv]) * (E.tech && o.eviterTechnique ? 6 : 1) * (chasse && E.neuf ? .8 : 1) * (doux ? 1 + Math.min(8, (p / .07) ** 2) : 1 + Math.max(0, p - .25) * 6); };
     const pos = i => [g.X[i], g.Y[i]], auCentre = i => dist(o.centre, pos(i));
     // Départs possibles : le point demandé, puis d'autres points accessibles en voiture dans le rayon
     const deps = []; let d0 = -1, m0 = Infinity;
@@ -245,6 +245,11 @@
     const X = Object.fromEntries(['distance', 'dplus', 'route', 'seance'].map(k => [k, [.12, 1, 3][o.exigences?.[k] ?? 1]]));
     const noter = (r) => Math.abs(r.l / Dm - 1) * 5 * X.distance + horsD(r.u) * (s ? .5 : 2.5) * X.dplus
       + X.route * (trail ? Math.max(0, r.r / r.l - routeMax) * 12 + r.r / r.l * .5 : Math.max(0, .95 - r.r / r.l) * 14) + r.v / r.l * 1.5 + (doux ? r.k / r.l * 1.5 : 0);
+    // Chasse aux tuiles : celles que traverse un chemin, sans compter deux fois la même
+    const memoQ = new Map(), traverse = (T, t) => { let m = memoQ.get(T); if (!m) memoQ.set(T, m = new Map()); let q = m.get(t); if (!q) { q = new Set(); for (const a of chemin(h, T, t)) h.A[a].q?.forEach(c => q.add(c)); m.set(t, q); } return q; };
+    const GAIN = .35, prime = l => { if (!chasse) return 0; const q = new Set(); for (const [T, t] of l) for (const c of traverse(T, t)) q.add(c); return q.size * GAIN; };
+    // Parcours déjà proposés : retrouvés dans le réseau, pour n'en chercher que de différents
+    const deja = (o.deja || []).map(l => { const ens = new Set(); let a; for (const q of l) { const v = g.trouver(q); if (v === undefined) continue; if (a !== undefined && a !== v) for (const e of g.adj[a]) if (g.E[e].a === v || g.E[e].b === v) ens.add(e); a = v; } return { ens }; }).filter(r => r.ens.size), CIBLE = nb * (s ? 20 : 8) * (deja.length ? 1.6 : 1) * (chasse ? 2 : 1);
     let brouillons = [];
     // Trail : on garde les départs d'où l'on rejoint le plus vite les sentiers
     if (!s && trail && deps.length > 10) {
@@ -270,7 +275,9 @@
       // Points de passage répartis autour du départ
       const pts = [], esp = Math.max(250, Dm / 28);
       const cand = []; for (let i = 0; i < h.N.length; i++) if (h.sortie[i].length > 2 && TS.L[i] > Dm * .1 && TS.L[i] < Dm * .5) cand.push(i);
-      for (let e = 0; e < cand.length * 2 && pts.length < (deps.length > 1 ? 26 : 60) && cand.length; e++) { const i = cand[Math.floor(alea() * cand.length)]; if (pts.every(k => dist(pos(h.N[k]), pos(h.N[i])) > esp)) pts.push(i); }
+      const vers = chasse ? cand.filter(i => h.sortie[i].some(a => h.A[a].q)) : [], NP = deps.length > 1 ? 26 : 60;
+      for (let e = 0; e < vers.length * 2 && pts.length < NP * .75; e++) { const i = vers[Math.floor(alea() * vers.length)]; if (pts.every(k => dist(pos(h.N[k]), pos(h.N[i])) > esp)) pts.push(i); }
+      for (let e = 0; e < cand.length * 2 && pts.length < NP && cand.length; e++) { const i = cand[Math.floor(alea() * cand.length)]; if (pts.every(k => dist(pos(h.N[k]), pos(h.N[i])) > esp)) pts.push(i); }
       if (s) {
         const ech = s.echauffement * 1000;
         const prem = C.filter(c => TS.L[bas(c)] > ech * .7 && TS.L[bas(c)] < ech * 1.45).map(c => ({ c, n: c.q * .6 + TS.K[bas(c)] / TS.L[bas(c)] * 1.2 + (trail ? TS.R[bas(c)] / TS.L[bas(c)] : 0) + Math.abs(TS.L[bas(c)] / ech - 1) })).sort((a, b) => a.n - b.n).slice(0, 24);
@@ -278,7 +285,7 @@
           const der = fait[fait.length - 1], TD = A(haut(der));
           if (fait.length === s.nb) {
             const cl = fait.reduce((q, c) => q + c.l, 0), cu = fait.reduce((q, c) => q + c.u, 0), cr = fait.reduce((q, c) => q + c.es.reduce((x, e) => x + (g.E[e].ty === ROUTE ? g.E[e].l : 0), 0), 0);
-            const fin = (via) => { const r = somme(via === null ? [...segs, [TD, S]] : [...segs, [TD, via], [TS, via, true]]); if (!r) return; r.l += cl; r.u += cu; r.r += cr; if (r.l < Dm * 1.25 && r.l > Dm * .75) l.push({ S, dep, cotes: fait, via: via === null ? [] : [via], n: noter(r) + bonus + X.seance * (rk ? TS.F[via === null ? haut(der) : via] / rk * 3 : 0) }); };
+            const fin = (via) => { const tr = via === null ? [...segs, [TD, S]] : [...segs, [TD, via], [TS, via, true]], r = somme(tr); if (!r) return; r.l += cl; r.u += cu; r.r += cr; if (r.l < Dm * 1.25 && r.l > Dm * .75) l.push({ S, dep, cotes: fait, via: via === null ? [] : [via], t: prime(tr), n: noter(r) - prime(tr) + bonus + X.seance * (rk ? TS.F[via === null ? haut(der) : via] / rk * 3 : 0) }); };
             fin(null); for (const v of pts) fin(v);
             return;
           }
@@ -294,22 +301,23 @@
             const r = somme([[TS, pts[i]], [Ta, pts[j]], [TS, pts[j], true]]);
             if (!r || r.l > Dm * 1.3 || r.l < Dm * .7) continue;
             // Triangle trop plat = aller-retour déguisé
-            const a = TS.L[pts[i]], b = TS.L[pts[j]], c = Ta.L[pts[j]], plat = Math.max(a, b, c) / (a + b + c);
-            for (const inv of [0, 1]) { const u = inv ? TS.U[pts[j]] + Ta.B[pts[j]] + TS.B[pts[i]] : r.u; l.push({ S, dep, cotes: [], via: inv ? [pts[j], pts[i]] : [pts[i], pts[j]], n: noter({ ...r, u }) + Math.max(0, plat - .42) * 5 }); }
+            const a = TS.L[pts[i]], b = TS.L[pts[j]], c = Ta.L[pts[j]], plat = Math.max(a, b, c) / (a + b + c), gain = prime([[TS, pts[i]], [Ta, pts[j]], [TS, pts[j]]]);
+            for (const inv of [0, 1]) { const u = inv ? TS.U[pts[j]] + Ta.B[pts[j]] + TS.B[pts[i]] : r.u; l.push({ S, dep, cotes: [], via: inv ? [pts[j], pts[i]] : [pts[i], pts[j]], t: gain, n: noter({ ...r, u }) - gain + Math.max(0, plat - .42) * 5 }); }
           } }
       }
-      l.sort((a, b) => a.n - b.n); brouillons.push(...l.slice(0, par));
+      l.sort((a, b) => a.n - b.n); const L1 = l.slice(0, par); if (chasse) { const d = new Set(L1); l.sort((a, b) => a.n + a.t - b.n - b.t).slice(0, par).forEach(b => d.has(b) || L1.push(b)); } brouillons.push(...L1);
       suivi('Recherche des parcours', .15 + .45 * (nd + 1) / deps.length);
     });
     brouillons.sort((a, b) => a.n - b.n);
+    if (chasse) { const B = [...brouillons].sort((a, b) => a.n + a.t - b.n - b.t), pris = new Set(), M = []; for (let i = 0; i < B.length; i++) for (const b of [brouillons[i], B[i]]) if (!pris.has(b)) { pris.add(b); M.push(b); } brouillons = M; }
     // Tracé réel : on évite de repasser au même endroit, puis on mesure
     const finis = [], lim = Date.now() + (o.budget || 12000), vuV = new Map();
     for (const b of brouillons) {
-      if (finis.length >= nb * (s ? 20 : 8) || Date.now() > lim) break;
+      if (finis.length >= CIBLE || Date.now() > lim) break;
       const sig = b.dep + '|' + b.cotes.map(c => c.ch[0]).join(); // varier : pas plus de 5 essais par ossature
       if (s) { const k = vuV.get(sig) || 0; if (k > 1) continue; vuV.set(sig, k + 1); }
       const f = tracer(g, h, b, o, A, noter, X); if (f) finis.push(f);
-      if (finis.length % 10 === 0) suivi('Mise au propre', .6 + .38 * finis.length / (nb * (s ? 20 : 8)));
+      if (finis.length % 10 === 0) suivi('Mise au propre', .6 + .38 * finis.length / CIBLE);
     }
     if (!finis.length) throw new Error('Aucune boucle trouvée. Change la distance, le rayon ou les filtres.');
     finis.sort((a, b) => a.note - b.note);
@@ -317,12 +325,12 @@
     const R = [];
     while (R.length < nb && finis.length) {
       let m = -1, mn = Infinity;
-      finis.forEach((f, i) => { let c = 0; for (const r of R) { let x = 0; for (const e of f.ens) if (r.ens.has(e)) x++; c = Math.max(c, x / Math.min(f.ens.size, r.ens.size)); } f.commun = c; const n = f.note + (c > .8 ? 9 : c * 1.6); if (n < mn) { mn = n; m = i; } });
+      finis.forEach((f, i) => { let c = 0; for (const r of [...deja, ...R]) { let x = 0; for (const e of f.ens) if (r.ens.has(e)) x++; c = Math.max(c, x / Math.min(f.ens.size, r.ens.size)); } f.commun = c; const n = f.note + (chasse ? f.manque.length * 4 - f.carres * GAIN : 0) + (c > .8 ? 99 : c * 1.6); if (n < mn) { mn = n; m = i; } });
       if (finis[m].commun > .8) break;
       R.push(finis.splice(m, 1)[0]);
     }
     // Le respect de la demande d'abord ; l'inédit n'ordonne que les parcours entièrement conformes
-    R.sort((a, b) => !!a.graves - !!b.graves || !!a.manque.length - !!b.manque.length || (neuf && !a.manque.length ? Math.round(b.inedit * 10) - Math.round(a.inedit * 10) : 0) || a.note - b.note).forEach(r => delete r.ens);
+    R.sort((a, b) => !!a.graves - !!b.graves || !!a.manque.length - !!b.manque.length || (chasse ? a.manque.length - b.manque.length || b.carres - a.carres : 0) || (neuf && !a.manque.length ? Math.round(b.inedit * 10) - Math.round(a.inedit * 10) : 0) || a.note - b.note).forEach(r => delete r.ens);
     suivi('Terminé', 1);
     return { parcours: R, stats: { noeuds: g.X.length, carrefours: h.N.length, cotes: C.length, departs: deps.length, brouillons: brouillons.length, ms: Date.now() - t0 } };
   }
@@ -356,7 +364,7 @@
 
   // Mesure un tracé donné par ses morceaux de réseau. dep : carrefour de départ ; blocs : [{ nom, es }] ; double : une côte est répétée
   function mesurer(g, dep, blocs, o, cotes, double) {
-    const pts = [], vu = new Set(), niv = [0, 0, 0, 0], par = [0, 0, 0, 0]; const neufs = new Set(); let n = dep, L = 0, W = 0, rep = 0, z = g.Z[n], ref = z, up = 0, dn = 0; pts.push([g.X[n], g.Y[n], z, ROUTE, 1]);
+    const pts = [], vu = new Set(), niv = [0, 0, 0, 0], par = [0, 0, 0, 0]; let n = dep, L = 0, W = 0, rep = 0, z = g.Z[n], ref = z, up = 0, dn = 0; pts.push([g.X[n], g.Y[n], z, ROUTE, 1]);
     const alt = v => { if (v - ref >= 4) { up += v - ref; ref = v; } else if (ref - v >= 4) { dn += ref - v; ref = v; } };
     const rk = (o.seance?.retour || 0) * 1000;
     for (const bl of blocs) {
@@ -364,7 +372,7 @@
       for (const [k, e] of bl.es.entries()) {
         const E = g.E[e], av = E.a === n; if (!av && E.b !== n) return null;
         const geo = av ? E.geo : [...E.geo].reverse(); for (let i = 1; i < geo.length; i++) { pts.push([geo[i][0], geo[i][1], geo[i][2], E.ty, E.niv]); alt(geo[i][2]); }
-        L += E.l; if (E.vu) W += E.l; if (E.neuf) neufs.add(E.neuf); par[E.ty] += E.l; if (E.ty < ROUTE) niv[E.niv] += E.l; if (vu.has(e)) rep += E.l; else vu.add(e);
+        L += E.l; if (E.vu) W += E.l; par[E.ty] += E.l; if (E.ty < ROUTE) niv[E.niv] += E.l; if (vu.has(e)) rep += E.l; else vu.add(e);
         n = av ? E.b : E.a; const s = g.E[bl.es[k + 1]]; if (g.adj[n].length > 2 || g.coins?.has(n) || (s && (s.ty === LIBRE) !== (E.ty === LIBRE))) pts[pts.length - 1][5] = sorties(g, n); prof.push([L - l0, g.Z[n]]);
       }
       let j = 0; for (let i = 1; i < prof.length; i++) { while (prof[i][0] - prof[j][0] > 130 && j < i - 1) j++; const p = (prof[i][1] - prof[j][1]) / Math.max(60, prof[i][0] - prof[j][0]), d = prof[i][0] - prof[i - 1][0]; if (Math.abs(p) > .06) raide += d; if ((p > .06 || p < -.1) && L - l0 - prof[i][0] < rk) fin3 += d; }
@@ -373,6 +381,9 @@
       bl.fin = pts.length - 1; bl.long = L - l0; bl.plus = up - u0; bl.moins = dn - d0; bl.raide = bl.nom === 'cote' ? 0 : raide; bl.finRaide = fin3 / Math.max(1, Math.min(rk, bl.long)); delete bl.es;
     }
     if (n !== dep) return null;
+    // Tuiles jamais visitées : comptées dès 40 m de passage, un coin à peine frôlé ne se valide pas au GPS
+    const long = new Map(); if (g.pris) for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], c = carre((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); if (!g.pris.has(c)) long.set(c, (long.get(c) || 0) + dist(a, b)); }
+    let tuilesN = 0; for (const v of long.values()) if (v >= 40) tuilesN++;
     const hc = blocs.filter(x => x.nom !== 'cote'), li = blocs.filter(x => x.nom === 'liaison'), lil = li.reduce((s, x) => s + x.long, 0) || 1;
     const rl = hc.reduce((s, x) => s + x.raide, 0) / L, rli = li.reduce((s, x) => s + x.raide, 0) / lil, re = blocs[0].raide / Math.max(1, blocs[0].long), rf = blocs[blocs.length - 1].finRaide;
     const extra = cotes.length ? Math.max(...hc.map(x => x.montee)) / Math.max(...cotes.map(c => c.u)) - 1 : 0;
@@ -385,7 +396,7 @@
     if (cotes.length > 1 && rli > .15) manque.push('liaison');
     if (cotes.length && rk && rf > .15) manque.push('retour');
     if (extra > .25) manque.push('montee');
-    return { manque, inedit: g.connu ? 1 - W / L : null, carres: neufs.size, km: L / 1000, plus: up, moins: dn, route: par[ROUTE] / L, sentier: par[SENTIER] / L, chemin: par[CHEMIN] / L, libre: par[LIBRE] / L, repete: rep / L, confiance: Object.fromEntries(NIVEAUX.map((k, i) => [k, niv[i] / L])),
+    return { manque, inedit: g.connu ? 1 - W / L : null, carres: tuilesN, km: L / 1000, plus: up, moins: dn, route: par[ROUTE] / L, sentier: par[SENTIER] / L, chemin: par[CHEMIN] / L, libre: par[LIBRE] / L, repete: rep / L, confiance: Object.fromEntries(NIVEAUX.map((k, i) => [k, niv[i] / L])),
       cotes: cotes.map(c => ({ l: c.l, p: c.p })), coteRepetee: double, liaisonRaide: cotes.length > 1 ? rli : null, blocs, pts, ens: vu, _: { L, up, route: par[ROUTE], douteux: niv[3], rep, re, rli, rf, rl, extra } };
   }
 

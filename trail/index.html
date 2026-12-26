@@ -9,7 +9,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2315302a'/><path d='M4 25 13 9l5 8 3-4 7 12z' fill='%23e5481d'/></svg>">
 <link rel="preload" href="vendor/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css?v=1">
-<link rel="stylesheet" href="style.css?v=25">
+<link rel="stylesheet" href="style.css?v=26">
 </head>
 <body>
 <div id="vue">
@@ -54,6 +54,9 @@
     <label class="f c" data-si="trail"><span>Éviter les passages techniques</span><input type="checkbox" id="tech"></label></div>
     <p class="p" data-si="course">Au moins 95 % de route goudronnée.</p>
 
+    <div id="neufs" hidden><h2>Nouveauté</h2>
+    <div class="s" data-c="neuf"><button type="button" data-v="non">Peu importe</button><button type="button" data-v="inedit">Chemins inédits</button><button type="button" data-v="tuiles">Nouvelles tuiles</button></div><p class="p" id="neufDit"></p></div>
+
     <h2>Séance</h2>
     <div class="g"><label class="f c"><span>Suivre une séance avec des côtes</span><input type="checkbox" id="seance"></label>
     <div id="seanceDetail">
@@ -74,9 +77,8 @@
         <div class="deux"><button type="button" class="ch2" id="hCreer">Créer ma clé</button><button type="button" class="ch2" id="hColler">J'ai déjà une clé</button></div>
         <div class="deux" id="hSaisie" hidden><input id="hCle" type="password" autocomplete="off" aria-label="Clé de l'historique" placeholder="Colle ta clé"><button type="button" class="ch2" id="hOk">Valider</button></div><p class="ko" id="hErr" role="alert" hidden></p></div>
       <div id="hAvec" hidden><p class="p" id="hEtat" role="status"></p>
-        <label class="f c"><span>Inédit d'abord<small>Entre les parcours qui respectent ta demande</small></span><input type="checkbox" id="inedit"></label>
         <label class="f c"><span>Mes sorties sur la carte</span><input type="checkbox" id="traces"></label>
-        <label class="f c"><span>Mes carrés sur la carte</span><input type="checkbox" id="carres"></label>
+        <label class="f c"><span>Mes tuiles sur la carte</span><input type="checkbox" id="carres"></label>
         <div class="deux"><button type="button" class="ch2" id="hCopier">Copier la clé</button><button type="button" class="ch2" id="hRetirer">Retirer</button></div></div>
     </div>
     <h2>Cartes hors réseau</h2>
@@ -97,12 +99,12 @@
 </main>
 </div>
 <script src="vendor/three.min.js"></script>
-<script src="parcours.js?v=25"></script>
-<script src="cache.js?v=25"></script>
-<script src="historique.js?v=25"></script>
-<script src="hors.js?v=25"></script>
-<script src="suivi.js?v=25"></script>
-<script type="module" src="scene.js?v=25"></script>
-<script defer src="app.js?v=25"></script>
+<script src="parcours.js?v=26"></script>
+<script src="cache.js?v=26"></script>
+<script src="historique.js?v=26"></script>
+<script src="hors.js?v=26"></script>
+<script src="suivi.js?v=26"></script>
+<script type="module" src="scene.js?v=26"></script>
+<script defer src="app.js?v=26"></script>
 </body>
 </html>
