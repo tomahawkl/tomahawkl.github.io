@@ -212,3 +212,8 @@ body:not(.grand)[data-p='2'] #vol{visibility:visible}
 #suivi[data-e=ok] #suMsg{color:var(--v)}
 .suivi #fiche,.suivi #vol,.suivi #grand,.suivi #recad{display:none}
 .suivi #src{bottom:auto!important;top:6px}
+.alertes{display:flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;white-space:nowrap}
+.f .alertes{width:auto;margin:6px 0;background:var(--ch);border:0}
+#suivi .deux{flex-wrap:wrap}
+#suivi #suStop{flex:0 1 110px}
+#suivi #suCentre{order:-1;flex:1 0 100%}

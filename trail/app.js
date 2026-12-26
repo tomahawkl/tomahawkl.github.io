@@ -10,9 +10,9 @@
   const NIV = [['frequente', 'Fréquenté', '#0f7a4d'], ['balise', 'Balisé', '#4aa36b'], ['connu', 'Connu', '#d9b13b'], ['a_verifier', 'À vérifier', '#d4551f']];
 
   // ---------- Réglages, gardés sur l'appareil ----------
-  const DEFAUT = { nom: 'Saint-Dié-des-Vosges', centre: [6.9497, 48.2889], rayon: 3, autour: 3, sport: 'trail', km: 12, dmin: 200, dmax: 400, route: 10, tech: false, seance: false, ech: 20, nbc: 2, lmin: 300, lmax: 500, pmin: 10, pmax: 15, ret: 15, rep: true, allure: 6.5, style: 'nature', inedit: true, traces: false, carres: false, exig: { seance: 1, distance: 1, dplus: 1, route: 1 }, garderCarte: false, voix: !!self.Natif, leger: navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '') };
+  const DEFAUT = { nom: 'Saint-Dié-des-Vosges', centre: [6.9497, 48.2889], rayon: 3, autour: 3, sport: 'trail', km: 12, dmin: 200, dmax: 400, route: 10, tech: false, seance: false, ech: 20, nbc: 2, lmin: 300, lmax: 500, pmin: 10, pmax: 15, ret: 15, rep: true, allure: 6.5, style: 'nature', inedit: true, traces: false, carres: false, exig: { seance: 1, distance: 1, dplus: 1, route: 1 }, garderCarte: false, alertes: self.Natif ? 'tout' : 'vibre', leger: navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '') };
   let E = structuredClone(DEFAUT);
-  try { const s = JSON.parse(localStorage.getItem('trail-reglages')); if (s) E = { ...E, ...s, exig: { ...E.exig, ...s.exig } }; } catch { /* réglages illisibles : valeurs par défaut */ }
+  try { const s = JSON.parse(localStorage.getItem('trail-reglages')); if (s) { E = { ...E, ...s, exig: { ...E.exig, ...s.exig } }; if ('voix' in E) { if (!s.alertes) E.alertes = E.voix ? 'tout' : 'vibre'; delete E.voix; } } } catch { /* réglages illisibles : valeurs par défaut */ }
   const garder = () => { try { localStorage.setItem('trail-reglages', JSON.stringify(E)); } catch { /* stockage refusé */ } };
   const CURS = { rayon: v => '± ' + fr(v, v % 1 ? 1 : 0) + ' km', km: v => v + ' km', route: v => v + ' %' };
   const NOMBRES = ['dmin', 'dmax', 'ech', 'nbc', 'lmin', 'lmax', 'pmin', 'pmax', 'ret', 'allure'];
@@ -21,7 +21,7 @@
   function peindre() {
     for (const k in CURS) { V(k).value = E[k]; $(`output[for=${k}]`).textContent = CURS[k](E[k]); }
     for (const k of NOMBRES) if (document.activeElement !== V(k)) V(k).value = E[k];
-    for (const k of ['tech', 'seance', 'rep', 'voix', 'leger', 'inedit', 'traces', 'carres']) V(k).checked = E[k];
+    for (const k of ['tech', 'seance', 'rep', 'leger', 'inedit', 'traces', 'carres']) V(k).checked = E[k];
     $$('[data-c=sport] button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === E.sport));
     $$('[data-si]').forEach(e => e.hidden = e.dataset.si !== E.sport);
     $$('#exact button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.v === '0') === !E.rayon)); V('rayon').closest('.g').hidden = !E.rayon;
@@ -33,7 +33,7 @@
   const change = o => { Object.assign(E, o); garder(); peindre(); };
   for (const k in CURS) V(k).oninput = e => change({ [k]: +e.target.value });
   for (const k of NOMBRES) V(k).onchange = e => { const i = e.target, v = parseFloat(i.value.replace(',', '.')); i.blur(); change(isFinite(v) ? { [k]: Math.min(+i.max, Math.max(+i.min, v)) } : {}); };
-  for (const k of ['tech', 'seance', 'rep', 'inedit', 'voix']) V(k).onchange = e => change({ [k]: e.target.checked });
+  for (const k of ['tech', 'seance', 'rep', 'inedit']) V(k).onchange = e => change({ [k]: e.target.checked });
   $$('#exact button').forEach(b => b.onclick = () => change(b.dataset.v === '0' ? { autour: E.rayon || E.autour, rayon: 0 } : { rayon: E.rayon || E.autour || 3 }));
   $$('[data-c=sport] button').forEach(b => b.onclick = () => change({ sport: b.dataset.v }));
   $$('[data-e] button').forEach(b => b.onclick = () => change({ exig: { ...E.exig, [b.parentNode.dataset.e]: +b.dataset.v } }));
@@ -130,7 +130,7 @@
     e.preventDefault(); if (V('go').disabled) return; document.activeElement?.blur(); let d; try { d = demande(); erreur(''); } catch (t) { return erreur(String(t)); }
     vider(); V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=20'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=21'); }
     ouvrier.onerror = () => { ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return;
@@ -306,9 +306,15 @@
   // Virages, écarts, côtes et kilomètres, dits à voix haute et doublés d'une vibration : une longue à gauche, deux courtes à droite
   const VIB = { gauche: [0, 500], droite: [0, 160, 140, 160], alerte: [0, 250, 120, 250, 120, 250], ok: [0, 120] }, mots = v => v < 950 ? Math.max(10, Math.round(v / 10) * 10) + ' mètres' : fr(v / 1000, 1) + ' kilomètres';
   V('voixAide').textContent = natif ? 'Virages, écarts, côtes et kilomètres, même écran éteint' : "Seulement quand l'écran est allumé";
+  // Un seul bouton fait défiler les quatre modes, dans les réglages comme pendant la course
+  const MODES = { tout: ['Voix et vibrations', 'v p'], vibre: ['Vibrations seules', 'p'], voix: ['Voix seule', 'v'], rien: ['Silence', ''] }, HP = 'M4 10v4h3l5 4V6L7 10z', TEL = 'M9 4h6a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z';
+  const voixOn = () => /tout|voix/.test(E.alertes), vibreOn = () => /tout|vibre/.test(E.alertes);
+  function montrerMode() { const [n] = MODES[E.alertes] || MODES[E.alertes = 'tout']; $$('.alertes').forEach(b => { b.innerHTML = (vibreOn() && !voixOn() ? FL(TEL + 'M4 9v6M20 9v6') : FL(HP + (voixOn() ? 'M16 9a4 4 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11' : 'M16 10l4 4M20 10l-4 4'))) + `<span>${n}</span>`; b.ariaLabel = `Alertes : ${n}. Appuie pour changer`; }); }
+  $$('.alertes').forEach(b => b.onclick = () => { const l = Object.keys(MODES); change({ alertes: l[(l.indexOf(E.alertes) + 1) % l.length] }); montrerMode(); self.speechSynthesis?.cancel(); annoncer(MODES[E.alertes][0], 'ok'); });
+  montrerMode();
   function annoncer(t, vib) {
-    if (natif) return natif.annoncer(E.voix ? t : '', (VIB[vib] || []).join()); if (vib) navigator.vibrate?.(VIB[vib].slice(1));
-    if (E.voix && self.speechSynthesis) { const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; speechSynthesis.speak(u); }
+    if (natif) return natif.annoncer(voixOn() ? t : '', vibreOn() ? (VIB[vib] || []).join() : ''); if (vib && vibreOn()) navigator.vibrate?.(VIB[vib].slice(1));
+    if (voixOn() && self.speechSynthesis) { const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; speechSynthesis.speak(u); }
   }
   function guider(s, e, cum) {
     const t = Date.now(), Vi = s.calcul.virages, dire = (cle, texte, vib, repete) => { if (s.dits.has(cle) && !(repete && t - s.dits.get(cle) > repete)) return; s.dits.set(cle, t); annoncer(texte, vib); };
