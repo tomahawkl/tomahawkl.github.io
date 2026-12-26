@@ -11,7 +11,18 @@
     satellite: { sol: [[120, 138, 98], [30, 10, 10]], bois: [], arbres: [], eau: '#3e86b0', voies: [], bord: '#666', ciel: '#c3dcea', brume: '#d3e3ea', mur: '#fff', toit: '#a55', socle: '#6f604c', jour: 1, photo: 1 },
   };
   const json = async u => { const r = await fetch(u); if (!r.ok) throw new Error('IGN ' + r.status); return (await r.json()).features; };
-  const couche = (nom, champs, b) => Cache.garder(`d:${nom}:${champs}:${b}`, async () => (await json(`${WFS}${nom}&PROPERTYNAME=geometrie,${champs}&BBOX=${b},urn:ogc:def:crs:OGC:1.3:CRS84`)).map(f => [f.properties, f.geometry]));
+  const couche = (nom, champs, b, pages = 1) => Cache.garder(`d:${nom}:${champs}:${b}${pages > 1 ? ':' + pages : ''}`, async () => {
+    const l = []; for (let n = 0; n < pages; n++) { const f = await json(`${WFS}${nom}&PROPERTYNAME=geometrie,${champs}&STARTINDEX=${n * 5000}&BBOX=${b},urn:ogc:def:crs:OGC:1.3:CRS84`); l.push(...f.map(f => [f.properties, f.geometry])); if (f.length < 5000) break; } return l;
+  });
+  // Forêts en une seule image : complètes quelle que soit la taille du secteur. Rend un masque 1 conifères, 2 feuillus, 3 mixte, 4 clairsemé
+  async function forets(b, W, H) {
+    const k = 1500 / Math.max(W, H), w = Math.round(W * k), h = Math.round(H * k);
+    const img = await Cache.garder(`f:${b}:${w}`, async () => { const r = await fetch(`${WMS}&LAYERS=LANDCOVER.FORESTINVENTORY.V2&FORMAT=image/png&TRANSPARENT=TRUE&WIDTH=${w}&HEIGHT=${h}&BBOX=${b}`); if (!r.ok || !/png/.test(r.headers.get('content-type') || '')) throw new Error('forêts'); return r.blob(); });
+    const i = await createImageBitmap(img), c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(i, 0, 0);
+    const d = x.getImageData(0, 0, w, h).data, t = new Uint8Array(w * h);
+    for (let n = 0, q = 0; n < t.length; n++, q += 4) if (d[q + 3] > 120) t[n] = d[q + 2] > 150 ? 1 : d[q] > 200 ? d[q + 1] < 100 ? 3 : d[q + 1] < 180 ? 2 : 4 : 2;
+    return { w, h, t };
+  }
   const polys = g => !g ? [] : g.type === 'MultiPolygon' ? g.coordinates : g.type === 'Polygon' ? [g.coordinates] : [];
   const lignes = g => !g ? [] : g.type === 'MultiLineString' ? g.coordinates : g.type === 'LineString' ? [g.coordinates] : [];
 
@@ -67,7 +78,7 @@
 
     async function decorer(moi, bb, info) {
       const s = S; if (s.decore) return; s.decore = true; info('Chargement du décor');
-      const { W, H, b } = s, grand = Math.max(W, H) > 17000, rien = () => [], TW = 2200, TH = Math.round(TW * H / W), P = p => [((p[0] - b[0]) / (b[2] - b[0])) * TW, ((b[3] - p[1]) / (b[3] - b[1])) * TH];
+      const { W, H, b } = s, grand = Math.max(W, H) > 17000, rien = () => [], TW = grand ? 3000 : 2200, TH = Math.round(TW * H / W), P = p => [((p[0] - b[0]) / (b[2] - b[0])) * TW, ((b[3] - p[1]) / (b[3] - b[1])) * TH];
       const oro = couche('detail_orographique', 'nature,toponyme', bb).catch(rien), hab = couche('zone_d_habitation', 'nature,toponyme,importance', bb).catch(rien), eauP = couche('surface_hydrographique', 'nature', bb).catch(rien);
       const etiqueter = async () => {
         const l = [];
@@ -76,15 +87,17 @@
         if (moi !== jeton) return; l.sort((x, y) => x[2] - y[2]);
         for (const [n, p, , t] of l.slice(0, 45)) { const [x, y] = loc(p); if (Math.abs(x) > W / 2 || Math.abs(y) > H / 2) continue; const e = document.createElement('span'); e.textContent = n; e.className = t; noms.append(e); etiq.push({ e, p: new T.Vector3(x, h(x, y) + 70, y) }); }
       };
-      if (grand || ST.photo) { // grands parcours : photo aérienne drapée, sans arbres
+      if (ST.photo) { // photo aérienne drapée, sans arbres
         const img = await Cache.garder(`o:${bb}`, async () => { const r = await fetch(`${WMS}&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&FORMAT=image/jpeg&WIDTH=${W > H ? 2048 : Math.round(2048 * W / H)}&HEIGHT=${W > H ? Math.round(2048 * H / W) : 2048}&BBOX=${bb}`); if (!r.ok) throw new Error('photo'); return r.blob(); });
         const i = await createImageBitmap(img); if (moi !== jeton) return;
         const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.filter = ST.jour ? 'brightness(1.3) saturate(1.1)' : 'brightness(.6) saturate(.6)'; x.drawImage(i, 0, 0);
         habiller(s, c); nuages(s); await etiqueter(); info(''); return;
       }
       const [veg, eau, riv, bat, rts] = await Promise.all([
-        couche('zone_de_vegetation', 'nature', bb).catch(rien), eauP, couche('troncon_hydrographique', 'nature,persistance,sens_de_l_ecoulement,cpx_toponyme_de_cours_d_eau', bb).catch(rien), couche('batiment', 'hauteur', bb).catch(rien),
+        grand ? [] : couche('zone_de_vegetation', 'nature', bb).catch(rien), eauP, couche('troncon_hydrographique', 'nature,persistance,sens_de_l_ecoulement,cpx_toponyme_de_cours_d_eau', bb, 3).catch(rien), grand ? [] : couche('batiment', 'hauteur', bb).catch(rien),
         Promise.all(Parcours.tuiles(s.c, Math.max(W, H) / 2).map(t => Cache.ign(t).catch(rien))).then(l => l.flat())]);
+      // Au-delà de 5 000 surfaces, l'IGN tronque la liste : on passe à l'image des forêts
+      const bois = grand || veg.length >= 5000 ? await forets(bb, W, H).catch(() => null) : null, bourgs = await hab;
       if (moi !== jeton) return;
       // Sol peint : prairie, chaumes, forêts, eau et chemins, avec ombrage
       const base = document.createElement('canvas'); base.width = s.nx; base.height = s.ny; { const x = base.getContext('2d'), im = x.createImageData(s.nx, s.ny), dx = W / s.nx, dy = H / s.ny, [B0, B1] = ST.sol, g = (i, j) => s.z[Math.min(s.ny - 1, Math.max(0, j)) * s.nx + Math.min(s.nx - 1, Math.max(0, i))];
@@ -93,13 +106,19 @@
       const mk = document.createElement('canvas'), mw = mk.width = Math.round(W / 14), mh = mk.height = Math.round(H / 14), mx = mk.getContext('2d', { willReadFrequently: true });
       const anneau = (g, p, k = 1) => { g.beginPath(); for (const r of p) { r.forEach((q, i) => { const [a, e] = P(q); i ? g.lineTo(a * k, e * k) : g.moveTo(a * k, e * k); }); g.closePath(); } };
       const types = [[/conif/, ST.bois[0], 1], [/feuillus/, ST.bois[1], 2], [/mixte|^Bois/, ST.bois[2], 3], [/ouverte/, ST.bois[3], 4]];
-      for (const [q, g] of veg) { const t = types.find(t => t[0].test(q.nature || '')); if (!t) continue; for (const p of polys(g)) { anneau(x, p); x.globalAlpha = .72; x.fillStyle = t[1]; x.fill('evenodd'); anneau(mx, p, mw / TW); mx.fillStyle = `rgb(${t[2] * 60},0,0)`; mx.fill('evenodd'); } }
+      if (bois) {
+        const i = new ImageData(bois.w, bois.h), k = new ImageData(bois.w, bois.h), cs = ST.bois.map(c => [1, 3, 5].map(n => parseInt(c.slice(n, n + 2), 16)));
+        for (let n = 0, q = 0; n < bois.t.length; n++, q += 4) { const t = bois.t[n]; if (!t) continue; const c = cs[t - 1]; i.data[q] = c[0]; i.data[q + 1] = c[1]; i.data[q + 2] = c[2]; i.data[q + 3] = 184; k.data[q] = t * 60; k.data[q + 3] = 255; }
+        const f = document.createElement('canvas'); f.width = bois.w; f.height = bois.h; const y = f.getContext('2d'); y.putImageData(i, 0, 0); x.drawImage(f, 0, 0, TW, TH); y.putImageData(k, 0, 0); mx.imageSmoothingEnabled = false; mx.drawImage(f, 0, 0, mw, mh);
+      } else for (const [q, g] of veg) { const t = types.find(t => t[0].test(q.nature || '')); if (!t) continue; for (const p of polys(g)) { anneau(x, p); x.globalAlpha = .72; x.fillStyle = t[1]; x.fill('evenodd'); anneau(mx, p, mw / TW); mx.fillStyle = `rgb(${t[2] * 60},0,0)`; mx.fill('evenodd'); } }
+      x.globalAlpha = .26; x.fillStyle = ST.toit; for (const [, g] of bourgs) for (const p of polys(g)) { anneau(x, p); x.fill('evenodd'); }
       x.globalAlpha = 1; x.fillStyle = ST.eau; for (const [, g] of eau) for (const p of polys(g)) { anneau(x, p); x.fill('evenodd'); anneau(mx, p, mw / TW); mx.fillStyle = '#000'; mx.fill('evenodd'); }
       x.lineJoin = x.lineCap = 'round'; mx.strokeStyle = '#000'; mx.lineWidth = 1.3; const mpp = TW / W;
       const trait = (g, l, k = 1) => { g.beginPath(); l.forEach((q, i) => { const [a, e] = P(q); i ? g.lineTo(a * k, e * k) : g.moveTo(a * k, e * k); }); g.stroke(); };
-      for (const [, ty, , l] of rts) { if (ty === 2) { x.strokeStyle = ST.bord; x.lineWidth = Math.max(2.4, 17 * mpp); trait(x, l); } trait(mx, l, mw / TW); }
-      for (const [, ty, , l] of rts) { x.strokeStyle = ST.voies[ty]; x.lineWidth = Math.max(1.2, [5, 6.5, 11][ty] * mpp); trait(x, l); }
-      habiller(s, c); await new Promise(r => setTimeout(r)); if (moi !== jeton) return;
+      for (const [, ty, , l] of rts) { if (ty === 2) { x.strokeStyle = ST.bord; x.lineWidth = Math.max(grand ? 2 : 2.4, 17 * mpp); trait(x, l); } trait(mx, l, mw / TW); }
+      if (grand) { x.strokeStyle = ST.eau; for (const [q, g] of riv) for (const l of lignes(g)) { x.lineWidth = q.cpx_toponyme_de_cours_d_eau ? 2 : 1; trait(x, l); } }
+      for (const [, ty, , l] of rts) { x.globalAlpha = grand && ty !== 2 ? .6 : 1; x.strokeStyle = ST.voies[ty]; x.lineWidth = Math.max(grand ? .9 : 1.2, [5, 6.5, 11][ty] * mpp); trait(x, l); }
+      x.globalAlpha = 1; habiller(s, c); await new Promise(r => setTimeout(r)); if (moi !== jeton) return;
       // Forêts
       const mask = mx.getImageData(0, 0, mw, mh).data, type = (a, e) => { const i = Math.floor((a / W + .5) * mw), j = Math.floor((e / H + .5) * mh); return i < 0 || j < 0 || i >= mw || j >= mh ? 0 : Math.round(mask[(j * mw + i) * 4] / 60); };
       const pas = Math.max(50, Math.sqrt(W * H * .55 / 11000)), A = [[], []];
@@ -113,7 +132,7 @@
       // Bâtiments
       const B = []; for (const [q, g] of bat) { const p = polys(g)[0]?.[0]; if (!p) continue; const l = p.map(loc); let ar = 0, k = 1, L = 0, mxx = 0, my = 0; for (let i = 1; i < l.length; i++) { ar += l[i - 1][0] * l[i][1] - l[i][0] * l[i - 1][1]; const d = Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]); if (d > L) { L = d; k = i; } mxx += l[i][0]; my += l[i][1]; } ar = Math.abs(ar) / 2; if (ar < 60) continue; mxx /= l.length - 1; my /= l.length - 1; if (Math.abs(mxx) > W / 2 || Math.abs(my) > H / 2) continue; B.push([mxx, my, L, Math.max(5, ar / L), q.hauteur || 6, Math.atan2(l[k][1] - l[k - 1][1], l[k][0] - l[k - 1][0])]); }
       if (B.length) { const g = new T.BoxGeometry(1, 1, 1); g.translate(0, .5, 0); const t = new T.CylinderGeometry(.01, .72, 1, 4, 1); t.rotateY(Math.PI / 4); t.translate(0, .5, 0); const Mu = new T.InstancedMesh(g, new T.MeshLambertMaterial({ color: ST.mur }), B.length), To = new T.InstancedMesh(t, new T.MeshLambertMaterial({ color: ST.toit, flatShading: true }), B.length); B.forEach(([a, e, l, w, ht, an], i) => { const k = 1.25; O.rotation.set(0, -an, 0); O.position.set(a, h(a, e) - 3, e); O.scale.set(l * k, ht * k + 3, w * k); O.updateMatrix(); Mu.setMatrixAt(i, O.matrix); O.position.y += ht * k + 3; O.scale.set(l * k * 1.1, ht * .8, w * k * 1.1); O.updateMatrix(); To.setMatrixAt(i, O.matrix); }); Mu.frustumCulled = To.frustumCulled = false; s.deco.add(Mu, To); }
-      rivieres(s, riv); nuages(s);
+      rivieres(s, grand ? riv.filter(([q]) => q.cpx_toponyme_de_cours_d_eau) : riv); nuages(s);
       const pres = (a, e) => { for (const [i, j] of [[90, 0], [-90, 0], [0, 90], [0, -90]]) if (type(a + i, e + j)) return true; return false; }; betes(s, type, pres, B);
       await etiqueter(); if (moi === jeton) info('');
     }
@@ -182,7 +201,7 @@
     const essai = new T.PerspectiveCamera(42, 1, 20, 90000);
     function cadrer(r, tout) {
       if (!S) return; vol = null; surVol(false); libre = false;
-      const P = r ? r.pts : !tout && R.length ? R.flatMap(q => q.pts) : null, b = new T.Box3(), w = boite.clientWidth || 1, H = boite.clientHeight || 1, cache = Math.min(H * .7, bas());
+      const P = r ? r.pts : !tout && R.length ? R.flatMap(q => q.pts) : null, b = new T.Box3(), w = boite.clientWidth || 1, H = boite.clientHeight || 1, cache = Math.min(H * .7, bas() + 14);
       if (P) b.setFromPoints(P); else b.set(new T.Vector3(-S.W * .32, 0, -S.H * .32), new T.Vector3(S.W * .32, (S.max - S.min) * EX * .5, S.H * .32));
       b.getCenter(but.t); const pts = P ? P.filter((_, i) => i % 6 === 0) : [0, 1, 2, 3].map(i => new T.Vector3(i & 1 ? b.max.x : b.min.x, b.min.y, i & 2 ? b.max.z : b.min.z)), q = new T.Vector3();
       essai.aspect = w / H; essai.updateProjectionMatrix();
@@ -248,7 +267,7 @@
       nord: () => { if (vol) { vol = null; surVol(false); } but.az = Math.round(but.az / (2 * Math.PI)) * 2 * Math.PI; },
       secteur, contient, depart, recadrer: doux => { if (!doux || (!libre && !vol)) cadrer(R[sel] || null); }, parcours, choisir, tout: () => { but.el = .7; cadrer(null); }, dessus: o => { but.el = o ? 1.54 : .7; if (o) but.az = 0; cadrer(R[sel] || null); },
       survoler: f => { surVol = f; if (sel < 0) return; if (vol) return cadrer(R[sel]); vol = { d: 0 }; f(true); }, curseur: d => { av = d; fige = performance.now() + 4000; },
-      alleger: (o, info = () => {}) => { leger = o; if (!S) return; peau(); if (!o && !S.decore) decorer(jeton, S.b.map(x => x.toFixed(4)).join(), info).catch(() => info('')); }, get etat() { return S && { haut: R[sel] ? R[sel].pts.filter(k => { const q = k.clone().project(cam); return Math.abs(q.x) < 1 && q.y < 1 && (1 - q.y) / 2 * boite.clientHeight < boite.clientHeight - bas(); }).length / R[sel].pts.length : null, fleches: R[sel]?.fl ? (() => { const m = new T.Matrix4(), p = new T.Vector3(), r = R[sel]; let ok = 0; for (let j = 0; j < r.fl.n; j++) { r.fl.m[1].getMatrixAt(j, m); p.setFromMatrixPosition(m); const z = new T.Vector3().setFromMatrixColumn(m, 2), d = r.L * (j + .5) / r.fl.n; if (z.dot(place(r, Math.min(r.L, d + 25)).sub(place(r, d))) > 0) ok++; } return ok / r.fl.n; })() : null, vue: { az: but.az, el: but.el, d: but.d, x: but.t.x, z: but.t.z }, visible: R[sel] ? R[sel].pts.filter(k => { const q = k.clone().project(cam); return Math.abs(q.x) < 1 && Math.abs(q.y) < 1; }).length / R[sel].pts.length : null, decor: !!S.tex, betes: S.betes.length, parcours: R.length, etiquettes: etiq.length }; },
+      alleger: (o, info = () => {}) => { leger = o; if (!S) return; peau(); if (!o && !S.decore) decorer(jeton, S.b.map(x => x.toFixed(4)).join(), info).catch(() => info('')); }, get etat() { return S && { large: Math.round(Math.max(S.W, S.H)), haut: R[sel] ? R[sel].pts.filter(k => { const q = k.clone().project(cam); return Math.abs(q.x) < 1 && q.y < 1 && (1 - q.y) / 2 * boite.clientHeight < boite.clientHeight - bas(); }).length / R[sel].pts.length : null, fleches: R[sel]?.fl ? (() => { const m = new T.Matrix4(), p = new T.Vector3(), r = R[sel]; let ok = 0; for (let j = 0; j < r.fl.n; j++) { r.fl.m[1].getMatrixAt(j, m); p.setFromMatrixPosition(m); const z = new T.Vector3().setFromMatrixColumn(m, 2), d = r.L * (j + .5) / r.fl.n; if (z.dot(place(r, Math.min(r.L, d + 25)).sub(place(r, d))) > 0) ok++; } return ok / r.fl.n; })() : null, vue: { az: but.az, el: but.el, d: but.d, x: but.t.x, z: but.t.z }, visible: R[sel] ? R[sel].pts.filter(k => { const q = k.clone().project(cam); return Math.abs(q.x) < 1 && Math.abs(q.y) < 1; }).length / R[sel].pts.length : null, decor: !!S.tex, betes: S.betes.length, parcours: R.length, etiquettes: etiq.length }; },
     };
   }
   root.Scene3D = { creer };
