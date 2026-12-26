@@ -42,7 +42,7 @@
   let vise = false, scene = null, res = [], sel = -1, tous = false;
   const info = t => { V('etatCarte').textContent = t; V('etatCarte').hidden = !t; };
   const boite = (c, m) => { const y = m / M, x = y / Math.cos(c[1] * Math.PI / 180); return [c[0] - x, c[1] - y, c[0] + x, c[1] + y]; };
-  try { scene = Scene3D.creer(V('vue'), { bas: () => cache(), surFond: t => info(t), surTrace: d => document.querySelector('#detail article')?.viser(d), surCap: a => { $('#nord svg').style.transform = `rotate(${a}rad)`; }, surChoix: i => choisir(i), surPoint: p => { if (vise) scene.viser(p); else if (document.body.dataset.o === 'r') poserPoint(p); } }); } catch (e) { console.warn(e); info('La carte 3D ne démarre pas sur ce navigateur. La recherche fonctionne quand même.'); }
+  try { scene = Scene3D.creer(V('vue'), { style: E.style, leger: E.leger, centre: E.centre, bas: () => cache(), surFond: t => info(t), surTrace: d => document.querySelector('#detail article')?.viser(d), surCap: a => { $('#nord svg').style.transform = `rotate(${a}rad)`; }, surChoix: i => choisir(i), surPoint: p => { if (vise) scene.viser(p); else if (document.body.dataset.o === 'r') poserPoint(p); } }); } catch (e) { console.warn(e); info('La carte 3D ne démarre pas sur ce navigateur. La recherche fonctionne quand même.'); }
   const montrer = async b => { if (!scene) return; try { await scene.secteur(b, info); } catch (e) { info(/France/.test(e.message) ? e.message : 'Carte indisponible : vérifie le réseau.'); } };
   // exact : une adresse numérotée, ma position ou un point posé à la main font partir le parcours de là, pas des environs
   async function partir(c, nom, precis, exact) {
@@ -130,7 +130,7 @@
     e.preventDefault(); if (V('go').disabled) return; document.activeElement?.blur(); let d; try { d = demande(); erreur(''); } catch (t) { return erreur(String(t)); }
     vider(); V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=16'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=17'); }
     ouvrier.onerror = () => { ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return;
@@ -141,7 +141,7 @@
       lister(); V('versP').hidden = false;
       const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const p of res) for (const q of p.pts) { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); }
       const kx = Math.cos(b[1] * Math.PI / 180), g = Math.max((b[2] - b[0]) * kx, b[3] - b[1]) * .06 + .003; b[0] -= g / kx; b[2] += g / kx; b[1] -= g; b[3] += g;
-      if (!scene) return; if (!scene.contient(b)) { info('Chargement du relief'); await montrer(b); } if (moi !== id) return; dessiner(); 
+      if (!scene) return; if (!scene.contient(b)) { await montrer(b); } if (moi !== id) return; dessiner(); 
     };
     const m = Parcours.emprise(d) + 500, z = boite(d.centre, m);
     ouvrier.postMessage({ id: moi, demande: d, connu: histo && { lignes: histo.autour(z), carres: [...histo.carres] } });
@@ -268,7 +268,7 @@
   const menu = o => { V('styles').hidden = !o; V('calques').setAttribute('aria-expanded', o); };
   V('calques').onclick = () => menu(V('styles').hidden);
   $$('#styles button').forEach(b => b.onclick = () => { menu(false); if (b.dataset.v === E.style) return; change({ style: b.dataset.v }); scene?.style(E.style, info).catch(() => info('Style indisponible : vérifie le réseau.')); });
-  V('vue').querySelector('canvas').addEventListener('pointerdown', () => menu(false));
+  V('carte').addEventListener('pointerdown', () => menu(false));
   V('nord').onclick = () => scene?.nord();
   V('leger').onchange = e => { change({ leger: e.target.checked }); scene?.alleger(E.leger, info); };
   V('recad').onclick = () => { V('dessus').setAttribute('aria-pressed', false); const i = visibles().findIndex(p => p.n === sel); i >= 0 ? scene?.choisir(i) : scene?.tout(); };
@@ -276,5 +276,5 @@
   V('vol').onclick = () => scene?.survoler(o => V('vol').setAttribute('aria-pressed', o));
 
   peindre(); onglet('r'); vider(); poser(1, false); scene?.style(E.style); scene?.alleger(E.leger); scene?.depart(E.centre); montrer(boite(E.centre, 5000)); lireH();
-  self.__trail = { get etat() { return { scene: scene?.etat, n: res.length }; }, get parcours() { return res; } };
+  self.__trail = { get etat() { return { scene: scene?.etat, n: res.length }; }, get parcours() { return res; }, get carte() { return scene; } };
 })();

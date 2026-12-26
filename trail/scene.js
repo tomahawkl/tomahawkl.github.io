@@ -1,303 +1,329 @@
-// Vue 3D : relief, forêts, eau et bâtiments réels (IGN), animaux au hasard, parcours superposés.
-(function (root) {
-  const M = 111195, RAD = Math.PI / 180, EX = 1.35, T = root.THREE;
-  const WFS = 'https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&SRSNAME=EPSG:4326&SORTBY=cleabs&COUNT=5000&TYPENAMES=BDTOPO_V3:';
-  const WMS = 'https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&CRS=CRS:84&STYLES=';
-  // Styles de carte. sol : couleur de base et variation avec l'altitude ; bois : conifères, feuillus, mixte, clairsemé
-  const STYLES = {
-    nature: { sol: [[186, 200, 156], [28, 6, 14]], bois: ['#5b7f65', '#82a276', '#6e8f6c', '#a0b78c'], arbres: ['#3a6a50', '#7a9f64'], eau: '#5fa0c0', voies: ['#e6dabd', '#efe2c2', '#fdfcf8'], bord: '#c2bbab', ciel: '#d6e8f0', brume: '#e2eef0', mur: '#f3eadb', toit: '#b5614a', socle: '#8f8069', jour: 1 },
-    topo: { sol: [[244, 240, 226], [4, 2, -4]], bois: ['#bcd3a6', '#cbdeb5', '#c3d8ad', '#d9e6c6'], arbres: ['#86ad79', '#a5c48d'], eau: '#7fbce0', voies: ['#a66c38', '#b9824d', '#ffffff'], bord: '#857d70', ciel: '#e8f1f6', brume: '#f2f5f3', mur: '#e9ddcb', toit: '#a07f70', socle: '#c4b18b', jour: 1 },
-    nuit: { sol: [[62, 75, 78], [12, 8, 6]], bois: ['#2a4242', '#34504b', '#2f4847', '#40584f'], arbres: ['#28504a', '#3b6555'], eau: '#3079a0', voies: ['#74857f', '#84928d', '#aab4b3'], bord: '#1d2629', ciel: '#131c22', brume: '#1c272e', mur: '#77848a', toit: '#56656c', socle: '#1f2a2f', jour: 0 },
-    satellite: { sol: [[120, 138, 98], [30, 10, 10]], bois: [], arbres: [], eau: '#3e86b0', voies: [], bord: '#666', ciel: '#c3dcea', brume: '#d3e3ea', mur: '#fff', toit: '#a55', socle: '#6f604c', jour: 1, photo: 1 },
+// Carte continue : tuiles vectorielles IGN et relief 3D (MapLibre), décor vivant près du centre (three.js), parcours superposés.
+import * as L from './vendor/maplibre/maplibre-gl.mjs';
+const T = self.THREE, M = 111195, RAD = Math.PI / 180, EX = 1.35, TOUR = 40075016.7;
+const WFS = 'https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&SRSNAME=EPSG:4326&SORTBY=cleabs&COUNT=5000&TYPENAMES=BDTOPO_V3:';
+const WMTS = c => `https://data.geopf.fr/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILECOL={x}&TILEROW={y}&LAYER=${c}`;
+
+// ---------- Styles. bois : conifères, feuillus, mixte, clairsemé ----------
+const P = {
+  nature: { fond: '#dbe0c2', bois: ['#5b7f65', '#82a276', '#6e8f6c', '#a9bf94'], lande: '#c3c795', eau: '#5fa0c0', bati: '#d9c4ae', sable: '#e6dcc0', roche: '#cfcabb', sentier: '#b0834f', chemin: '#c9a873', blanc: '#efe2c2', route: '#fffdf8', gros: '#ffe3a1', bord: '#b3ac9b', courbe: '#8a7a52', opC: 0, mur: '#e9dccb', txt: '#1d2b25', halo: '#ffffffd9', ciel: '#bfdcea', brume: '#e4eeee', ombre: '#3b4a3a', lum: '#fff8e0', arbres: ['#3a6a50', '#7a9f64'], hist: '#6b3fc4', jour: 1 },
+  topo: { fond: '#f6f2e6', bois: ['#bcd3a6', '#cbdeb5', '#c3d8ad', '#d9e6c6'], lande: '#e5e6c2', eau: '#7fbce0', bati: '#eadfce', sable: '#f3ead0', roche: '#dedad0', sentier: '#9a5f2c', chemin: '#ad7743', blanc: '#f7ecd2', route: '#ffffff', gros: '#ffd98a', bord: '#857d70', courbe: '#b4793f', opC: .5, mur: '#d8c8b4', txt: '#1b2a3a', halo: '#ffffffe6', ciel: '#cfe3ee', brume: '#f2f5f3', ombre: '#6b5c45', lum: '#ffffff', arbres: ['#86ad79', '#a5c48d'], hist: '#6b3fc4', jour: 1 },
+  nuit: { fond: '#3e4a4e', bois: ['#2a4242', '#34504b', '#2f4847', '#40584f'], lande: '#47534f', eau: '#2f7096', bati: '#4a565b', sable: '#565f5c', roche: '#525c60', sentier: '#8d9a90', chemin: '#8d9a94', blanc: '#9aa6a2', route: '#aab4b3', gros: '#d1b778', bord: '#1d2629', courbe: '#93a39d', opC: .16, mur: '#6b787e', txt: '#ffffff', halo: '#10181dd9', ciel: '#131c22', brume: '#1c272e', ombre: '#0a1013', lum: '#8fa3ab', arbres: ['#28504a', '#3b6555'], hist: '#c4a6ff', jour: 0 },
+};
+P.satellite = { ...P.nuit, photo: 1, ciel: '#bcd8e8', brume: '#dbe8ec', ombre: '#1c241c', lum: '#ffffff', arbres: null, jour: 1 };
+
+const vide = () => ({ type: 'FeatureCollection', features: [] });
+const s = ['get', 'symbo'], dans = (...l) => ['match', s, l, true, false], z = (...l) => ['interpolate', ['exponential', 1.5], ['zoom'], ...l], classe = ['slice', s, 0, 5];
+const rond = { layout: { 'line-cap': 'round', 'line-join': 'round' } }, vis = o => o ? 'visible' : 'none';
+// Description complète de la carte pour un style et un état donnés
+function style(nom, D, o) {
+  const c = P[nom], C = [], ajout = (id, couche, type, paint, o = {}) => C.push({ id, source: 'ign', 'source-layer': couche, type, paint, ...o });
+  C.push({ id: 'fond', type: 'background', paint: { 'background-color': c.fond } });
+  if (c.photo) C.push({ id: 'photo', type: 'raster', source: 'photo', paint: { 'raster-brightness-min': .06 } });
+  else {
+    ajout('sol', 'ocs_nature_sol_surf', 'fill', { 'fill-color': ['match', s, ['ZONE_ROCHEUSE', 'ZONE_ROCHER_HYDRO', 'ZONE_GLACIER'], c.roche, c.sable] });
+    ajout('bois', 'ocs_vegetation_surf', 'fill', { 'fill-color': ['match', s, 'ZONE_FORET_FERMEE_CONI', c.bois[0], 'ZONE_FORET_FERMEE_FEUIL', c.bois[1], ['ZONE_BOISEE', 'ZONE_FORET_FERMEE_MIXTE'], c.bois[2], 'ZONE_FORET_OUVERTE', c.bois[3], c.lande], 'fill-opacity': .85 });
+    ajout('ville', 'bati_zone_surf', 'fill', { 'fill-color': c.bati, 'fill-opacity': .75 });
+    C.push({ id: 'ombrage', type: 'hillshade', source: 'pente', paint: { 'hillshade-exaggeration': .42, 'hillshade-shadow-color': c.ombre, 'hillshade-highlight-color': c.lum, 'hillshade-accent-color': c.ombre } });
+    ajout('eau', 'hydro_surf', 'fill', { 'fill-color': c.eau });
+    ajout('riv', 'hydro_reseau', 'line', { 'line-color': c.eau, 'line-width': z(7, .4, 12, ['match', s, ['COURS_D_EAU_LAR', 'COURS_D_EAU_MOY'], 2, .8], 17, ['match', s, ['COURS_D_EAU_LAR', 'COURS_D_EAU_MOY'], 9, 3.5]) }, rond);
+    if (c.opC) ajout('courbes', 'oro_courbe', 'line', { 'line-color': c.courbe, 'line-opacity': c.opC, 'line-width': ['match', ['slice', s, 0, 9], 'CNV_MAITR', 1.1, .55] }, { minzoom: 12 });
+    const large = z(5, ['match', classe, 'AUTOR', 1, 'PRINC', .5, 0], 9, ['match', classe, 'AUTOR', 2.4, 'PRINC', 1.7, 'REGIO', 1, .3], 13, ['match', classe, 'AUTOR', 5, 'PRINC', 4, 'REGIO', 3, 'LOCAL', 2.4, 1.6], 17, ['match', classe, 'AUTOR', 20, 'PRINC', 16, 'REGIO', 14, 'LOCAL', 12, 'NON_R', 6, 9]);
+    const bord = z(5, 0, 11, ['match', classe, ['AUTOR', 'PRINC', 'REGIO'], 3.2, 0], 13, ['match', classe, 'AUTOR', 6.6, 'PRINC', 5.4, 'REGIO', 4.2, 'LOCAL', 3.5, 2.5], 17, ['match', classe, 'AUTOR', 23, 'PRINC', 19, 'REGIO', 17, 'LOCAL', 15, 'NON_R', 7.5, 11.5]);
+    for (const q of ['', '_sup']) {
+      ajout('chem' + q, 'routier_chemin' + q, 'line', { 'line-color': ['match', ['slice', s, 0, 6], 'SENTIE', c.sentier, c.chemin], 'line-width': z(12, .6, 14, 1.3, 17, 4), 'line-dasharray': [3, 1.4] }, { minzoom: 12 });
+      ajout('bord' + q, 'routier_route' + q, 'line', { 'line-color': c.bord, 'line-width': bord }, rond);
+      ajout('route' + q, 'routier_route' + q, 'line', { 'line-color': ['match', classe, ['AUTOR', 'PRINC'], c.gros, 'NON_R', c.blanc, c.route], 'line-width': large }, rond);
+    }
+    ajout('fer', 'ferre', 'line', { 'line-color': c.bord, 'line-width': z(9, .6, 16, 2.4), 'line-dasharray': [4, 1.5] }, { minzoom: 9 });
+  }
+  ajout('etat', 'limite_lin', 'line', { 'line-color': c.photo ? '#fff' : c.bord, 'line-width': ['match', s, ['LIM_ETAT', 'LIM_ETAT_ETRANGER'], 1.6, .7], 'line-opacity': .7 }, { filter: dans('LIM_ETAT', 'LIM_ETAT_ETRANGER', 'LIM_REGION', 'LIM_DEPARTEMENT', 'LIM_COTE'), maxzoom: 12 });
+  // Historique
+  C.push({ id: 'carres', type: 'fill', source: 'carres', layout: { visibility: vis(o.carres) }, paint: { 'fill-color': c.hist, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 5, .5, 11, .24, 15, .14] } });
+  C.push({ id: 'grille', type: 'line', source: 'grille', minzoom: 10.5, layout: { visibility: vis(o.carres) }, paint: { 'line-color': c.hist, 'line-opacity': .5, 'line-width': 1.2 } });
+  C.push({ id: 'hist', type: 'line', source: 'hist', layout: { 'line-join': 'round', visibility: vis(o.traces) }, paint: { 'line-color': c.hist, 'line-opacity': .8, 'line-width': z(5, 1, 12, 1.8, 16, 4) } });
+  // Parcours : liseré blanc, couleur, côtes de la séance
+  const etat = k => ['boolean', ['feature-state', k], false], op = ['case', etat('cache'), 0, 1];
+  C.push({ id: 'tr-bord', type: 'line', source: 'tr', filter: ['!', ['has', 'cote']], ...rond, paint: { 'line-color': '#fff', 'line-width': ['case', etat('fort'), 8, 6], 'line-opacity': op } });
+  C.push({ id: 'tr', type: 'line', source: 'tr', filter: ['!', ['has', 'cote']], ...rond, paint: { 'line-color': ['get', 'couleur'], 'line-width': ['case', etat('fort'), 5, 3.6], 'line-opacity': op } });
+  C.push({ id: 'tr-cote', type: 'line', source: 'tr', filter: ['has', 'cote'], ...rond, paint: { 'line-color': '#ffc21a', 'line-width': 5.5, 'line-opacity': ['case', etat('fort'), 1, 0] } });
+  if (!c.photo) C.push({ id: 'maisons', source: 'ign', 'source-layer': 'bati_surf', type: 'fill-extrusion', minzoom: 14, layout: { visibility: vis(!o.leger) }, filter: ['match', s, ['CIMETIERE_SURF', 'CIMETIERE_MILI_SURF', 'NECROPOLE_NATIONALE', 'BARRAGE_SURF', 'ECLUSE_SURF', 'RESERVOIR_EAU_SURF', 'PECHERIE_SURF'], false, true], paint: { 'fill-extrusion-color': c.mur, 'fill-extrusion-height': ['*', EX, ['match', ['slice', s, 0, 6], ['EGLISE', 'CHATEA', 'FORTIF'], 16, ['BATI_P', 'MAIRIE'], 10, ['BATI_C', 'BATI_I', 'HANGAR'], 8, 6.5]], 'fill-extrusion-opacity': .95 } });
+  // Noms
+  const nom2 = (id, couche, types, taille, o = {}) => ajout('n-' + id, couche, 'symbol', { 'text-color': o.coul || c.txt, 'text-halo-color': c.halo, 'text-halo-width': 1.5 }, { minzoom: o.min || 0, ...(types ? { filter: ['match', ['get', 'txt_typo'], types, true, false] } : {}), layout: { 'text-field': ['get', 'texte'], 'text-font': [o.police || 'Source Sans Pro Semibold'], 'text-size': taille, 'text-max-width': 8, ...(o.ligne ? { 'symbol-placement': 'line' } : {}) } });
+  nom2('rues', 'toponyme_routier_odonyme_lin', null, 12, { min: 15, ligne: 1, police: 'Source Sans Pro Regular' });
+  nom2('eaux', 'toponyme_hydro_lin', null, 12, { min: 11, ligne: 1, police: 'Source Sans Pro Italic', coul: nom === 'nuit' || c.photo ? '#a9d6ee' : '#2b6f94' });
+  nom2('bois', 'toponyme_ocs_ponc', null, 12, { min: 12, police: 'Source Sans Pro Italic' });
+  nom2('hameaux', 'toponyme_localite_ponc', ['BAT_HAMEAU', 'BAT_HAMEAU_T', 'BAT_QUARTIER', 'BAT_QUARTIER_T', 'TYPO_A_8', 'TYPO_A_9', 'TYPO_A_10'], 12, { min: 12, police: 'Source Sans Pro Regular' });
+  nom2('sommets', 'toponyme_oro_ponc', null, 12.5, { min: 10, police: 'Source Sans Pro Italic' });
+  nom2('v5', 'toponyme_localite_ponc', ['TYPO_A_5', 'BAT_COMMUNE_5', 'BAT_COMMUNE_5_T', 'BAT_CHEF_LIEU_COM', 'TYPO_A_6', 'TYPO_A_7', 'BAT_COMMUNE_6', 'BAT_COMMUNE_7'], 13.5, { min: 9 });
+  nom2('v4', 'toponyme_localite_ponc', ['TYPO_A_4', 'BAT_COMMUNE_4', 'BAT_COMMUNE_4_T'], 14.5, { min: 7 });
+  nom2('v3', 'toponyme_localite_ponc', ['commune 3 capitale', 'commune 3', 'TYPO_A_3', 'BAT_COMMUNE_3', 'BAT_COMMUNE_3_T'], 15.5, { min: 5 });
+  nom2('v2', 'toponyme_localite_ponc', ['commune 2 capitale', 'commune 2', 'TYPO_A_2', 'BAT_COMMUNE_2', 'BAT_COMMUNE-2', 'BAT_COMMUNE_2_T'], 16.5, { min: 4, police: 'Source Sans Pro Bold' });
+  nom2('v1', 'toponyme_localite_ponc', ['commune 1', 'TYPO_A_1', 'BAT_COMMUNE_1', 'BAT_COMMUNE_1_T'], 18, { min: 3, police: 'Source Sans Pro Bold' });
+  // Sens de course, sur le parcours choisi
+  C.push({ id: 'tr-fleche', type: 'symbol', source: 'sens', layout: { 'symbol-placement': 'line', 'symbol-spacing': 95, 'icon-image': ['concat', 'fleche-', ['get', 'couleur']], 'icon-size': .5, 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map' } });
+  // Fonds du mode « placer un point »
+  C.push({ id: 'viser-plan', type: 'raster', source: 'plan', layout: { visibility: 'none' } }, { id: 'viser-photo', type: 'raster', source: 'photo', layout: { visibility: 'none' }, paint: { 'raster-brightness-min': .06 } });
+  const mnt = { type: 'raster-dem', tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, maxzoom: 13 };
+  return {
+    version: 8, glyphs: 'https://data.geopf.fr/annexes/ressources/vectorTiles/fonts/{fontstack}/{range}.pbf', transition: { duration: 0 },
+    sources: {
+      ign: { type: 'vector', tiles: ['https://data.geopf.fr/tms/1.0.0/PLAN.IGN/{z}/{x}/{y}.pbf'], maxzoom: 18 },
+      photo: { type: 'raster', tiles: [WMTS('ORTHOIMAGERY.ORTHOPHOTOS') + '&FORMAT=image/jpeg'], tileSize: 256, maxzoom: 19 },
+      plan: { type: 'raster', tiles: [WMTS('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2') + '&FORMAT=image/png'], tileSize: 256, maxzoom: 18 },
+      mnt, pente: mnt, hist: { type: 'geojson', data: D.hist, tolerance: .5 }, carres: { type: 'geojson', data: D.carres }, grille: { type: 'geojson', data: D.grille }, tr: { type: 'geojson', data: D.tr, tolerance: .2 }, sens: { type: 'geojson', data: D.sens, tolerance: .2 },
+    },
+    terrain: { source: 'mnt', exaggeration: EX }, sky: { 'sky-color': c.ciel, 'horizon-color': c.brume, 'fog-color': c.brume, 'fog-ground-blend': .7, 'horizon-fog-blend': .6, 'sky-horizon-blend': .7 },
+    light: { anchor: 'map', position: [1.2, 315, 45], intensity: .35 }, layers: C,
   };
-  const json = async u => { const r = await fetch(u); if (!r.ok) throw new Error('IGN ' + r.status); return (await r.json()).features; };
-  const couche = (nom, champs, b, pages = 1) => Cache.garder(`d:${nom}:${champs}:${b}${pages > 1 ? ':' + pages : ''}`, async () => {
-    const l = []; for (let n = 0; n < pages; n++) { const f = await json(`${WFS}${nom}&PROPERTYNAME=geometrie,${champs}&STARTINDEX=${n * 5000}&BBOX=${b},urn:ogc:def:crs:OGC:1.3:CRS84`); l.push(...f.map(f => [f.properties, f.geometry])); if (f.length < 5000) break; } return l;
+}
+
+function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, surFond = () => {}, surTrace = () => {}, style: nom0 = 'nature', leger: leger0 = false, centre = [2.6, 46.6] }) {
+  let nom = P[nom0] ? nom0 : 'nature', leger = leger0, R = [], sel = -1, vol = null, posee = null, vise = null, libre = false, pret = false, premier = true, base = null, cible = null, avant = null, aVerifier = 0, recues = 0;
+  const D = { hist: vide(), carres: vide(), grille: vide(), tr: vide(), sens: vide() }, opt = { traces: false, carres: false }, calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const etatStyle = () => ({ ...opt, leger });
+  const carte = new L.Map({ container: boite.querySelector('#carte'), style: style(nom, D, etatStyle()), center: centre, zoom: 12.4, pitch: 50, bearing: 28.6, maxPitch: 78, minZoom: 3, maxZoom: 18.5, attributionControl: false, clickTolerance: 7, boxZoom: false, canvasContextAttributes: { antialias: true }, pixelRatio: leger ? 1 : Math.min(2, devicePixelRatio) });
+  const cv = carte.getCanvas(); cv.setAttribute('aria-label', "Carte 3D. Un appui place le départ ou choisit un parcours.");
+
+  // ---------- Chargement, messages ----------
+  let dire = surFond;
+  const occuper = t => { dire(t); carte.off('idle', repos); carte.on('idle', repos); carte.triggerRepaint(); };
+  const repos = () => { carte.off('idle', repos); if (recues) { pret = true; dire(''); } };
+  carte.on('data', e => { if (e.tile && e.sourceId === 'ign') recues++; });
+  carte.on('error', e => { console.warn(e.error?.message || e); if (!recues || vise) { dire(vise ? 'Impossible de charger ' + (vise.photo ? 'la photo' : 'le plan') + ' : vérifie le réseau.' : 'Carte indisponible : vérifie le réseau.'); carte.off('idle', repos); if (!recues) carte.once('data', () => occuper('Chargement de la carte')); } });
+  // Flèche blanche bordée de la couleur du parcours, dessinée à la demande
+  function fleche(coul) {
+    const id = 'fleche-' + coul; if (!carte.style || carte.hasImage(id)) return; const c = document.createElement('canvas'); c.width = c.height = 48; const g = c.getContext('2d');
+    g.beginPath(); g.moveTo(41, 24); g.lineTo(11, 8); g.lineTo(18, 24); g.lineTo(11, 40); g.closePath(); g.lineJoin = 'round'; g.lineWidth = 9; g.strokeStyle = coul; g.stroke(); g.fillStyle = '#fff'; g.fill(); carte.addImage(id, g.getImageData(0, 0, 48, 48), { pixelRatio: 1 });
+  }
+
+  // ---------- Repères ----------
+  const repere = (html, o) => { const e = document.createElement('div'); e.innerHTML = html; e.style.pointerEvents = 'none'; return new L.Marker({ element: e, ...o }); };
+  const pin = repere('<svg width="30" height="38" viewBox="0 0 30 38" style="display:block;filter:drop-shadow(0 1px 2px #0006)"><path d="M15 37S2 24.500 2 14.500a13 13 0 0 1 26 0C28 24.500 15 37 15 37z" fill="#15302a" stroke="#fff" stroke-width="2"/><circle cx="15" cy="14.500" r="5" fill="#fff"/></svg>', { anchor: 'bottom', opacityWhenCovered: '0.45' });
+  const boule = repere('<div style="width:18px;height:18px;border-radius:50%;background:#15302a;border:3.500px solid #fff;box-shadow:0 1px 4px #0007"></div>', { opacityWhenCovered: '0.35' });
+  const montrerPin = () => { if (posee && !vise) pin.setLngLat(posee).addTo(carte); else pin.remove(); };
+
+  // ---------- Parcours ----------
+  // Tous les tracés restent chargés : choisir un parcours ne change que leur apparence, c'est immédiat
+  const trait = (id, p, properties) => ({ type: 'Feature', id, properties, geometry: { type: 'LineString', coordinates: p.map(q => [q[0], q[1]]) } });
+  function deposer() {
+    const f = []; R.forEach((r, i) => { f.push(trait(i * 100 + 1, r.p.pts, { couleur: r.p.couleur })); r.p.blocs.filter(b => b.nom === 'cote').forEach((b, k) => f.push(trait(i * 100 + 2 + k, r.p.pts.slice(b.debut, b.fin + 1), { cote: 1 }))); });
+    D.tr = { type: 'FeatureCollection', features: f }; carte.getSource('tr')?.setData(D.tr); tracer();
+  }
+  function tracer() {
+    if (carte.getSource('tr')) for (const f of D.tr.features) { const a = Math.floor(f.id / 100) === sel; carte.setFeatureState({ source: 'tr', id: f.id }, { fort: a && !vise, cache: !!vise || (sel >= 0 && !a) }); }
+    const r = vise ? null : R[sel]; D.sens = r ? trait(1, r.p.pts, { couleur: r.p.couleur }) : vide(); if (r) fleche(r.p.couleur); carte.getSource('sens')?.setData(D.sens); decor.refaire();
+  }
+  const place = (r, d) => { let a = 0, b = r.cum.length - 1; while (a < b) { const m = (a + b) >> 1; r.cum[m] < d ? a = m + 1 : b = m; } const i = Math.max(1, a), u = Math.min(1, Math.max(0, (d - r.cum[i - 1]) / ((r.cum[i] - r.cum[i - 1]) || 1))), p = r.p.pts[i - 1], q = r.p.pts[i]; return [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u]; };
+  function parcours(l) { vol = null; surVol(false); R = l.map(p => { const cum = [0]; for (let i = 1; i < p.pts.length; i++) cum.push(cum[i - 1] + Parcours.dist(p.pts[i - 1], p.pts[i])); return { p, cum, L: cum[cum.length - 1] }; }); sel = -1; boule.remove(); deposer(); }
+  function choisir(i, cadre = true) { sel = i; vol = null; surVol(false); av = 0; if (R[i]) boule.setLngLat(place(R[i], 0)).addTo(carte); else boule.remove(); tracer(); if (cadre) cadrer(R[i] || null); }
+
+  // ---------- Caméra. az, el, d : angle, hauteur et distance de l'œil au point regardé, en mètres ----------
+  let surVol = () => {}, av = 0, fige = 0, elV = .7, azV = -.5;
+  const fov = () => carte.getVerticalFieldOfView() * RAD, ech = (lat, H) => TOUR * Math.cos(lat * RAD) * .5 * H / Math.tan(fov() / 2) / 512;
+  const zoomDe = (d, lat) => Math.max(3, Math.min(18.5, Math.log2(ech(lat, boite.clientHeight || 1) / d)));
+  const vue = () => { const c = carte.getCenter(); return { c: [c.lng, c.lat], az: -carte.getBearing() * RAD, el: (90 - carte.getPitch()) * RAD, d: ech(c.lat, boite.clientHeight || 1) / 2 ** carte.getZoom() }; };
+  function aller(q, doux = true) {
+    cible = q; const o = { center: q.c, zoom: zoomDe(q.d, q.c[1]), bearing: -q.az / RAD, pitch: Math.max(0, Math.min(78, 90 - q.el / RAD)) };
+    if (carte.getCanvas().clientHeight !== boite.clientHeight || cv.clientWidth !== boite.clientWidth) carte.resize();
+    if (premier || !doux) { premier = false; carte.jumpTo(o); return; }
+    const c = carte.getCenter(), loin = Parcours.dist([c.lng, c.lat], q.c) > 6 * q.d; loin ? carte.flyTo({ ...o, duration: 2200 }) : carte.easeTo({ ...o, duration: 900 });
+  }
+  const oeil = new T.PerspectiveCamera(37, 1, 20, 900000);
+  // Recule jusqu'à ce que tout le tracé tienne à l'écran, hors panneau du bas et boutons
+  function cadrer(r, marge = 1.04) {
+    if (vise) return; vol = null; surVol(false); libre = false; const w = boite.clientWidth || 1, H = boite.clientHeight || 1, cache = Math.min(H * .7, bas() + 14), v = { az: azV, el: elV };
+    const l = r ? r.p.pts : R.length ? R.flatMap(q => q.p.pts.filter((_, i) => i % 3 === 0)) : null, b = [Infinity, Infinity, -Infinity, -Infinity], ga = (a, e) => { b[0] = Math.min(b[0], a); b[1] = Math.min(b[1], e); b[2] = Math.max(b[2], a); b[3] = Math.max(b[3], e); };
+    if (l) for (const p of l) ga(p[0], p[1]); else if (base) { const k = .36; ga(base[0] + (base[2] - base[0]) * k, base[1] + (base[3] - base[1]) * k); ga(base[2] - (base[2] - base[0]) * k, base[3] - (base[3] - base[1]) * k); } else return;
+    const c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], kx = M * Math.cos(c[1] * RAD), pts = (l || [[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]]).map(p => new T.Vector3((p[0] - c[0]) * kx, (p[2] || 0) * EX, (c[1] - p[1]) * M)), t = new T.Vector3(), q = new T.Vector3();
+    const sol = () => { let m = Infinity, y = 0; for (const k of pts) { const d = (k.x - t.x) ** 2 + (k.z - t.z) ** 2; if (d < m) { m = d; y = k.y; } } t.y = l ? y : 0; }; sol();
+    oeil.fov = fov() / RAD; oeil.aspect = w / H; oeil.updateProjectionMatrix();
+    const mesure = d => { oeil.position.set(t.x + Math.sin(v.az) * Math.cos(v.el) * d, t.y + Math.sin(v.el) * d, t.z + Math.cos(v.az) * Math.cos(v.el) * d); oeil.lookAt(t); oeil.updateMatrixWorld(); const m = [1e9, 1e9, -1e9, -1e9]; for (const k of pts) { q.copy(k).project(oeil); if (q.z > 1) return null; m[0] = Math.min(m[0], q.x); m[1] = Math.min(m[1], q.y); m[2] = Math.max(m[2], q.x); m[3] = Math.max(m[3], q.y); } return m; };
+    const y0 = -1 + 2 * cache / H, y1 = 1 - 2 * 24 / H, x0 = -1 + 2 * 14 / w, x1 = 1 - 2 * 64 / w, tan = Math.tan(fov() / 2); let d = 1200;
+    for (let k = 0; k < 5; k++) { // quelques passes : ajuster la distance, puis recentrer
+      for (d = 1200; d < 4e5; d *= 1.05) { const m = mesure(d); if (m && m[2] - m[0] < x1 - x0 && m[3] - m[1] < y1 - y0) break; }
+      const m = mesure(d); if (!m) break; const h2 = tan * d, dx = ((m[0] + m[2]) / 2 - (x0 + x1) / 2) * h2 * w / H, dy = ((m[1] + m[3]) / 2 - (y0 + y1) / 2) * h2 / Math.sin(v.el), co = Math.cos(v.az), n = Math.sin(v.az); t.x += dx * co - dy * n; t.z += -dx * n - dy * co; sol();
+    }
+    aller({ c: [c[0] + t.x / kx, c[1] - t.z / M], az: v.az, el: v.el, d: d * marge }); aVerifier = r && marge < 1.3 ? marge : 0;
+  }
+  // Le relief réel peut décaler un peu le tracé : contrôle une fois la carte chargée, puis recule si un bout dépasse
+  function verifier() { const m = aVerifier; aVerifier = 0; const r = R[sel]; if (libre || vol || !r) return; const e = part(r, true); if (e < 1) cadrer(r, m + .07); }
+  const part = (r, haut) => { const w = boite.clientWidth, H = boite.clientHeight, b = haut ? H - bas() : H; let n = 0; for (const p of r.p.pts) { const q = carte.project([p[0], p[1]]); if (q.x > 0 && q.x < w && q.y > 0 && q.y < b) n++; } return n / r.p.pts.length; };
+  const stop = () => { libre = true; aVerifier = 0; if (vol) { vol = null; surVol(false); } };
+  cv.addEventListener('pointerdown', stop); cv.addEventListener('wheel', stop, { passive: true });
+  carte.on('moveend', () => { if (libre && !vol) { cible = vue(); azV = cible.az; elV = Math.max(.35, cible.el); } griller(); });
+  carte.on('rotate', () => surCap(-carte.getBearing() * RAD));
+
+  carte.on('click', e => {
+    if (vise) return surPoint([e.lngLat.lng, e.lngLat.lat]);
+    const { x, y } = e.point, pres = (r, pas) => { let m = Infinity, k = -1; for (let i = 0; i < r.p.pts.length; i += pas) { const q = carte.project([r.p.pts[i][0], r.p.pts[i][1]]), d = Math.hypot(q.x - x, q.y - y); if (d < m) { m = d; k = i; } } return [m, k]; };
+    if (sel < 0) { let m = 24, j = -1; R.forEach((r, i) => { const [d] = pres(r, 2); if (d < m) { m = d; j = i; } }); if (j >= 0) return surChoix(j); }
+    else { const [d, k] = pres(R[sel], 1); if (d < 26) return surTrace(R[sel].cum[k]); }
+    surPoint([e.lngLat.lng, e.lngLat.lat]);
   });
-  // Forêts en une seule image : complètes quelle que soit la taille du secteur. Rend un masque 1 conifères, 2 feuillus, 3 mixte, 4 clairsemé
-  async function forets(b, W, H) {
-    const k = 1500 / Math.max(W, H), w = Math.round(W * k), h = Math.round(H * k);
-    const img = await Cache.garder(`f:${b}:${w}`, async () => { const r = await fetch(`${WMS}&LAYERS=LANDCOVER.FORESTINVENTORY.V2&FORMAT=image/png&TRANSPARENT=TRUE&WIDTH=${w}&HEIGHT=${h}&BBOX=${b}`); if (!r.ok || !/png/.test(r.headers.get('content-type') || '')) throw new Error('forêts'); return r.blob(); });
-    const i = await createImageBitmap(img), c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(i, 0, 0);
-    const d = x.getImageData(0, 0, w, h).data, t = new Uint8Array(w * h);
-    for (let n = 0, q = 0; n < t.length; n++, q += 4) if (d[q + 3] > 120) t[n] = d[q + 2] > 150 ? 1 : d[q] > 200 ? d[q + 1] < 100 ? 3 : d[q + 1] < 180 ? 2 : 4 : 2;
-    return { w, h, t };
+
+  // ---------- Historique ----------
+  let hist = null;
+  function griller() {
+    if (!opt.carres || carte.getZoom() < 10.5) return; const b = carte.getBounds(), [x0, y0] = Historique.carre([b.getWest(), b.getNorth()]).split(',').map(Number), [x1, y1] = Historique.carre([b.getEast(), b.getSouth()]).split(',').map(Number), cle = [x0, y0, x1, y1].join(); if (cle === griller.cle || (x1 - x0) * (y1 - y0) > 40000) return; griller.cle = cle;
+    const l = []; for (let x = x0; x <= x1 + 1; x++) l.push([Historique.coin(x, y0), Historique.coin(x, y1 + 1)]); for (let y = y0; y <= y1 + 1; y++) l.push([Historique.coin(x0, y), Historique.coin(x1 + 1, y)]);
+    D.grille = { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: l } }; carte.getSource('grille')?.setData(D.grille);
   }
-  const polys = g => !g ? [] : g.type === 'MultiPolygon' ? g.coordinates : g.type === 'Polygon' ? [g.coordinates] : [];
-  const lignes = g => !g ? [] : g.type === 'MultiLineString' ? g.coordinates : g.type === 'LineString' ? [g.coordinates] : [];
-
-  function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, surFond = () => {}, surTrace = () => {} }) {
-    let ST = STYLES.nature;
-    const cv = boite.querySelector('canvas'), noms = boite.querySelector('.noms');
-    const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const rd = new T.WebGLRenderer({ canvas: cv, antialias: true });
-    const sc = new T.Scene(); sc.background = new T.Color(ST.ciel); sc.fog = new T.Fog(ST.brume, 1, 2);
-    const cam = new T.PerspectiveCamera(42, 1, 20, 90000);
-    const hemi = new T.HemisphereLight('#ffffff', '#8c9a78', 2.1); sc.add(hemi); const so = new T.DirectionalLight('#fff1d6', 1.7); so.position.set(-3000, 4500, -2500); sc.add(so);
-    let libre = false, cap = 99, S = null, leger = false, R = [], sel = -1, etiq = [], jeton = 0, vol = null, garde = false, posee = null, actif = true;
-    const O = new T.Object3D(), vent = { value: 0 };
-    const v = { t: new T.Vector3(), az: -.5, el: .7, d: 9000 }, but = { t: new T.Vector3(), az: -.5, el: .7, d: 9000 };
-    const gP = new T.Group(); sc.add(gP);
-    const jeter = g => { g.traverse(m => { m.geometry?.dispose(); if (m.material) { m.material.map?.dispose(); m.material.dispose(); } m.dispose?.(); }); g.parent?.remove(g); };
-
-    const alt = (x, y) => { const s = S, a = Math.min(s.nx - 1.001, Math.max(0, (x / s.W + .5) * (s.nx - 1))), b = Math.min(s.ny - 1.001, Math.max(0, (y / s.H + .5) * (s.ny - 1))), i = a | 0, j = b | 0, u = a - i, w = b - j, g = (m, n) => s.z[n * s.nx + m]; return (g(i, j) * (1 - u) + g(i + 1, j) * u) * (1 - w) + (g(i, j + 1) * (1 - u) + g(i + 1, j + 1) * u) * w; };
-    const h = (x, y) => (alt(x, y) - S.base) * EX;
-    const loc = p => [(p[0] - S.c[0]) * S.kx, (S.c[1] - p[1]) * M];
-    const contient = b => S && b[0] >= S.b[0] && b[1] >= S.b[1] && b[2] <= S.b[2] && b[3] <= S.b[3];
-
-    // Relief d'abord, décor ensuite : la carte est utilisable en une ou deux secondes
-    async function secteur(b, info = () => {}, garder = false) {
-      const moi = ++jeton, c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], kx = M * Math.cos(c[1] * RAD), W = (b[2] - b[0]) * kx, H = (b[3] - b[1]) * M;
-      const nx = Math.round(200 * Math.min(1, W / H)) + 30, ny = Math.round(200 * Math.min(1, H / W)) + 30, bb = b.map(x => x.toFixed(4)).join();
-      info('Chargement du relief');
-      const z = await Cache.garder(`z:${bb}:${nx}`, async () => {
-        const r = await fetch(`${WMS}&LAYERS=ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES&FORMAT=image/x-bil;bits=32&WIDTH=${nx}&HEIGHT=${ny}&BBOX=${bb}`);
-        if (!r.ok || /xml/.test(r.headers.get('content-type') || '')) throw new Error('Relief indisponible');
-        return new Float32Array(await r.arrayBuffer());
-      });
-      if (moi !== jeton) return false;
-      let min = Infinity, max = -Infinity; for (const q of z) if (q > -100) { min = Math.min(min, q); max = Math.max(max, q); }
-      if (!isFinite(min)) throw new Error('Pas de relief ici : ce secteur est hors de France.');
-      for (let i = 0; i < z.length; i++) if (!(z[i] > -100)) z[i] = min;
-      if (S) { jeter(S.g); noms.replaceChildren(); etiq = []; }
-      S = { b, c, kx, W, H, nx, ny, z, base: min, min, max, g: new T.Group(), deco: new T.Group(), betes: [], ois: [], nuages: [], eau: null };
-      S.g.add(S.deco); S.deco.visible = !leger; sc.add(S.g);
-      const L = Math.max(W, H); sc.fog.near = L * .9; sc.fog.far = L * 2.4;
-      const geo = new T.PlaneGeometry(W, H, nx - 1, ny - 1); geo.rotateX(-Math.PI / 2);
-      { const p = geo.attributes.position, col = [], k = new T.Color(), a = new T.Color(`rgb(${ST.sol[0]})`), d = new T.Color(`rgb(${ST.sol[0].map((v, i) => v + ST.sol[1][i])})`); for (let i = 0; i < p.count; i++) { p.setY(i, (z[i] - min) * EX); k.copy(a).lerp(d, Math.min(1, Math.max(0, (z[i] - 550) / 650))); col.push(k.r, k.g, k.b); } geo.setAttribute('color', new T.Float32BufferAttribute(col, 3)); geo.computeVertexNormals(); }
-      S.sol = new T.Mesh(geo, new T.MeshLambertMaterial({ vertexColors: true })); S.g.add(S.sol);
-      { // tranche du terrain
-        const q = [], yb = -Math.max(200, L * .03), add = (x1, y1, x2, y2) => { const a = h(x1, y1), e = h(x2, y2); q.push(x1, a, y1, x1, yb, y1, x2, e, y2, x2, e, y2, x1, yb, y1, x2, yb, y2); }, w = W / 2, k = H / 2, n = 100;
-        for (let i = 0; i < n; i++) { const a = -w + W * i / n, e = a + W / n, f = -k + H * i / n, g = f + H / n; add(a, k, e, k); add(e, -k, a, -k); add(-w, f, -w, g); add(w, g, w, f); }
-        const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(q, 3)); g.computeVertexNormals(); S.g.add(new T.Mesh(g, new T.MeshLambertMaterial({ color: ST.socle, side: 2 })));
+  function historique(h, traces, carres) {
+    if (h !== hist) {
+      hist = h; D.hist = vide(); D.carres = vide();
+      if (h) {
+        // Un saut de plus d'un kilomètre entre deux points est une coupure, pas un chemin couru
+        const l = []; for (const t of h.lignes) { let k = [t[0]]; for (let i = 1; i < t.length; i++) { if (Parcours.dist(t[i - 1], t[i]) >= 1000) { if (k.length > 1) l.push(k); k = []; } k.push(t[i]); } if (k.length > 1) l.push(k); }
+        D.hist = { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: l } };
+        D.carres = { type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: [...h.carres].map(t => { const [x, y] = t.split(',').map(Number), a = Historique.coin(x, y), b = Historique.coin(x + 1, y + 1); return [[a, [b[0], a[1]], b, [a[0], b[1]], a]]; }) } };
       }
-      if (!garder) cadrer(null, true); if (posee) depart(posee);
-      if (!leger) decorer(moi, bb, info).catch(e => { console.warn(e); if (moi === jeton) info(''); }); else info('');
-      return true;
+      carte.getSource('hist')?.setData(D.hist); carte.getSource('carres')?.setData(D.carres);
     }
+    opt.traces = !!(h && traces); opt.carres = !!(h && carres); montrerHist(); griller();
+  }
+  const voir = (id, o) => { if (carte.getLayer(id)) carte.setLayoutProperty(id, 'visibility', vis(o)); };
+  const montrerHist = () => { voir('hist', opt.traces); voir('carres', opt.carres); voir('grille', opt.carres); };
 
-    async function decorer(moi, bb, info) {
-      const s = S; if (s.decore) return; s.decore = true; info('Chargement du décor');
-      const { W, H, b } = s, grand = Math.max(W, H) > 17000, rien = () => [], TW = grand ? 3000 : 2200, TH = Math.round(TW * H / W), P = p => [((p[0] - b[0]) / (b[2] - b[0])) * TW, ((b[3] - p[1]) / (b[3] - b[1])) * TH];
-      const oro = couche('detail_orographique', 'nature,toponyme', bb).catch(rien), hab = couche('zone_d_habitation', 'nature,toponyme,importance', bb).catch(rien), eauP = couche('surface_hydrographique', 'nature', bb).catch(rien);
-      const etiqueter = async () => {
-        const l = [];
-        for (const [q, g] of await hab) if (q.toponyme && +q.importance <= 4) { const p = polys(g)[0]?.[0]; if (p) l.push([q.toponyme, p[0], +q.importance, 'v']); }
-        for (const [q, g] of await oro) if (q.toponyme && /Sommet|Col/.test(q.nature)) { let p = g.coordinates; while (Array.isArray(p[0])) p = p[0]; l.push([q.toponyme, p, 5, 's']); }
-        if (moi !== jeton) return; l.sort((x, y) => x[2] - y[2]);
-        for (const [n, p, , t] of l.slice(0, 45)) { const [x, y] = loc(p); if (Math.abs(x) > W / 2 || Math.abs(y) > H / 2) continue; const e = document.createElement('span'); e.textContent = n; e.className = t; noms.append(e); etiq.push({ e, p: new T.Vector3(x, h(x, y) + 70, y) }); }
-      };
-      if (ST.photo) { // photo aérienne drapée, sans arbres
-        const img = await Cache.garder(`o:${bb}`, async () => { const r = await fetch(`${WMS}&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&FORMAT=image/jpeg&WIDTH=${W > H ? 2048 : Math.round(2048 * W / H)}&HEIGHT=${W > H ? Math.round(2048 * H / W) : 2048}&BBOX=${bb}`); if (!r.ok) throw new Error('photo'); return r.blob(); });
-        const i = await createImageBitmap(img); if (moi !== jeton) return;
-        const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.filter = ST.jour ? 'brightness(1.3) saturate(1.1)' : 'brightness(.6) saturate(.6)'; x.drawImage(i, 0, 0);
-        habiller(s, c); nuages(s); await etiqueter(); info(''); return;
-      }
-      const [veg, eau, riv, bat, rts] = await Promise.all([
-        grand ? [] : couche('zone_de_vegetation', 'nature', bb).catch(rien), eauP, couche('troncon_hydrographique', 'nature,persistance,sens_de_l_ecoulement,cpx_toponyme_de_cours_d_eau', bb, 3).catch(rien), grand ? [] : couche('batiment', 'hauteur', bb).catch(rien),
-        Promise.all(Parcours.tuiles(s.c, Math.max(W, H) / 2).map(t => Cache.ign(t).catch(rien))).then(l => l.flat())]);
-      // Au-delà de 5 000 surfaces, l'IGN tronque la liste : on passe à l'image des forêts
-      const bois = grand || veg.length >= 5000 ? await forets(bb, W, H).catch(() => null) : null, bourgs = await hab;
-      if (moi !== jeton) return;
-      // Sol peint : prairie, chaumes, forêts, eau et chemins, avec ombrage
-      const base = document.createElement('canvas'); base.width = s.nx; base.height = s.ny; { const x = base.getContext('2d'), im = x.createImageData(s.nx, s.ny), dx = W / s.nx, dy = H / s.ny, [B0, B1] = ST.sol, g = (i, j) => s.z[Math.min(s.ny - 1, Math.max(0, j)) * s.nx + Math.min(s.nx - 1, Math.max(0, i))];
-        for (let j = 0; j < s.ny; j++) for (let i = 0; i < s.nx; i++) { const gx = (g(i + 1, j) - g(i - 1, j)) / dx / 2, gy = (g(i, j + 1) - g(i, j - 1)) / dy / 2, nz = 1 / Math.sqrt(1 + gx * gx + gy * gy), o = .64 + .5 * Math.min(1.2, Math.max(0, (gx * .55 + gy * .45 + .72) * nz)), t = Math.min(1, Math.max(0, (g(i, j) - 750) / 500)), k = (j * s.nx + i) * 4; im.data[k] = (B0[0] + B1[0] * t) * o; im.data[k + 1] = (B0[1] + B1[1] * t) * o; im.data[k + 2] = (B0[2] + B1[2] * t) * o; im.data[k + 3] = 255; } x.putImageData(im, 0, 0); }
-      const c = document.createElement('canvas'); c.width = TW; c.height = TH; const x = c.getContext('2d'); x.drawImage(base, 0, 0, TW, TH);
-      const mk = document.createElement('canvas'), mw = mk.width = Math.round(W / 14), mh = mk.height = Math.round(H / 14), mx = mk.getContext('2d', { willReadFrequently: true });
-      const anneau = (g, p, k = 1) => { g.beginPath(); for (const r of p) { r.forEach((q, i) => { const [a, e] = P(q); i ? g.lineTo(a * k, e * k) : g.moveTo(a * k, e * k); }); g.closePath(); } };
-      const types = [[/conif/, ST.bois[0], 1], [/feuillus/, ST.bois[1], 2], [/mixte|^Bois/, ST.bois[2], 3], [/ouverte/, ST.bois[3], 4]];
-      if (bois) {
-        const i = new ImageData(bois.w, bois.h), k = new ImageData(bois.w, bois.h), cs = ST.bois.map(c => [1, 3, 5].map(n => parseInt(c.slice(n, n + 2), 16)));
-        for (let n = 0, q = 0; n < bois.t.length; n++, q += 4) { const t = bois.t[n]; if (!t) continue; const c = cs[t - 1]; i.data[q] = c[0]; i.data[q + 1] = c[1]; i.data[q + 2] = c[2]; i.data[q + 3] = 184; k.data[q] = t * 60; k.data[q + 3] = 255; }
-        const f = document.createElement('canvas'); f.width = bois.w; f.height = bois.h; const y = f.getContext('2d'); y.putImageData(i, 0, 0); x.drawImage(f, 0, 0, TW, TH); y.putImageData(k, 0, 0); mx.imageSmoothingEnabled = false; mx.drawImage(f, 0, 0, mw, mh);
-      } else for (const [q, g] of veg) { const t = types.find(t => t[0].test(q.nature || '')); if (!t) continue; for (const p of polys(g)) { anneau(x, p); x.globalAlpha = .72; x.fillStyle = t[1]; x.fill('evenodd'); anneau(mx, p, mw / TW); mx.fillStyle = `rgb(${t[2] * 60},0,0)`; mx.fill('evenodd'); } }
-      x.globalAlpha = .16; x.fillStyle = ST.toit; for (const [, g] of bourgs) for (const p of polys(g)) { anneau(x, p); x.fill('evenodd'); }
-      x.globalAlpha = 1; x.fillStyle = ST.eau; for (const [, g] of eau) for (const p of polys(g)) { anneau(x, p); x.fill('evenodd'); anneau(mx, p, mw / TW); mx.fillStyle = '#000'; mx.fill('evenodd'); }
-      x.lineJoin = x.lineCap = 'round'; mx.strokeStyle = '#000'; mx.lineWidth = 1.3; const mpp = TW / W;
-      const trait = (g, l, k = 1) => { g.beginPath(); l.forEach((q, i) => { const [a, e] = P(q); i ? g.lineTo(a * k, e * k) : g.moveTo(a * k, e * k); }); g.stroke(); };
-      for (const [, ty, , l] of rts) { if (ty === 2) { x.strokeStyle = ST.bord; x.lineWidth = Math.max(grand ? 2 : 2.4, 17 * mpp); trait(x, l); } trait(mx, l, mw / TW); }
-      if (grand) { x.strokeStyle = ST.eau; for (const [q, g] of riv) for (const l of lignes(g)) { x.lineWidth = q.cpx_toponyme_de_cours_d_eau ? 2 : 1; trait(x, l); } }
-      for (const [, ty, , l] of rts) { x.globalAlpha = grand && ty !== 2 ? .6 : 1; x.strokeStyle = ST.voies[ty]; x.lineWidth = Math.max(grand ? .9 : 1.2, [5, 6.5, 11][ty] * mpp); trait(x, l); }
-      x.globalAlpha = 1; habiller(s, c); await new Promise(r => setTimeout(r)); if (moi !== jeton) return;
-      // Forêts
-      const mask = mx.getImageData(0, 0, mw, mh).data, type = (a, e) => { const i = Math.floor((a / W + .5) * mw), j = Math.floor((e / H + .5) * mh); return i < 0 || j < 0 || i >= mw || j >= mh ? 0 : Math.round(mask[(j * mw + i) * 4] / 60); };
-      const pas = Math.max(50, Math.sqrt(W * H * .55 / 11000)), A = [[], []];
-      for (let e = -H / 2 + 20; e < H / 2 - 20; e += pas) for (let a = -W / 2 + 20; a < W / 2 - 20; a += pas) { const p = a + (Math.random() - .5) * pas * .85, q = e + (Math.random() - .5) * pas * .85, t = type(p, q); if (!t || (t === 4 && Math.random() < .6)) continue; A[t === 1 || (t > 2 && Math.random() < .55) ? 0 : 1].push([p, q]); }
-      [[new T.ConeGeometry(13, 42, 6), ST.arbres[0], 21], [new T.IcosahedronGeometry(15, 0), ST.arbres[1], 17]].forEach(([g, col, dy], k) => {
-        if (!A[k].length) return; g.translate(0, dy, 0); const m = new T.MeshLambertMaterial({ flatShading: true });
-        m.onBeforeCompile = q => { q.uniforms.vent = vent; q.vertexShader = 'uniform float vent;\n' + q.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed.x+=sin(vent+instanceMatrix[3][0]*.01+instanceMatrix[3][2]*.013)*position.y*.045;'); };
-        const I = new T.InstancedMesh(g, m, A[k].length), q = new T.Color();
-        A[k].forEach(([a, e], i) => { const r = Math.random(), z = .75 + r * .6; O.position.set(a, h(a, e) - 3, e); O.scale.set(z, z * (.9 + r * .3), z); O.rotation.set(0, r * 6, 0); O.updateMatrix(); I.setMatrixAt(i, O.matrix); I.setColorAt(i, q.set(col).offsetHSL((r - .5) * .04, 0, (r - .5) * .1)); }); I.frustumCulled = false; s.deco.add(I);
-      });
-      // Bâtiments
-      const B = []; for (const [q, g] of bat) { const p = polys(g)[0]?.[0]; if (!p) continue; const l = p.map(loc); let ar = 0, k = 1, L = 0, mxx = 0, my = 0; for (let i = 1; i < l.length; i++) { ar += l[i - 1][0] * l[i][1] - l[i][0] * l[i - 1][1]; const d = Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]); if (d > L) { L = d; k = i; } mxx += l[i][0]; my += l[i][1]; } ar = Math.abs(ar) / 2; if (ar < 60) continue; mxx /= l.length - 1; my /= l.length - 1; if (Math.abs(mxx) > W / 2 || Math.abs(my) > H / 2) continue; B.push([mxx, my, L, Math.max(5, ar / L), q.hauteur || 6, Math.atan2(l[k][1] - l[k - 1][1], l[k][0] - l[k - 1][0])]); }
-      if (B.length) { const g = new T.BoxGeometry(1, 1, 1); g.translate(0, .5, 0); const t = new T.CylinderGeometry(.01, .72, 1, 4, 1); t.rotateY(Math.PI / 4); t.translate(0, .5, 0); const Mu = new T.InstancedMesh(g, new T.MeshLambertMaterial({ color: ST.mur }), B.length), To = new T.InstancedMesh(t, new T.MeshLambertMaterial({ color: ST.toit, flatShading: true }), B.length); B.forEach(([a, e, l, w, ht, an], i) => { const k = 1.25; O.rotation.set(0, -an, 0); O.position.set(a, h(a, e) - 3, e); O.scale.set(l * k, ht * k + 3, w * k); O.updateMatrix(); Mu.setMatrixAt(i, O.matrix); O.position.y += ht * k + 3; O.scale.set(l * k * 1.1, ht * .8, w * k * 1.1); O.updateMatrix(); To.setMatrixAt(i, O.matrix); }); Mu.frustumCulled = To.frustumCulled = false; s.deco.add(Mu, To); }
-      rivieres(s, grand ? riv.filter(([q]) => q.cpx_toponyme_de_cours_d_eau) : riv); nuages(s);
-      const pres = (a, e) => { for (const [i, j] of [[90, 0], [-90, 0], [0, 90], [0, -90]]) if (type(a + i, e + j)) return true; return false; }; betes(s, type, pres, B);
-      await etiqueter(); if (moi === jeton) info('');
-    }
-    // Sorties et carrés déjà faits, peints sur une copie du sol pour pouvoir les masquer
-    let hist = null;
-    function habiller(s, c) { s.fond = c; vetir(s); }
-    function vetir(s) {
-      let c = s.fond; if (!c) return;
-      if (hist && (hist.traces || hist.carres)) {
-        const f = c, { b, W } = s, w = f.width, H2 = f.height, P = p => [(p[0] - b[0]) / (b[2] - b[0]) * w, (b[3] - p[1]) / (b[3] - b[1]) * H2]; c = document.createElement('canvas'); c.width = w; c.height = H2; const x = c.getContext('2d'); x.drawImage(f, 0, 0); x.lineJoin = x.lineCap = 'round';
-        const coul = ST.jour && !ST.photo ? '#6b3fc4' : '#c4a6ff';
-        if (hist.carres) {
-          const [x0, y0] = Historique.carre([b[0], b[3]]).split(',').map(Number), [x1, y1] = Historique.carre([b[2], b[1]]).split(',').map(Number);
-          for (let i = x0; i <= x1; i++) for (let j = y0; j <= y1; j++) { const [p, q] = P(Historique.coin(i, j)), [r, t] = P(Historique.coin(i + 1, j + 1)); x.globalAlpha = .2; x.fillStyle = coul; if (hist.h.carres.has(i + ',' + j)) x.fillRect(p, q, r - p, t - q); x.globalAlpha = .55; x.strokeStyle = coul; x.lineWidth = Math.max(1.2, 5 * w / W); x.strokeRect(p, q, r - p, t - q); }
+  // ---------- Décor vivant ----------
+  const decor = creerDecor(carte, { palette: () => P[nom], actif: () => !leger && !vise && !P[nom].photo, tracés: () => vise ? [] : sel >= 0 ? [R[sel]] : R, nuages: () => !R.length, calme });
+  const poserDecor = () => { if (!carte.getLayer('decor') && carte.getLayer('n-rues')) carte.addLayer(decor.couche, 'n-rues'); };
+  carte.on('style.load', () => { poserDecor(); carte.getSource('tr')?.setData(D.tr); tracer(); carte.getSource('hist')?.setData(D.hist); carte.getSource('carres')?.setData(D.carres); montrerHist(); if (vise) fondVise(); });
+  function habiller() { if (carte.getLayer('decor')) carte.removeLayer('decor'); carte.setStyle(style(nom, D, etatStyle()), { diff: true }); poserDecor(); tracer(); if (vise) fondVise(); }
+
+  // ---------- Placement précis : vue du dessus, le point visé est au centre de l'écran ----------
+  function fondVise() { for (const l of carte.getStyle().layers) if (l.type === 'symbol') voir(l.id, !vise); voir('maisons', !vise && !leger); voir('viser-plan', !!vise && !vise.photo); voir('viser-photo', !!vise?.photo); if (vise) occuper('Chargement de ' + (vise.photo ? 'la photo' : 'le plan')); }
+
+  // ---------- Boucle : repère, survol, décor ----------
+  let pr = 0, dessin = 0;
+  function tour(t) {
+    requestAnimationFrame(tour); const dt = Math.min(.05, (t - pr) / 1000 || 0); pr = t; if (document.hidden) return; const r = R[sel];
+    if (r && !vise) {
+      if (vol) {
+        vol.d += dt * Math.max(230, r.L / 90); if (vol.d >= r.L) cadrer(r); else {
+          av = vol.d; const a = place(r, vol.d), b = place(r, Math.min(r.L, vol.d + 450)), c = Math.atan2(-(b[0] - a[0]) * Math.cos(a[1] * RAD), -(b[1] - a[1])), v = vol.v, f = 1 - Math.exp(-dt * 3), va = Math.atan2(-Math.sin(c), -Math.cos(c));
+          v.az += Math.atan2(Math.sin(-va - v.az), Math.cos(-va - v.az)) * Math.min(1, dt * .9); v.el += (.5 - v.el) * f; v.d += (1500 - v.d) * f; v.c = [v.c[0] + (a[0] - v.c[0]) * f, v.c[1] + (a[1] - v.c[1]) * f];
+          carte.jumpTo({ center: v.c, zoom: zoomDe(v.d, v.c[1]), bearing: -v.az / RAD, pitch: 90 - v.el / RAD });
         }
-        if (hist.traces) { x.globalAlpha = .75; x.strokeStyle = coul; x.lineWidth = Math.max(2, 15 * w / W); x.beginPath(); for (const l of hist.h.autour(b)) l.forEach((p, i) => { const [u, v] = P(p); i && Parcours.dist(l[i - 1], p) < 1000 ? x.lineTo(u, v) : x.moveTo(u, v); }); x.stroke(); }
-      }
-      s.tex?.dispose(); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; s.tex = t; peau();
+      } else if (!calme && t > fige) av += dt * Math.max(170, r.L / 70);
+      if (av > r.L) av = 0; boule.setLngLat(place(r, av));
     }
-    function peau() { if (!S) return; const m = S.sol.material, t = !leger && S.tex ? S.tex : null; m.map = t; m.vertexColors = !t; m.needsUpdate = true; S.deco.visible = !leger; }
-    function rivieres(s, riv) {
-      const c = document.createElement('canvas'); c.width = 32; c.height = 256; const x = c.getContext('2d'); x.fillStyle = ST.eau; x.fillRect(0, 0, 32, 256); for (let i = 0; i < 46; i++) { x.fillStyle = `rgba(${i % 3 ? '240,250,255' : '60,125,165'},${.25 + Math.random() * .5})`; x.fillRect(Math.random() * 30, Math.random() * 256, 2 + Math.random() * 3, 12 + Math.random() * 34); }
-      const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; s.eau = t; const V = [], U = [], I = [];
-      for (const [q, g] of riv) { if (q.persistance !== 'Permanent' || /buse/.test(q.nature || '')) continue; const n = q.cpx_toponyme_de_cours_d_eau || '', w = !n || /uisseau|Goutte|Rupt/i.test(n) ? 6 : 14;
-        for (let l0 of lignes(g)) { if (/inverse/i.test(q.sens_de_l_ecoulement || '')) l0 = [...l0].reverse(); /* le tracé IGN suit le courant */ const p = l0.map(loc).filter(k => Math.abs(k[0]) < s.W / 2 - w && Math.abs(k[1]) < s.H / 2 - w); if (p.length < 2) continue; const l = [p[0]]; for (let i = 1; i < p.length; i++) { const a = p[i - 1], e = p[i], k = Math.ceil(Math.hypot(e[0] - a[0], e[1] - a[1]) / 24); for (let j = 1; j <= k; j++) l.push([a[0] + (e[0] - a[0]) * j / k, a[1] + (e[1] - a[1]) * j / k]); }
-          let d = 0; l.forEach((k, i) => { const a = l[Math.max(0, i - 1)], e = l[Math.min(l.length - 1, i + 1)], L = Math.hypot(e[0] - a[0], e[1] - a[1]) || 1, ox = -(e[1] - a[1]) / L * w, oy = (e[0] - a[0]) / L * w; if (i) d += Math.hypot(k[0] - l[i - 1][0], k[1] - l[i - 1][1]); const y = Math.max(h(k[0], k[1]), h(k[0] + ox, k[1] + oy), h(k[0] - ox, k[1] - oy)) + 4, m = V.length / 3; V.push(k[0] + ox, y, k[1] + oy, k[0] - ox, y, k[1] - oy); U.push(0, -d / 190, 1, -d / 190); if (i) I.push(m - 2, m - 1, m, m, m - 1, m + 1); }); } }
-      if (!I.length) return; const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(V, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setIndex(I); s.deco.add(new T.Mesh(g, new T.MeshBasicMaterial({ map: t, side: 2, polygonOffset: true, polygonOffsetFactor: -2 })));
-    }
-    function nuages(s) { if (!ST.jour) return; const y = (s.max - s.min) * EX + 420; for (let i = 0; i < 9; i++) { const g = new T.Group(), k = Math.max(1, Math.max(s.W, s.H) / 9000); for (let j = 0; j < 5; j++) { const m = new T.Mesh(new T.IcosahedronGeometry(90 + Math.random() * 70, 1), new T.MeshLambertMaterial({ color: '#fff', transparent: true, opacity: .78, flatShading: true })); m.position.set(j * 115 - 230, (j % 2) * 35, Math.random() * 120 - 60); m.scale.y = .5; g.add(m); } g.scale.setScalar(k); g.position.set((Math.random() - .5) * s.W, y + (i % 3) * 160, (Math.random() - .5) * s.H); s.nuages.push(g); s.deco.add(g); } }
-    function betes(s, type, pres, B) {
-      const bo = (g, c, d, p) => { const m = new T.Mesh(new T.BoxGeometry(...d), new T.MeshLambertMaterial({ color: c })); m.position.set(...p); g.add(m); };
-      const bete = t => { const g = new T.Group(), c = { vache: '#f4efe6', cerf: '#9a5b2c', sanglier: '#4a3b33' }[t], e = { vache: 9, cerf: 13, sanglier: 6 }[t]; bo(g, c, [22, 11, 10], [0, e + 5, 0]); for (const x of [-8, 8]) for (const z of [-3.5, 3.5]) bo(g, c, [2.6, e, 2.6], [x, e / 2, z]); if (t === 'cerf') { bo(g, c, [5, 13, 5], [11, e + 14, 0]); for (const z of [-4, 4]) bo(g, '#e0c9a0', [2, 12, 2], [12, e + 27, z]); } bo(g, c, [9, 7, 7], [t === 'cerf' ? 15 : 14, e + { vache: 9, cerf: 19, sanglier: 5 }[t], 0]); if (t === 'vache') bo(g, '#3a2a22', [9, 11.4, 10.4], [-3, e + 5, 0]); return g; };
-      const loin = (x, y) => B.every(b => Math.abs(b[0] - x) > 80 || Math.abs(b[1] - y) > 80);
-      for (const [t, n] of [['vache', 16], ['cerf', 9], ['sanglier', 6]]) for (let k = 0, e = 0; k < n && e < 1500; e++) { const x = (Math.random() - .5) * s.W * .92, y = (Math.random() - .5) * s.H * .92; if (type(x, y) || (t === 'vache' ? pres(x, y) : !pres(x, y)) || Math.hypot(h(x + 30, y) - h(x - 30, y), h(x, y + 30) - h(x, y - 30)) / 60 > .3 || !loin(x, y)) continue; const g = bete(t); s.deco.add(g); s.betes.push({ g, x, y, x0: x, y0: y, a: Math.random() * 6.3, p: Math.random() * 8, v: t === 'vache' ? 3 : 7 }); k++; }
-      for (let f = 0; f < 3; f++) { const cx = (Math.random() - .5) * s.W * .6, cy = (Math.random() - .5) * s.H * .6, ra = 350 + Math.random() * 500; for (let i = 0; i < (f ? 6 : 1); i++) { const g = new T.Group(), al = [-1, 1].map(k => { const q = new T.BufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute([10, 0, 0, -8, 0, 0, -4, 0, k * (f ? 26 : 42)], 3)); const m = new T.Mesh(q, new T.MeshBasicMaterial({ color: f ? '#22303a' : '#5b3a22', side: 2 })); g.add(m); return m; }); s.deco.add(g); const r = Math.ceil(i / 2); s.ois.push({ g, al, cx, cy, ra: ra + (i % 2 ? 1 : -1) * r * 26, d: r * 30 / ra, v: f ? .16 : .1, z: h(cx, cy) + 520 + f * 60, s: f ? 9 : 2.5 }); } }
-    }
-
-    // ---------- Parcours ----------
-    const pt = q => { const [x, y] = loc(q); return new T.Vector3(x, h(x, y) + 12 + ep() * .4, y); }, ep = () => Math.max(8, Math.max(S.W, S.H) / 900);
-    const pin = new T.Group(); { const c = new T.Mesh(new T.ConeGeometry(34, 110, 12), new T.MeshBasicMaterial({ color: '#15302a' })); c.rotation.x = Math.PI; c.position.y = 55; const s = new T.Mesh(new T.SphereGeometry(40, 16, 12), new T.MeshBasicMaterial({ color: '#fff' })); s.position.y = 120; pin.add(c, s); pin.visible = false; sc.add(pin); }
-    const boule = new T.Group(); { const a = new T.Mesh(new T.SphereGeometry(34, 16, 12), new T.MeshBasicMaterial({ color: '#fff' })), b = new T.Mesh(new T.SphereGeometry(24, 16, 12), new T.MeshBasicMaterial({ color: '#15302a', depthTest: false })); b.renderOrder = 7; boule.add(a, b); boule.visible = false; sc.add(boule); }
-    // Plan IGN ou photo pendant le placement : tuiles choisies selon le zoom, affichées dès qu'elles arrivent
-    let fond = null; const tuilesVues = new Map(), NT = 7, TOUR = 40075016.7;
-    const tuile = u => { let p = tuilesVues.get(u); if (!p) { if (tuilesVues.size > 400) tuilesVues.clear(); p = fetch(u, { signal: AbortSignal.timeout(15000) }).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(createImageBitmap); p.catch(() => tuilesVues.delete(u)); tuilesVues.set(u, p); } return p; };
-    function detailler() {
-      const f = fond; if (Date.now() < (f.attend || 0)) return;
-      const lat = S.c[1] - but.t.z / M, lon = S.c[0] + but.t.x / S.kx, z = Math.max(11, Math.min(18, Math.round(Math.log2(TOUR * Math.cos(lat * RAD) / (.2 * but.d))))), n = 2 ** z;
-      const x0 = Math.round((lon + 180) / 360 * n - NT / 2), y0 = Math.round((1 - Math.asinh(Math.tan(lat * RAD)) / Math.PI) / 2 * n - NT / 2), cle = [f.photo, z, x0, y0].join(); if (cle === f.cle) return;
-      f.cle = cle; f.attend = Date.now() + 250; const s = S, nom = f.photo ? 'la photo' : 'le plan', c = document.createElement('canvas'); c.width = c.height = NT * 256; const g = c.getContext('2d'); let recu = 0, rate = 0, m = null;
-      const coin = (x, y) => loc([x / n * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n))) / RAD]), a = coin(x0, y0), b = coin(x0 + NT, y0 + NT);
-      const poser = () => {
-        const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; const e = new T.PlaneGeometry(b[0] - a[0], b[1] - a[1], 56, 56); e.rotateX(-Math.PI / 2); e.translate((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2);
-        const p = e.attributes.position; for (let k = 0; k < p.count; k++) p.setY(k, h(p.getX(k), p.getZ(k)));
-        m = new T.Mesh(e, new T.MeshBasicMaterial({ map: t, fog: false, transparent: true, depthTest: false, depthWrite: false })); m.renderOrder = ++f.ordre; m.frustumCulled = false; f.m.push(m); sc.add(m);
-      };
-      surFond('Chargement de ' + nom);
-      for (let i = 0; i < NT; i++) for (let k = 0; k < NT; k++) tuile(`https://data.geopf.fr/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX=${z}&TILECOL=${x0 + i}&TILEROW=${y0 + k}&${f.photo ? 'LAYER=ORTHOIMAGERY.ORTHOPHOTOS&FORMAT=image/jpeg' : 'LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&FORMAT=image/png'}`)
-        .then(im => { if (fond === f && f.cle === cle && S === s) { g.drawImage(im, i * 256, k * 256); if (!m) poser(); m.material.map.needsUpdate = true; } }, () => { rate++; }).then(() => {
-          if (++recu < NT * NT || fond !== f || f.cle !== cle) return;
-          if (rate > NT * NT / 2) { surFond('Impossible de charger ' + nom + ' : vérifie le réseau.'); f.attend = Date.now() + 5000; f.cle = null; return; }
-          for (const x of f.m) if (x !== m) jeter(x); f.m = [m]; f.pret = cle; surFond('');
-        });
-    }
-    function depart(p) { posee = p; if (!S) return; const [x, y] = loc(p); pin.position.set(x, h(x, y), y); pin.visible = true; }
-    // Tracé d'épaisseur constante à l'écran, quel que soit le zoom
-    const pixel = { value: .002 };
-    const trait3 = (geo, px, o) => { const m = new T.MeshBasicMaterial({ fog: false, ...o }); m.onBeforeCompile = q => { q.uniforms.pixel = pixel; q.vertexShader = 'uniform float pixel;\n' + q.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n transformed += normal * pixel * ${px.toFixed(2)} * distance(cameraPosition, position);`); }; m.customProgramCacheKey = () => 'trait' + px; const t = new T.Mesh(geo, m); t.frustumCulled = false; return t; };
-    const ligne = (p, r = .1) => { const l = [p[0]]; for (const q of p) if (q.distanceTo(l[l.length - 1]) > 22) l.push(q); if (l.length < 2) l.push(p[p.length - 1].clone().addScalar(.1)); return new T.TubeGeometry(new T.CatmullRomCurve3(l, false, 'centripetal'), Math.max(4, Math.min(1600, l.length * 2)), r, 5); };
-    function parcours(l) {
-      for (const r of R) jeter(r.g); vol = null; boule.visible = false;
-      R = l.map(p => { const pts = p.pts.map(pt), cum = [0]; for (let i = 1; i < p.pts.length; i++) cum.push(cum[i - 1] + Parcours.dist(p.pts[i - 1], p.pts[i])); const g = new T.Group(), fin = new T.Group(); { const t = ligne(pts); fin.add(trait3(t, 2.7, { color: '#fff', side: T.BackSide }), trait3(t, 1.6, { color: p.couleur })); } g.add(fin); gP.add(g); return { p, pts, cum, L: cum[cum.length - 1], g, fin, fort: null }; }); sel = -1;
-    }
-    function choisir(i, cadre = true) {
-      sel = i; vol = null;
-      R.forEach((r, k) => { const a = k === i; r.fin.visible = i < 0; // un parcours choisi s'affiche seul
-        if (r.fort) { jeter(r.fort); r.fort = null; } if (a) { const e = ep(), c = r.p.couleur, g = r.fort = new T.Group(), t = ligne(r.pts), x = trait3(t, 1.9, { color: c, transparent: true, opacity: .4, depthTest: false, depthWrite: false }); x.renderOrder = 5; g.add(trait3(t, 3, { color: '#fff', side: T.BackSide }), trait3(t, 1.9, { color: c }), x); r.p.blocs.forEach(b => { if (b.nom === 'cote') g.add(trait3(ligne(r.pts.slice(b.debut, b.fin + 1)), 2.6, { color: '#ffc21a' })); }); 
-        // Flèches blanches : sens de course
-        const n = Math.max(6, Math.min(14, Math.round(r.L / 1000))), fl = r.fl = { n, p: [], q: [], m: [] };
-        for (let j = 0; j < n; j++) { const d = r.L * (j + .5) / n, a = place(r, Math.max(0, d - 20)), b = place(r, Math.min(r.L, d + 20)); O.position.copy(place(r, d)); O.position.y += e * 1.5; b.sub(a).add(O.position); O.lookAt(b); fl.p.push(O.position.clone()); fl.q.push(O.quaternion.clone()); } O.rotation.set(0, 0, 0);
-        for (const [k, c, ord] of [[1.45, r.p.couleur, 6], [1, '#fff', 7]]) { const t = new T.BufferGeometry(); t.setAttribute('position', new T.Float32BufferAttribute([0, 0, 1.15, -.9, 0, -.85, 0, 0, -.35, 0, 0, 1.15, 0, 0, -.35, .9, 0, -.85].map(x => x * k), 3)); const I = new T.InstancedMesh(t, new T.MeshBasicMaterial({ color: c, side: 2, fog: false, depthTest: false, transparent: true }), n); I.renderOrder = ord; I.frustumCulled = false; fl.m.push(I); g.add(I); }
-        r.g.add(g); } });
-      boule.visible = i >= 0; av = 0; if (cadre) cadrer(i < 0 ? null : R[i]);
-    }
-    const place = (r, d) => { let a = 0, b = r.cum.length - 1; while (a < b) { const m = (a + b) >> 1; r.cum[m] < d ? a = m + 1 : b = m; } const i = Math.max(1, a), u = (d - r.cum[i - 1]) / ((r.cum[i] - r.cum[i - 1]) || 1); return r.pts[i - 1].clone().lerp(r.pts[i], Math.min(1, Math.max(0, u))); };
-
-    // ---------- Caméra ----------
-    // Recule jusqu'à ce que tout le tracé tienne à l'écran, hors bandeau du bas
-    const essai = new T.PerspectiveCamera(42, 1, 20, 90000);
-    function cadrer(r, tout) {
-      if (!S) return; vol = null; surVol(false); libre = false;
-      const P = r ? r.pts : !tout && R.length ? R.flatMap(q => q.pts) : null, b = new T.Box3(), w = boite.clientWidth || 1, H = boite.clientHeight || 1, cache = Math.min(H * .7, bas() + 14);
-      if (P) b.setFromPoints(P); else b.set(new T.Vector3(-S.W * .32, 0, -S.H * .32), new T.Vector3(S.W * .32, (S.max - S.min) * EX * .5, S.H * .32));
-      b.getCenter(but.t); const pts = P ? P.filter((_, i) => i % 2 === 0) : [0, 1, 2, 3].map(i => new T.Vector3(i & 1 ? b.max.x : b.min.x, b.min.y, i & 2 ? b.max.z : b.min.z)), q = new T.Vector3();
-      essai.aspect = w / H; essai.updateProjectionMatrix();
-      const mesure = d => { essai.position.set(but.t.x + Math.sin(but.az) * Math.cos(but.el) * d, but.t.y + Math.sin(but.el) * d, but.t.z + Math.cos(but.az) * Math.cos(but.el) * d); essai.lookAt(but.t); essai.updateMatrixWorld(); const m = [1, 1, -1, -1]; for (const k of pts) { q.copy(k).project(essai); if (q.z > 1) return null; m[0] = Math.min(m[0], q.x); m[1] = Math.min(m[1], q.y); m[2] = Math.max(m[2], q.x); m[3] = Math.max(m[3], q.y); } return m; };
-      const y0 = -1 + 2 * cache / H, y1 = 1 - 2 * 24 / H, x0 = -1 + 2 * 14 / w, x1 = 1 - 2 * 64 / w; let d = 1200;
-      // Quelques passes : recentrer, puis ajuster la distance
-      for (let k = 0; k < 4; k++) {
-        for (d = 1200; d < lim(); d *= 1.06) { const m = mesure(d); if (m && m[2] - m[0] < x1 - x0 && m[3] - m[1] < y1 - y0) break; }
-        const m = mesure(d); if (!m) break; const h2 = Math.tan(21 * RAD) * d, dx = ((m[0] + m[2]) / 2 - (x0 + x1) / 2) * h2 * w / H, dy = ((m[1] + m[3]) / 2 - (y0 + y1) / 2) * h2 / Math.sin(but.el), c = Math.cos(but.az), n = Math.sin(but.az);
-        but.t.x += dx * c - dy * n; but.t.z += -dx * n - dy * c;
-      }
-      but.d = Math.min(lim(), d * 1.04);
-      if (tout) { Object.assign(v, { az: but.az, el: but.el, d: but.d * 1.3 }); v.t.copy(but.t); }
-    }
-    let surVol = () => {}, av = 0, pr = 0, fige = 0; const lim = () => S ? Math.max(S.W, S.H) * 1.8 : 14000;
-    const doigts = new Map(); let ec = 0, an = 0; // écart et angle entre les deux doigts
-    const tourner = (a, e) => { but.az += a; but.el = Math.max(.16, Math.min(1.54, but.el + e)); };
-    const glisse = (dx, dy) => { dy /= Math.max(.35, Math.sin(but.el)); const k = v.d / cv.clientHeight * .8, c = Math.cos(but.az), s = Math.sin(but.az); but.t.x = Math.max(-S.W / 2, Math.min(S.W / 2, but.t.x - (dx * c + dy * s) * k)); but.t.z = Math.max(-S.H / 2, Math.min(S.H / 2, but.t.z - (-dx * s + dy * c) * k)); };
-    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); libre = true; doigts.set(e.pointerId, [e.clientX, e.clientY, e.clientX, e.clientY, doigts.size]); if (vol) { vol = null; surVol(false); } ec = 0; if (doigts.size === 2) { const [a, b] = [...doigts.values()]; ec = Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])); an = Math.atan2(b[1] - a[1], b[0] - a[0]); } });
-    cv.addEventListener('pointermove', e => { const p = doigts.get(e.pointerId); if (!p || !S) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; 
-      if (doigts.size === 1) { if (e.buttons === 2 || e.shiftKey) tourner(-dx * .006, dy * .005); else glisse(dx, dy); return; }
-      // Deux doigts : écarter pour zoomer, tourner pour pivoter, monter ou descendre ensemble pour incliner
-      const [a, b] = [...doigts.values()], n = Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])), g = Math.atan2(b[1] - a[1], b[0] - a[0]); a[4] = b[4] = 9;
-      if (ec) { but.d = Math.max(600, Math.min(lim(), but.d * ec / n)); tourner(Math.atan2(Math.sin(g - an), Math.cos(g - an)), dy / 2 * .006); } ec = n; an = g;
-    });
-    const fin = e => {
-      const p = doigts.get(e.pointerId); doigts.delete(e.pointerId); ec = 0;
-      if (!p || !S || e.type !== 'pointerup' || p[4] || Math.hypot(p[0] - p[2], p[1] - p[3]) > 7) return;
-      const r = cv.getBoundingClientRect();
-      let m = 24, j = -1; if (sel < 0) R.forEach((x, i) => { for (let k = 0; k < x.pts.length; k += 2) { const q = x.pts[k].clone().project(cam), d = Math.hypot((q.x + 1) / 2 * r.width + r.left - e.clientX, (1 - q.y) / 2 * r.height + r.top - e.clientY); if (q.z < 1 && d < m) { m = d; j = i; } } });
-      if (j >= 0) return surChoix(j);
-      if (sel >= 0 && !fond) { let q = 26, o = -1; const P = R[sel].pts; for (let k = 0; k < P.length; k++) { const a = P[k].clone().project(cam), d = Math.hypot((a.x + 1) / 2 * r.width + r.left - e.clientX, (1 - a.y) / 2 * r.height + r.top - e.clientY); if (a.z < 1 && d < q) { q = d; o = k; } } if (o >= 0) return surTrace(R[sel].cum[o]); }
-      const ra = new T.Raycaster(); ra.setFromCamera(new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), cam); const i = ra.intersectObject(S.sol)[0]; if (i) surPoint([S.c[0] + i.point.x / S.kx, S.c[1] - i.point.z / M]);
-    };
-    cv.addEventListener('pointerup', fin); cv.addEventListener('pointercancel', fin); cv.addEventListener('contextmenu', e => e.preventDefault());
-    cv.addEventListener('wheel', e => { e.preventDefault(); vol = null; surVol(false); but.d = Math.max(600, Math.min(lim(), but.d * Math.exp(e.deltaY * .001))); }, { passive: false });
-
-    function etiquettes() { const w = cv.clientWidth, H = cv.clientHeight, pl = []; for (const k of etiq) { const q = k.p.clone().project(cam), x = (q.x + 1) / 2 * w, y = (1 - q.y) / 2 * H, l = k.e.textContent.length * 7.5, ok = q.z < 1 && x > l / 2 && x < w - l / 2 && y > 10 && y < H - 30 && !(x + l / 2 > w - 60 && y < 250) && pl.length < 16 && pl.every(r => Math.abs(r[0] - x) > (r[2] + l) / 2 + 6 || Math.abs(r[1] - y) > 19); k.e.style.visibility = ok ? 'visible' : 'hidden'; if (ok) { pl.push([x, y, l]); k.e.style.transform = `translate(${x - l / 2}px,${y - 10}px)`; } } }
-    function tour(t) {
-      requestAnimationFrame(tour); if (!actif || document.hidden) return; const dt = Math.min(.05, (t - pr) / 1000 || 0); pr = t;
-      const w = boite.clientWidth, H = boite.clientHeight, cl = w + 'x' + H + leger; if (!w || !H) return; if (cv.dataset.t !== cl) { cv.dataset.t = cl; rd.setPixelRatio(leger ? 1 : Math.min(2, devicePixelRatio)); rd.setSize(w, H, false); cam.aspect = w / H; cam.updateProjectionMatrix(); }
-      if (S) {
-        if (!calme && !leger) { vent.value += dt * 1.6; if (S.eau) S.eau.offset.y = (S.eau.offset.y + dt * .28) % 1; S.nuages.forEach((n, i) => { n.position.x += dt * (16 + i * 2); if (n.position.x > S.W / 2 + 400) n.position.x = -S.W / 2 - 400; n.visible = !R.length && v.d > 3500 && v.el < 1.3; });
-          S.betes.forEach(b => { b.p -= dt; if (b.p < -4) { b.p = 3 + Math.random() * 7; b.a = Math.hypot(b.x - b.x0, b.y - b.y0) > 60 ? Math.atan2(b.y0 - b.y, b.x0 - b.x) : Math.random() * 6.3; } if (b.p < 0) { b.x += Math.cos(b.a) * b.v * dt; b.y += Math.sin(b.a) * b.v * dt; } b.g.position.set(b.x, h(b.x, b.y) + (b.p < 0 ? Math.abs(Math.sin(t / 160)) * 1.5 : 0), b.y); b.g.rotation.y = -b.a; });
-          S.ois.forEach(o => { const a = t / 1000 * o.v - o.d; o.g.position.set(o.cx + Math.cos(a) * o.ra, o.z + Math.sin(a * 3) * 25, o.cy + Math.sin(a) * o.ra); o.g.rotation.y = -a - Math.PI / 2; const k = Math.sin(t / 1000 * o.s + o.d * 9) * .5 + .12; o.al[0].rotation.x = k; o.al[1].rotation.x = -k; }); }
-        const r = R[sel];
-        if (r) { if (vol) { vol.d += dt * Math.max(230, r.L / 90); if (vol.d >= r.L) cadrer(r); else { av = vol.d; const a = place(r, vol.d), b = place(r, Math.min(r.L, vol.d + 450)); but.t.copy(a); const c = Math.atan2(a.x - b.x, a.z - b.z); but.az += Math.atan2(Math.sin(c - but.az), Math.cos(c - but.az)) * Math.min(1, dt * .9); but.el = .5; but.d = 1500; } } else if (!calme && t > fige) av += dt * Math.max(170, r.L / 70); if (av > r.L) av = 0; boule.position.copy(place(r, av)); boule.scale.setScalar(Math.max(.6, v.d / 6000)); }
-        pin.scale.setScalar(Math.max(.6, v.d / 7000));
-        const f = 1 - Math.exp(-dt * (vol ? 3 : doigts.size ? 16 : 5)); v.t.lerp(but.t, f); for (const k of ['az', 'el', 'd']) v[k] += (but[k] - v[k]) * f; cam.position.set(v.t.x + Math.sin(v.az) * Math.cos(v.el) * v.d, v.t.y + Math.sin(v.el) * v.d, v.t.z + Math.cos(v.az) * Math.cos(v.el) * v.d);
-        { const L = Math.max(S.W, S.H); sc.fog.near = v.d + L * .25; sc.fog.far = v.d + L * 1.5; }
-        pixel.value = 2 * Math.tan(21 * RAD) / H;
-        if (fond) detailler();
-        const fl = R[sel]?.fl; if (fl) { for (let j = 0; j < fl.n; j++) { O.position.copy(fl.p[j]); O.quaternion.copy(fl.q[j]); O.scale.setScalar(cam.position.distanceTo(fl.p[j]) * 4.8 / H); O.updateMatrix(); for (const I of fl.m) I.setMatrixAt(j, O.matrix); } for (const I of fl.m) I.instanceMatrix.needsUpdate = true; O.rotation.set(0, 0, 0); O.scale.setScalar(1); }
-        const sol = h(Math.max(-S.W / 2, Math.min(S.W / 2, cam.position.x)), Math.max(-S.H / 2, Math.min(S.H / 2, cam.position.z))) + 120; if (cam.position.y < sol) cam.position.y = sol; cam.lookAt(v.t);
-      }
-      rd.render(sc, cam); if (S) { etiquettes(); if (Math.abs(v.az - cap) > .002) surCap(cap = v.az); }
-    }
-    requestAnimationFrame(tour);
-    return {
-      historique: (h, traces, carres) => { hist = h && { h, traces, carres }; if (S) vetir(S); },
-      style: async (n, info = () => {}) => {
-        ST = STYLES[n] || STYLES.nature; sc.background.set(ST.ciel); sc.fog.color.set(ST.brume); hemi.intensity = ST.jour ? 2.1 : 1.9; so.intensity = ST.jour ? 1.7 : 1.1;
-        if (S) await secteur(S.b, info, true);
-      },
-      plan: photo => { if (fond) { fond.photo = photo; fond.attend = 0; } },
-      // Placement précis : vue du dessus rapprochée, le point visé est au centre de l'écran
-      viser: p => { if (!S) return; vol = null; surVol(false); libre = true; const [x, y] = loc(p); but.t.set(Math.max(-S.W / 2, Math.min(S.W / 2, x)), h(x, y), Math.max(-S.H / 2, Math.min(S.H / 2, y))); but.az = 0; but.el = 1.54; but.d = Math.min(but.d, 1500); pin.visible = gP.visible = false; S.deco.visible = false; fond ||= { photo: false, m: [], ordre: 10 }; },
-      milieu: () => { if (!S) return null; const ra = new T.Raycaster(); ra.setFromCamera(new T.Vector2(0, 0), cam); const i = ra.intersectObject(S.sol)[0]; return i ? [S.c[0] + i.point.x / S.kx, S.c[1] - i.point.z / M] : null; },
-      finViser: () => { fond?.m.forEach(jeter); fond = null; surFond(''); if (S) S.deco.visible = !leger; but.el = .7; gP.visible = true; pin.visible = !!posee; cadrer(R[sel] || null); },
-      nord: () => { if (vol) { vol = null; surVol(false); } but.az = Math.round(but.az / (2 * Math.PI)) * 2 * Math.PI; },
-      secteur, contient, depart, recadrer: doux => { if (!doux || (!libre && !vol)) cadrer(R[sel] || null); }, parcours, choisir, tout: () => { but.el = .7; cadrer(null); }, dessus: o => { but.el = o ? 1.54 : .7; if (o) but.az = 0; cadrer(R[sel] || null); },
-      survoler: f => { surVol = f; if (sel < 0) return; if (vol) return cadrer(R[sel]); vol = { d: 0 }; f(true); }, curseur: d => { av = d; fige = performance.now() + 4000; },
-      alleger: (o, info = () => {}) => { leger = o; if (!S) return; peau(); if (!o && !S.decore) decorer(jeton, S.b.map(x => x.toFixed(4)).join(), info).catch(() => info('')); }, get etat() { return S && { depart: posee, plan: fond?.pret || null, large: Math.round(Math.max(S.W, S.H)), haut: R[sel] ? R[sel].pts.filter(k => { const q = k.clone().project(cam); return Math.abs(q.x) < 1 && q.y < 1 && (1 - q.y) / 2 * boite.clientHeight < boite.clientHeight - bas(); }).length / R[sel].pts.length : null, fleches: R[sel]?.fl ? (() => { const m = new T.Matrix4(), p = new T.Vector3(), r = R[sel]; let ok = 0; for (let j = 0; j < r.fl.n; j++) { r.fl.m[1].getMatrixAt(j, m); p.setFromMatrixPosition(m); const z = new T.Vector3().setFromMatrixColumn(m, 2), d = r.L * (j + .5) / r.fl.n; if (z.dot(place(r, Math.min(r.L, d + 25)).sub(place(r, d))) > 0) ok++; } return ok / r.fl.n; })() : null, vue: { az: but.az, el: but.el, d: but.d, x: but.t.x, z: but.t.z }, visible: R[sel] ? R[sel].pts.filter(k => { const q = k.clone().project(cam); return Math.abs(q.x) < 1 && Math.abs(q.y) < 1; }).length / R[sel].pts.length : null, decor: !!S.tex, betes: S.betes.length, parcours: R.length, etiquettes: etiq.length }; },
-    };
+    if (aVerifier && !carte.isMoving() && carte.loaded()) verifier();
+    // Le décor bouge à 30 images par seconde : assez fluide, moitié moins de batterie
+    if (decor.animer(t, dt) && t - dessin > 32) { dessin = t; carte.triggerRepaint(); }
   }
-  root.Scene3D = { creer };
-})(self);
+  requestAnimationFrame(tour); occuper('Chargement de la carte');
+
+  return {
+    historique,
+    style: async (n, info = dire) => { if (!P[n] || n === nom) return; dire = info; nom = n; habiller(); occuper('Chargement de la carte'); },
+    plan: photo => { if (vise) { vise.photo = photo; fondVise(); } },
+    viser: p => { const deja = !!vise; if (!deja) avant = cible || vue(); vol = null; surVol(false); libre = true; vise ||= { photo: false }; if (!deja) { tracer(); boule.remove(); } montrerPin(); if (!deja) fondVise(); aller({ c: p, az: 0, el: Math.PI / 2, d: deja ? vue().d : Math.min(vue().d, 1500) }); },
+    milieu: () => { const c = carte.getCenter(); return [c.lng, c.lat]; },
+    finViser: () => { if (!vise) return; vise = null; carte.stop(); fondVise(); occuper('Chargement de la carte'); tracer(); montrerPin(); if (R[sel]) boule.addTo(carte); if (avant) aller(avant); libre = false; },
+    nord: () => { if (vol) { vol = null; surVol(false); } azV = 0; carte.easeTo({ bearing: 0, duration: 700 }); },
+    // Cadre une zone. La carte étant continue, rien n'est rechargé
+    secteur: async (b, info = dire) => { dire = info; base = b; occuper('Chargement de la carte'); cadrer(null); return true; },
+    contient: b => { const v = cible || vue(), d = Parcours.dist(v.c, [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]); return !premier && d < v.d * .45 && Parcours.dist([b[0], b[1]], [b[2], b[3]]) < v.d * 1.6; },
+    depart: p => { posee = p; montrerPin(); }, recadrer: doux => { if (!doux || (!libre && !vol)) cadrer(R[sel] || null); }, parcours, choisir,
+    tout: () => { elV = .7; cadrer(null); }, dessus: o => { elV = o ? Math.PI / 2 : .7; if (o) azV = 0; cadrer(R[sel] || null); },
+    survoler: f => { surVol = f; if (sel < 0) return; if (vol) return cadrer(R[sel]); carte.stop(); aVerifier = 0; vol = { d: 0, v: vue() }; f(true); }, curseur: d => { av = d; fige = performance.now() + 4000; },
+    alleger: (o, info = dire) => { if (leger === o) return; dire = info; leger = o; carte.setPixelRatio(o ? 1 : Math.min(2, devicePixelRatio)); voir('maisons', !o && !vise); decor.refaire(); occuper(''); },
+    get carte() { return carte; }, get decor() { return decor; },
+    get etat() {
+      if (!carte.style?._loaded) return null; const v = vue(), r = R[sel], a = (x, n) => +x.toFixed(n), k = [(v.c[0] - centre[0]) * M * Math.cos(centre[1] * RAD), (centre[1] - v.c[1]) * M];
+      return { depart: posee, plan: vise && carte.areTilesLoaded() ? (vise.photo ? 'photo' : 'plan') : null, large: Math.round(v.d), haut: r ? part(r, true) : null, visible: r ? part(r) : null, fleches: r ? +(carte.queryRenderedFeatures({ layers: ['tr-fleche'] }).length > 0) : null, vue: { az: a(v.az, 4), el: a(v.el, 4), d: Math.round(v.d), x: Math.round(k[0]), z: Math.round(k[1]) }, decor: pret, betes: decor.betes, arbres: decor.arbres, parcours: R.length };
+    },
+  };
+}
+
+// ---------- Décor : arbres, rivières, animaux, oiseaux et nuages, semés autour du point regardé ----------
+function creerDecor(carte, { palette, actif, tracés, nuages: ciel, calme }) {
+  const sc = new T.Scene(), cam = new T.Camera(), vent = { value: 0 }, O = new T.Object3D(), nb = v => { const x = Math.sin(v) * 43758.5453; return x - Math.floor(x); }, mc = p => L.MercatorCoordinate.fromLngLat(Array.isArray(p) ? [p[0], p[1]] : p), alt = m => carte.queryTerrainElevation(m.toLngLat());
+  const hemi = new T.HemisphereLight('#ffffff', '#8c9a78', 2.1), so = new T.DirectionalLight('#fff1d6', 1.6); so.position.set(-3, 4.5, -2.5); sc.add(hemi, so);
+  const geo = [new T.ConeGeometry(6.5, 21, 6).translate(0, 10.5, 0), new T.IcosahedronGeometry(7.5, 0).translate(0, 9, 0)], fixe = { g: null, eau: null }, vif = new T.Group(); sc.add(vif);
+  let rd = null, og = null, u = 1, cle = '', essais = 0, attend = 0, travail = 0, arbres = 0, masque = null; const betes = [], ois = [], nues = [];
+  const jeter = g => { g.traverse(m => { if (m.geometry && !geo.includes(m.geometry)) m.geometry.dispose(); m.material?.map?.dispose(); m.material?.dispose(); m.dispose?.(); }); g.parent?.remove(g); };
+  const vider = () => { travail++; if (fixe.g) jeter(fixe.g); fixe.g = fixe.eau = masque = null; arbres = 0; cle = ''; for (const l of [betes, ois, nues]) { l.forEach(b => jeter(b.g)); l.length = 0; } };
+
+  // Rivières IGN : leur tracé suit le courant
+  const cours = (nom, b) => Cache.garder(`d:${nom}:${b}`, async () => { const r = await fetch(`${WFS}${nom}&PROPERTYNAME=geometrie,nature,persistance,sens_de_l_ecoulement,cpx_toponyme_de_cours_d_eau&BBOX=${b},urn:ogc:def:crs:OGC:1.3:CRS84`); if (!r.ok) throw new Error('IGN ' + r.status); return (await r.json()).features.map(f => [f.properties, f.geometry]); });
+  const lignes = g => !g ? [] : g.type === 'MultiLineString' ? g.coordinates : g.type === 'LineString' ? [g.coordinates] : [];
+  function rivieres(riv, m, k, R, h) {
+    const c = document.createElement('canvas'); c.width = 32; c.height = 256; const x = c.getContext('2d'); x.fillStyle = palette().eau; x.fillRect(0, 0, 32, 256); for (let i = 0; i < 46; i++) { x.fillStyle = `rgba(${i % 3 ? '240,250,255' : '60,125,165'},${.2 + Math.random() * .4})`; x.fillRect(Math.random() * 30, Math.random() * 256, 2 + Math.random() * 3, 12 + Math.random() * 34); }
+    const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; const V = [], U = [], I = [], loc = q => { const a = mc(q); return [(a.x - m.x) / k, (a.y - m.y) / k]; };
+    for (const [q, g] of riv) { if (q.persistance !== 'Permanent' || /buse/.test(q.nature || '')) continue; const n = q.cpx_toponyme_de_cours_d_eau || '', w = !n || /uisseau|Goutte|Rupt/i.test(n) ? 3.5 : 9;
+      for (let l0 of lignes(g)) { if (/inverse/i.test(q.sens_de_l_ecoulement || '')) l0 = [...l0].reverse(); const p = l0.map(loc); let l = [], d = 0;
+        const clore = () => { if (l.length > 1) l.forEach((e, i) => { const a = l[Math.max(0, i - 1)], b = l[Math.min(l.length - 1, i + 1)], N = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ox = -(b[1] - a[1]) / N * w, oy = (b[0] - a[0]) / N * w; if (i) d += Math.hypot(e[0] - l[i - 1][0], e[1] - l[i - 1][1]); const j = V.length / 3; V.push(e[0] + ox, e[2], e[1] + oy, e[0] - ox, e[2], e[1] - oy); U.push(0, -d / 190, 1, -d / 190); if (i) I.push(j - 2, j - 1, j, j, j - 1, j + 1); }); l = []; };
+        for (let i = 1; i < p.length; i++) { const a = p[i - 1], e = p[i], n = Math.max(1, Math.ceil(Math.hypot(e[0] - a[0], e[1] - a[1]) / 24)); for (let j = i > 1 ? 1 : 0; j <= n; j++) { const X = a[0] + (e[0] - a[0]) * j / n, Y = a[1] + (e[1] - a[1]) * j / n, y = Math.hypot(X, Y) < R ? h(X, Y) : null; if (y == null) clore(); else l.push([X, Y, y + 4]); } }
+        clore(); } }
+    if (!I.length) return null; const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(V, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setIndex(I); const e = new T.Mesh(g, new T.MeshBasicMaterial({ map: t, side: 2, polygonOffset: true, polygonOffsetFactor: -2 })); e.frustumCulled = false; e.userData.courant = { V, U, I, t, c: m.toLngLat().toArray() }; return e;
+  }
+
+  // Sème par petites tranches : la carte reste fluide pendant le travail
+  async function semer() {
+    const zo = carte.getZoom(); if (!actif() || zo < 12) { if (fixe.g || betes.length) { vider(); carte.triggerRepaint(); } return; }
+    const m = mc(carte.getCenter()), k = m.meterInMercatorCoordinateUnits(), pas = zo > 15.5 ? 24 : zo > 14.6 ? 36 : zo > 13.7 ? 56 : 88, R = pas * 54, av = carte.getPitch() > 25 ? R * .3 * k : 0, bg = carte.getBearing() * Math.PI / 180; m.x += Math.sin(bg) * av; m.y -= Math.cos(bg) * av; const c = [pas, Math.round(m.x / k / R * 3), Math.round(m.y / k / R * 3), carte.areTilesLoaded()].join(); if (c === cle) return; cle = c;
+    const moi = ++travail; let t0 = performance.now(); const souffler = async () => { if (performance.now() - t0 < 6) return true; await new Promise(r => setTimeout(r)); t0 = performance.now(); return moi === travail; };
+    // Masque dessiné avec les tuiles déjà chargées : rouge, type de forêt ; vert, ville ou eau
+    const N = 540, e = N / (2 * R * k), x0 = m.x - R * k, y0 = m.y - R * k, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d', { willReadFrequently: true }), P = q => { const w = mc(q); return [(w.x - x0) * e, (w.y - y0) * e]; };
+    const peindre = async (couche, coul) => { for (const f of carte.querySourceFeatures('ign', { sourceLayer: couche })) { const v = coul(f.properties.symbo); if (!v) continue; g.fillStyle = v; for (const p of f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates : []) { g.beginPath(); for (const a of p) { a.forEach((q, i) => { const [X, Y] = P(q); i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.closePath(); } g.fill('evenodd'); } if (!await souffler()) return false; } return true; };
+    if (!await peindre('bati_zone_surf', () => 'rgb(0,255,0)')) return;
+    if (!await peindre('ocs_vegetation_surf', y => { const v = y === 'ZONE_FORET_FERMEE_CONI' ? 60 : y === 'ZONE_FORET_FERMEE_FEUIL' ? 120 : /BOISEE|MIXTE/.test(y) ? 180 : y === 'ZONE_FORET_OUVERTE' ? 240 : 0; return v && `rgb(${v},0,0)`; })) return;
+    if (!await peindre('hydro_surf', () => 'rgb(0,255,0)')) return;
+    // Pas d'arbre sur les parcours affichés : le tracé reste lisible en forêt
+    g.strokeStyle = 'rgb(0,0,255)'; g.lineJoin = g.lineCap = 'round'; g.lineWidth = Math.max(2, (24 + pas * .35) * k * e); for (const r of tracés()) { g.beginPath(); r.p.pts.forEach((q, i) => { const [X, Y] = P(q); i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.stroke(); }
+    const d = g.getImageData(0, 0, N, N).data, lire = (x, y) => { const X = Math.floor((x - x0) * e), Y = Math.floor((y - y0) * e); return X < 0 || Y < 0 || X >= N || Y >= N ? -1 : d[(Y * N + X) * 4 + 1] > 128 ? -1 : d[(Y * N + X) * 4 + 2] > 100 ? -1 : Math.round(d[(Y * N + X) * 4] / 60); };
+    const A = [[], []], pu = pas * k; let sans = 0, vus = 0;
+    for (let i = Math.floor(x0 / pu); i * pu < m.x + R * k; i++) { for (let j = Math.floor(y0 / pu); j * pu < m.y + R * k; j++) {
+      const a = nb(i * 12.9898 + j * 78.233), b = nb(i * 39.346 + j * 11.135), x = (i + a) * pu, y = (j + b) * pu, t = lire(x, y); if (t <= 0 || (t === 4 && a < .6) || Math.hypot(x - m.x, y - m.y) / k / R > .72 + nb(a * 91.7 + b) * .28) continue; vus++;
+      const h = alt(new L.MercatorCoordinate(x, y)); if (h == null) { sans++; continue; } A[t === 1 || (t > 2 && b < .55) ? 0 : 1].push([(x - m.x) / k, h, (y - m.y) / k, a]);
+    } if (!await souffler()) return; }
+    const co = m.toLngLat(), X = Math.round(co.lng / .04) * .04, Y = Math.round(co.lat / .03) * .03, l = [X - .075, Y - .052, X + .075, Y + .052].map(v => v.toFixed(3)).join(), riv = await cours('troncon_hydrographique', l).catch(() => []); if (moi !== travail) return; t0 = performance.now();
+    const grp = new T.Group(), q = new T.Color(), pal = palette().arbres;
+    A.forEach((l, n) => {
+      if (!l.length) return; const mat = new T.MeshLambertMaterial({ flatShading: true }); mat.onBeforeCompile = q => { q.uniforms.vent = vent; q.vertexShader = 'uniform float vent;\n' + q.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed.x+=sin(vent+instanceMatrix[3][0]*.01+instanceMatrix[3][2]*.013)*position.y*.045;'); };
+      const I = new T.InstancedMesh(geo[n], mat, l.length); l.forEach(([x, h, y, r], i) => { const t = (.75 + r * .6) * (pas / 36) ** .5; O.position.set(x, h - 1, y); O.scale.set(t, t * EX * .85, t); O.rotation.set(0, r * 6, 0); O.updateMatrix(); I.setMatrixAt(i, O.matrix); I.setColorAt(i, q.set(pal[n]).offsetHSL((r - .5) * .04, 0, (r - .5) * .1)); }); I.frustumCulled = false; grp.add(I);
+    });
+    const eau = zo > 12.6 ? rivieres(riv, m, k, R, (x, y) => alt(new L.MercatorCoordinate(m.x + x * k, m.y + y * k))) : null; if (eau) grp.add(eau);
+    if (fixe.g) jeter(fixe.g); fixe.g = grp; fixe.eau = eau; og = m; u = k; sc.add(grp); arbres = A[0].length + A[1].length; masque = { lire, R };
+    hemi.intensity = palette().jour ? 2.1 : 1.9; so.intensity = palette().jour ? 1.6 : 1.1; peupler(zo); carte.triggerRepaint();
+    // Relief ou forêts pas encore arrivés : on complète un peu plus tard
+    if ((sans > vus * .05 || !vus) && essais++ < 10) { cle = ''; attend = performance.now() + 700; } else essais = 0;
+  }
+
+  const bo = (g, c, d, p) => { const m = new T.Mesh(new T.BoxGeometry(...d), new T.MeshLambertMaterial({ color: c })); m.position.set(...p); g.add(m); };
+  const bete = t => { const g = new T.Group(), c = { vache: '#f4efe6', cerf: '#9a5b2c', sanglier: '#4a3b33' }[t], e = { vache: 9, cerf: 13, sanglier: 6 }[t]; bo(g, c, [22, 11, 10], [0, e + 5, 0]); for (const x of [-8, 8]) for (const z of [-3.5, 3.5]) bo(g, c, [2.6, e, 2.6], [x, e / 2, z]); if (t === 'cerf') { bo(g, c, [5, 13, 5], [11, e + 14, 0]); for (const z of [-4, 4]) bo(g, '#e0c9a0', [2, 12, 2], [12, e + 27, z]); } bo(g, c, [9, 7, 7], [t === 'cerf' ? 15 : 14, e + { vache: 9, cerf: 19, sanglier: 5 }[t], 0]); if (t === 'vache') bo(g, '#3a2a22', [9, 11.4, 10.4], [-3, e + 5, 0]); return g; };
+  // Les animaux déjà proches restent, les autres laissent la place
+  function peupler(zo) {
+    const { lire, R } = masque, prox = b => Math.hypot(b.x - og.x, b.y - og.y) < R * u * 1.1; for (const l of [betes, ois, nues]) for (let i = l.length - 1; i >= 0; i--) if (!prox(l[i])) { jeter(l[i].g); l.splice(i, 1); }
+    const h = (x, y) => alt(new L.MercatorCoordinate(x, y));
+    for (const [t, n] of [['vache', 16], ['cerf', 9], ['sanglier', 6]]) for (let k = betes.filter(b => b.t === t).length, e = 0; k < n && e < 900; e++) {
+      const x = og.x + (Math.random() - .5) * R * u * 1.8, y = og.y + (Math.random() - .5) * R * u * 1.8, v = 90 * u, f = [[v, 0], [-v, 0], [0, v], [0, -v]].map(([a, b]) => lire(x + a, y + b)); if (lire(x, y) !== 0 || f.includes(-1) || (t === 'vache') === f.some(a => a > 0)) continue;
+      const p = 30 * u, a = [h(x + p, y), h(x - p, y), h(x, y + p), h(x, y - p)]; if (a.includes(null) || a[0] > 2000 * EX || Math.hypot(a[0] - a[1], a[2] - a[3]) / 60 / EX > .22) continue; const g = bete(t); vif.add(g); betes.push({ g, t, x, y, x0: x, y0: y, a: Math.random() * 6.3, p: Math.random() * 8, v: t === 'vache' ? 3 : 7 }); k++;
+    }
+    for (let f = ois.length ? 3 : 0; f < 3; f++) { const cx = og.x + (Math.random() - .5) * R * u, cy = og.y + (Math.random() - .5) * R * u, z = h(cx, cy); if (z == null) continue; const ra = 250 + Math.random() * 400; for (let i = 0; i < (f ? 6 : 1); i++) { const g = new T.Group(), al = [-1, 1].map(k => { const q = new T.BufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute([10, 0, 0, -8, 0, 0, -4, 0, k * (f ? 26 : 42)], 3)); const m = new T.Mesh(q, new T.MeshBasicMaterial({ color: f ? '#22303a' : '#5b3a22', side: 2 })); g.add(m); return m; }); vif.add(g); const r = Math.ceil(i / 2); ois.push({ g, al, x: cx, y: cy, ra: ra + (i % 2 ? 1 : -1) * r * 26, d: r * 30 / ra, v: f ? .16 : .1, z: z + 330 + f * 50, s: f ? 9 : 2.5 }); } }
+    if (palette().jour && zo < 13.6) for (let i = nues.length; i < 7; i++) { const g = new T.Group(), z = h(og.x, og.y) || 0; for (let j = 0; j < 5; j++) { const m = new T.Mesh(new T.IcosahedronGeometry(90 + Math.random() * 70, 1), new T.MeshLambertMaterial({ color: '#fff', transparent: true, opacity: .78, flatShading: true })); m.position.set(j * 115 - 230, (j % 2) * 35, Math.random() * 120 - 60); m.scale.y = .5; g.add(m); } vif.add(g); nues.push({ g, x: og.x + (Math.random() - .5) * R * u * 2, y: og.y + (Math.random() - .5) * R * u * 2, z: z + 1000 + (i % 3) * 160, v: 16 + i * 2 }); }
+  }
+  let dernier = 0, occupe = false;
+  return {
+    get betes() { return betes.length; }, get arbres() { return arbres; }, get courant() { return fixe.eau?.userData.courant || null; },
+    refaire: () => { travail++; cle = ''; essais = 0; if (!actif()) vider(); else if (fixe.g) attend = 0; },
+    // Avance le mouvement ; rend vrai s'il faut redessiner
+    animer(t, dt) {
+      if (!occupe && t - dernier > 300 && t > attend) { dernier = t; occupe = true; semer().catch(e => console.warn(e)).finally(() => { occupe = false; }); }
+      if (!fixe.g || !og || calme) return false;
+      vent.value += dt * 1.6; if (fixe.eau) { const m = fixe.eau.material.map; m.offset.y = (m.offset.y + dt * .28) % 1; } const rel = (g, x, y, z) => g.position.set((x - og.x) / u, z, (y - og.y) / u), loin = carte.getZoom() < 12.6;
+      for (const b of betes) { b.g.visible = !loin; b.p -= dt; if (b.p < -4) { b.p = 3 + Math.random() * 7; b.a = Math.hypot(b.x - b.x0, b.y - b.y0) > 60 * u ? Math.atan2(b.y0 - b.y, b.x0 - b.x) : Math.random() * 6.3; } if (b.p < 0) { b.x += Math.cos(b.a) * b.v * dt * u; b.y += Math.sin(b.a) * b.v * dt * u; } b.z = alt(new L.MercatorCoordinate(b.x, b.y)) ?? b.z ?? 0; rel(b.g, b.x, b.y, b.z + (b.p < 0 ? Math.abs(Math.sin(t / 160)) * 1.5 : 0)); b.g.rotation.y = -b.a; }
+      for (const o of ois) { const a = t / 1000 * o.v - o.d; rel(o.g, o.x + Math.cos(a) * o.ra * u, o.y + Math.sin(a) * o.ra * u, o.z + Math.sin(a * 3) * 25); o.g.rotation.y = -a - Math.PI / 2; const k = Math.sin(t / 1000 * o.s + o.d * 9) * .5 + .12; o.al[0].rotation.x = k; o.al[1].rotation.x = -k; }
+      for (const n of nues) { n.x += dt * n.v * u; if (n.x > og.x + masque.R * u) n.x -= 2 * masque.R * u; rel(n.g, n.x, n.y, n.z); n.g.visible = ciel() && carte.getPitch() > 15 && carte.getZoom() < 13.8; }
+      return true;
+    },
+    couche: {
+      id: 'decor', type: 'custom', renderingMode: '3d',
+      onAdd(m, gl) { if (!rd) { rd = new T.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true }); rd.autoClear = false; } },
+      render(gl, a) { if (!fixe.g || !og) return; cam.projectionMatrix = new T.Matrix4().fromArray(a.defaultProjectionData.mainMatrix).multiply(new T.Matrix4().makeTranslation(og.x, og.y, 0).scale(new T.Vector3(u, u, u)).multiply(new T.Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1))); rd.resetState(); rd.render(sc, cam); rd.resetState(); },
+    },
+  };
+}
+self.Scene3D = { creer };

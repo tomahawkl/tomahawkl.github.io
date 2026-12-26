@@ -11,10 +11,7 @@ button{border:0;background:none;cursor:pointer;min-height:44px;padding:0 12px}
 
 /* Carte */
 #vue{position:fixed;inset:0;background:#d6e8f0;overflow:hidden}
-canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
-.noms{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.noms span{position:absolute;left:0;top:0;white-space:nowrap;font-size:12.5px;font-weight:650;color:#10251f;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 5px #fff;visibility:hidden}
-.noms .s{color:#5b3a16}
+#carte{position:absolute;inset:0;font:inherit}
 .outils{position:absolute;right:10px;top:10px;width:42px;background:#fffffff2;border-radius:21px;box-shadow:0 1px 6px #0003;overflow:hidden}
 .outils button{display:grid;place-items:center;width:42px;min-height:44px;padding:0;font-size:13px;font-weight:700}
 .outils button:active{background:var(--b)}
@@ -27,7 +24,6 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
 #styles [data-v=topo] i{background:linear-gradient(150deg,#c3d8ad 38%,#a66c38 38% 41%,#f4f0e2 41% 78%,#7fbce0 78%)}
 #styles [data-v=nuit] i{background:linear-gradient(150deg,#2a4242 38%,#aab4b3 38% 41%,#3e4b4e 41% 78%,#3079a0 78%)}
 #styles [data-v=satellite] i{background:linear-gradient(150deg,#2f4a30 38%,#cfc8b4 38% 40%,#7f8d5c 40% 60%,#a39a6e 60% 80%,#2c5568 80%)}
-[data-style=nuit] .noms span,[data-style=satellite] .noms span{color:#fff;text-shadow:0 0 3px #0b1418,0 0 3px #0b1418,0 0 5px #0b1418}
 [data-style=nuit] #src,[data-style=satellite] #src{color:#fff;text-shadow:0 0 3px #000,0 0 3px #000}
 #nord svg{width:36px;height:36px;display:block}
 [aria-pressed=true] .ag,[aria-pressed=false] .re,[aria-pressed=true] .d3,[aria-pressed=false] .d2{display:none}
@@ -177,7 +173,7 @@ body:not(.grand)[data-p='2'] #vol{visibility:visible}
 #valider .ch2{flex:none;width:auto;padding:0 20px;min-height:50px}
 #valider .go{flex:1}
 #fondPlan{margin-bottom:10px}
-.vise .noms,.vise #calques,.vise #panneau,.vise #grand,.vise #recad,.vise #vol,.vise #fiche{display:none}
+.vise #calques,.vise #panneau,.vise #grand,.vise #recad,.vise #vol,.vise #fiche{display:none}
 .vise #src{bottom:auto;top:6px}
 .ici{padding:0 0 10px}
 .ici .ch2{min-height:42px;font-size:14px}

@@ -8,12 +8,12 @@
 <title>Traces trail</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2315302a'/><path d='M4 25 13 9l5 8 3-4 7 12z' fill='%23e5481d'/></svg>">
 <link rel="preload" href="vendor/figtree.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css?v=1">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
 <div id="vue">
-  <canvas aria-label="Carte 3D du secteur. Un appui place le départ ou choisit un parcours."></canvas>
-  <div class="noms" aria-hidden="true"></div>
+  <div id="carte"></div>
   <div class="outils">
     <button id="grand" aria-pressed="false" aria-label="Carte en grand" title="Carte en grand"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path class="ag" d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/><path class="re" d="M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7"/></svg></button>
     <button id="nord" aria-label="Remettre le nord en haut" title="Nord en haut"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M22 7 27.500 22h-11z" fill="#e8431a"/><path d="M22 37 27.500 22h-11z" fill="#a9b4ac"/></svg></button>
@@ -27,7 +27,7 @@
   <div id="valider" hidden><p>Déplace la carte pour mettre le viseur sur ton départ. Deux doigts pour zoomer.</p><div class="s" id="fondPlan"><button data-v="plan">Plan</button><button data-v="photo">Photo</button></div><div class="deux"><button id="nonPoint" class="ch2">Annuler</button><button id="okPoint" class="go">Partir d'ici</button></div></div>
   <div id="etatCarte" role="status" hidden></div>
   <div id="fiche" hidden><button id="prec" aria-label="Parcours précédent">‹</button><button id="fiches"></button><button id="suiv" aria-label="Parcours suivant">›</button></div>
-  <div id="src">IGN, © contributeurs OpenStreetMap</div>
+  <div id="src">IGN, © contributeurs OpenStreetMap, relief Mapzen</div>
 </div>
 <div id="panneau">
 <button id="poignee" aria-label="Agrandir ou réduire le panneau"><i></i></button>
@@ -88,10 +88,10 @@
 </main>
 </div>
 <script src="vendor/three.min.js"></script>
-<script src="parcours.js?v=16"></script>
-<script src="cache.js?v=16"></script>
-<script src="historique.js?v=16"></script>
-<script src="scene.js?v=16"></script>
-<script src="app.js?v=16"></script>
+<script src="parcours.js?v=17"></script>
+<script src="cache.js?v=17"></script>
+<script src="historique.js?v=17"></script>
+<script type="module" src="scene.js?v=17"></script>
+<script defer src="app.js?v=17"></script>
 </body>
 </html>
