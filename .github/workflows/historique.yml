@@ -14,13 +14,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # GitHub lance parfois ces horaires avec des heures de retard, ou en saute un : le premier passage après 19 h 45 lit, les autres du même soir ne font rien
       - id: heure
         env:
-          CRON: ${{ github.event.schedule }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          case "$(TZ=Europe/Paris date +%z)|$CRON" in
-            *'|'|'+0200|3 18 * * *'|'+0100|3 19 * * *') echo "ok=1" >> "$GITHUB_OUTPUT" ;;
-          esac
+          export TZ=Europe/Paris
+          fait=$(gh api "repos/$GITHUB_REPOSITORY/commits/historique" --jq .commit.committer.date 2>/dev/null) || fait=2000-01-01
+          ici=$(date +%s); soir=$(date -d '19:45' +%s)
+          if [ "$ici" -lt "$soir" ]; then soir=$(date -d 'yesterday 19:45' +%s); fi
+          if [ "$GITHUB_EVENT_NAME" != schedule ] || { [ $((ici - soir)) -lt 36000 ] && [ "$(date -d "$fait" +%s)" -lt "$soir" ]; }; then echo "ok=1" >> "$GITHUB_OUTPUT"; fi
       - if: steps.heure.outputs.ok
         uses: actions/checkout@v4
         with:
