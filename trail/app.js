@@ -117,15 +117,21 @@
     V('titre').hidden = V('resume').hidden = false; V('titre').textContent = `${l.length} parcours`; V('resume').textContent = tous && c === res.length ? "Aucun ne respecte tout ce que tu exiges. Voici les plus proches." : `${!ok ? 'Aucun ne respecte' : ok > 1 ? ok + ' respectent' : '1 respecte'} toute ta demande. Appuie sur un parcours pour le voir.`;
     V('liste').replaceChildren(...l.map((p) => {
       const b = document.createElement('button'); b.className = 'k'; b.style.setProperty('--c', p.couleur); b.dataset.n = p.n;
-      b.innerHTML = `<i>${p.n}</i><span><span class="kt"><b>${fr(p.km, 1)} km</b><b>${fr(p.plus)} m D+</b><em>${duree(p)}</em></span><small>${fr(p.route * 100)} % de route${p.cotes.length ? ', côtes ' + p.cotes.map(c => fr(c.l) + ' m à ' + fr(c.p * 100) + ' %').join(' + ') : ''}</small>${p.manque.length ? `<small class="m">${p.manque.map(dire).join(', ').replace(/^./, c => c.toUpperCase())}</small>` : '<small class="b">Respecte ta demande</small>'}</span>`;
+      b.innerHTML = `<i>${p.n}</i><span><span class="kt"><b>${fr(p.km, 1)} km</b><b>${fr(p.plus)} m D+</b><em>${duree(p)}</em></span><small>${p.inverse ? 'Sens inversé, ' : ''}${fr(p.route * 100)} % de route${p.cotes.length ? ', côtes ' + p.cotes.map(c => fr(c.l) + ' m à ' + fr(c.p * 100) + ' %').join(' + ') : ''}</small>${p.manque.length ? `<small class="m">${p.manque.map(dire).join(', ').replace(/^./, c => c.toUpperCase())}</small>` : '<small class="b">Respecte ta demande</small>'}</span>`;
       b.onclick = () => choisir(l.indexOf(p)); return b;
     }));
     if (c && c < res.length) { const b = document.createElement('button'); b.className = 'ch2'; b.textContent = tous ? 'Masquer ceux hors critères exigés' : `Voir aussi les ${c} hors critères exigés`; b.onclick = () => { tous = !tous; sel = -1; V('detail').replaceChildren(); lister(); dessiner(); }; V('liste').append(b); }
   }
-  function choisir(i) {
-    const p = visibles()[i]; if (!p) return; sel = p.n; onglet('p'); scene?.choisir(i); V('vol').hidden = !scene;
+  function choisir(i, cadre = true) {
+    const p = visibles()[i]; if (!p) return; sel = p.n; onglet('p'); if (cadre) scene?.choisir(i); V('vol').hidden = !scene;
     fiche(); $$('.k').forEach(b => { b.hidden = +b.dataset.n === sel; });
     detail(p);
+  }
+  // Même boucle, même départ, dans l'autre sens : les côtes de la séance deviennent des descentes
+  function inverser(p) {
+    const n = p.pts.length - 1; p.pts = [...p.pts].reverse(); p.inverse = !p.inverse; [p.plus, p.moins] = [p.moins, p.plus];
+    p.blocs = p.blocs.map(b => ({ ...b, debut: n - b.fin, fin: n - b.debut, plus: b.moins, moins: b.plus, nom: { echauffement: 'retour', retour: 'echauffement' }[b.nom] || b.nom })).reverse();
+    const i = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(i, false); lister(); choisir(i, false);
   }
   const BLOC = { echauffement: 'Échauffement', liaison: 'Entre les côtes', retour: 'Retour', boucle: 'Boucle' };
   function detail(p) {
@@ -136,16 +142,17 @@
     const conf = NIV.map(([k, n, c]) => [n, c, p.confiance[k] || 0]).filter(x => x[2] > .004), som = conf.reduce((s, x) => s + x[2], 0); let nc = 0;
     const e = document.createElement('article'); e.style.setProperty('--c', p.couleur);
     e.innerHTML = `<div class="dt"><h1><i>${p.n}</i>Parcours ${p.n}</h1><button class="rt">Tous les parcours</button></div><div class="gros"><span><b>${fr(p.km, 1)}</b>km</span><span><b>${fr(p.plus)}</b>m D+</span><span><b>${duree(p)}</b>environ</span></div>
-      ${p.manque.length ? `<p class="avert">Pas entièrement respecté : ${p.manque.map(dire).join(', ')}.</p>` : ''}${p.coteRepetee ? '<p class="avert">Une même côte est répétée.</p>' : ''}
+      ${p.inverse && cotes.length ? '<p class="avert">Sens inversé : les côtes de la séance se courent en descente.</p>' : p.manque.length ? `<p class="avert">Pas entièrement respecté : ${p.manque.map(dire).join(', ')}.</p>` : ''}${p.coteRepetee ? '<p class="avert">Une même côte est répétée.</p>' : ''}
       <svg class="profil" viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label="Profil, de ${fr(a)} à ${fr(z)} mètres d'altitude">${aire(0, zs.length - 1, '#cfdcc9')}${cotes.map(b => aire(b.debut, b.fin, '#ffd21f')).join('')}<polyline points="${tr(0, zs.length - 1)}" fill="none" stroke="${p.couleur}" stroke-width="2.5" vector-effect="non-scaling-stroke"/><line class="cur" y1="0" y2="100" stroke="#15302a" stroke-width="2" vector-effect="non-scaling-stroke" visibility="hidden"/></svg>
       <p class="p lu">Altitude de ${fr(a)} à ${fr(z)} m. Glisse sur le profil pour te repérer.</p>
-      <a class="go gpx" ><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Télécharger le GPX</a>
-      ${cotes.length ? `<h2>Déroulé</h2><ul class="blocs">${p.blocs.map(b => `<li><span>${b.nom === 'cote' ? 'Côte ' + ++nc : BLOC[b.nom]}</span><strong>${b.nom === 'cote' ? `${fr(b.l)} m à ${fr(b.p * 100)} %` : `${fr(b.long / 1000, 1)} km, ${fr(b.plus)} m D+`}</strong></li>`).join('')}</ul>` : ''}
+      <div class="acts"><button class="inv"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h15M15 5l4 4-4 4M20 16H5M9 12.500l-4 3.500 4 4"/></svg>Inverser</button><a class="go gpx" ><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>GPX</a></div>
+      ${cotes.length ? `<h2>Déroulé</h2><ul class="blocs">${p.blocs.map(b => `<li><span>${b.nom === 'cote' ? (p.inverse ? 'Descente ' : 'Côte ') + ++nc : BLOC[b.nom]}</span><strong>${b.nom === 'cote' ? `${fr(b.l)} m à ${fr(b.p * 100)} %` : `${fr(b.long / 1000, 1)} km, ${fr(b.plus)} m D+`}</strong></li>`).join('')}</ul>` : ''}
       <h2>Terrain</h2><div class="barre">${[['#8a5a2b', p.sentier], ['#d9bd86', p.chemin], ['#787068', p.route]].map(([c, v]) => `<i style="background:${c};width:${v * 100}%"></i>`).join('')}</div><ul class="leg"><li><i style="background:#8a5a2b"></i>Sentier ${fr(p.sentier * 100)} %</li><li><i style="background:#d9bd86"></i>Chemin ${fr(p.chemin * 100)} %</li><li><i style="background:#787068"></i>Route ${fr(p.route * 100)} %</li></ul>
       ${som > .02 ? `<h2>Confiance dans les sentiers et chemins</h2>${p.balisage ? `<div class="barre">${conf.map(([, c, v]) => `<i style="background:${c};width:${v / som * 100}%"></i>`).join('')}</div><ul class="leg">${conf.map(([n, c, v]) => `<li><i style="background:${c}"></i>${n} ${fr(v / som * 100)} %</li>`).join('')}</ul><p class="p">Indice d'après deux cartes et le balisage. Il ne garantit pas qu'un chemin est ouvert.</p>` : '<p class="p">Balisage indisponible pour cette recherche : confiance non évaluée.</p>'}` : ''}
       <h2>Les autres parcours</h2>`;
     V('detail').replaceChildren(e); $('main').scrollTop = 0; V('titre').hidden = V('resume').hidden = true;
-    const g = e.querySelector('.gpx'); g.href = URL.createObjectURL(new Blob([gpx(p)], { type: 'application/gpx+xml' })); g.download = `${E.nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').slice(0, 24).replace(/-$/, '')}-${Math.round(p.km)}km-${Math.round(p.plus)}m-${p.n}.gpx`;
+    const g = e.querySelector('.gpx'); g.href = URL.createObjectURL(new Blob([gpx(p)], { type: 'application/gpx+xml' })); g.download = `${E.nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').slice(0, 24).replace(/-$/, '')}-${Math.round(p.km)}km-${Math.round(p.plus)}m-${p.n}${p.inverse ? '-inverse' : ''}.gpx`;
+    e.querySelector('.inv').onclick = () => inverser(p);
     e.querySelector('.rt').onclick = () => { sel = -1; V('vol').hidden = true; V('detail').replaceChildren(); lister(); scene?.choisir(-1); };
     const s = e.querySelector('svg'), cu = e.querySelector('.cur'), lu = e.querySelector('.lu');
     s.onpointermove = s.onpointerdown = ev => { const r = s.getBoundingClientRect(), d = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)) * L; let i = cum.findIndex(c => c >= d); if (i < 0) i = cum.length - 1; for (const k of ['x1', 'x2']) cu.setAttribute(k, X(d)); cu.setAttribute('visibility', 'visible'); lu.textContent = `Au km ${fr(d / 1000, 1)}, altitude ${fr(zs[i])} m`; scene?.curseur(d); };
