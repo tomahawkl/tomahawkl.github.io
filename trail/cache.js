@@ -11,7 +11,8 @@
     catch (e) { if (c && e.name !== 'AbortError') return c.v; throw e; }
   }
   root.Cache = {
-    garder, vider: () => op('readwrite', s => s.clear()),
+    garder, lire: cle => op('readonly', s => s.get(cle)).then(c => c?.v ?? null), poser: (cle, v) => op('readwrite', s => s.put({ v, d: Date.now() }, cle)), oublier: cle => op('readwrite', s => s.delete(cle)),
+    vider: () => op('readwrite', s => s.clear()),
     ign: (t, signal) => garder('ign:' + t.cle, () => root.Parcours.lireIGN(t, signal)),
     osm: (b, signal) => garder('osm:' + b.join(), () => root.Parcours.lireOSM(b, signal)),
   };

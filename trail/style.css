@@ -158,3 +158,12 @@ main,[data-p] main{overflow-y:auto;padding-top:18px}
 #src{bottom:5px}
 body:not(.grand)[data-p='2'] #vol{visibility:visible}
 }
+#histo .p{margin:12px 14px}
+.deux{display:flex;gap:8px;padding:0 14px 12px}
+.deux .ch2{margin:0;background:var(--ch);border:0;border-radius:16px}
+.deux input{flex:1;min-width:0;border:1px solid var(--t);border-radius:14px;padding:0 12px;font:inherit;background:#fff}
+#hOk{width:auto;padding:0 18px}
+#histo .ko{color:#9c4a12}
+#hErr{margin:0 14px 12px;font-size:13.5px}
+.k .n{color:var(--v);font-weight:600}
+[hidden]{display:none!important}

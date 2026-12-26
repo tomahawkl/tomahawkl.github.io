@@ -117,7 +117,22 @@
       const pres = (a, e) => { for (const [i, j] of [[90, 0], [-90, 0], [0, 90], [0, -90]]) if (type(a + i, e + j)) return true; return false; }; betes(s, type, pres, B);
       await etiqueter(); if (moi === jeton) info('');
     }
-    function habiller(s, c) { const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; s.tex = t; peau(); }
+    // Sorties et carrés déjà faits, peints sur une copie du sol pour pouvoir les masquer
+    let hist = null;
+    function habiller(s, c) { s.fond = c; vetir(s); }
+    function vetir(s) {
+      let c = s.fond; if (!c) return;
+      if (hist && (hist.traces || hist.carres)) {
+        const f = c, { b, W } = s, w = f.width, H2 = f.height, P = p => [(p[0] - b[0]) / (b[2] - b[0]) * w, (b[3] - p[1]) / (b[3] - b[1]) * H2]; c = document.createElement('canvas'); c.width = w; c.height = H2; const x = c.getContext('2d'); x.drawImage(f, 0, 0); x.lineJoin = x.lineCap = 'round';
+        const coul = ST.jour && !ST.photo ? '#6b3fc4' : '#c4a6ff';
+        if (hist.carres) {
+          const [x0, y0] = Historique.carre([b[0], b[3]]).split(',').map(Number), [x1, y1] = Historique.carre([b[2], b[1]]).split(',').map(Number);
+          for (let i = x0; i <= x1; i++) for (let j = y0; j <= y1; j++) { const [p, q] = P(Historique.coin(i, j)), [r, t] = P(Historique.coin(i + 1, j + 1)); x.globalAlpha = .2; x.fillStyle = coul; if (hist.h.carres.has(i + ',' + j)) x.fillRect(p, q, r - p, t - q); x.globalAlpha = .55; x.strokeStyle = coul; x.lineWidth = Math.max(1.2, 5 * w / W); x.strokeRect(p, q, r - p, t - q); }
+        }
+        if (hist.traces) { x.globalAlpha = .75; x.strokeStyle = coul; x.lineWidth = Math.max(2, 15 * w / W); x.beginPath(); for (const l of hist.h.autour(b)) l.forEach((p, i) => { const [u, v] = P(p); i && Parcours.dist(l[i - 1], p) < 1000 ? x.lineTo(u, v) : x.moveTo(u, v); }); x.stroke(); }
+      }
+      s.tex?.dispose(); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; s.tex = t; peau();
+    }
     function peau() { if (!S) return; const m = S.sol.material, t = !leger && S.tex ? S.tex : null; m.map = t; m.vertexColors = !t; m.needsUpdate = true; S.deco.visible = !leger; }
     function rivieres(s, riv) {
       const c = document.createElement('canvas'); c.width = 32; c.height = 256; const x = c.getContext('2d'); x.fillStyle = ST.eau; x.fillRect(0, 0, 32, 256); for (let i = 0; i < 46; i++) { x.fillStyle = `rgba(${i % 3 ? '240,250,255' : '60,125,165'},${.25 + Math.random() * .5})`; x.fillRect(Math.random() * 30, Math.random() * 256, 2 + Math.random() * 3, 12 + Math.random() * 34); }
@@ -225,6 +240,7 @@
     }
     requestAnimationFrame(tour);
     return {
+      historique: (h, traces, carres) => { hist = h && { h, traces, carres }; if (S) vetir(S); },
       style: async (n, info = () => {}) => {
         ST = STYLES[n] || STYLES.nature; sc.background.set(ST.ciel); sc.fog.color.set(ST.brume); hemi.intensity = ST.jour ? 2.1 : 1.9; so.intensity = ST.jour ? 1.7 : 1.1;
         if (S) await secteur(S.b, info, true);

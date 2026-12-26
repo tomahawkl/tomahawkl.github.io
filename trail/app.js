@@ -10,7 +10,7 @@
   const NIV = [['frequente', 'Fréquenté', '#0f7a4d'], ['balise', 'Balisé', '#4aa36b'], ['connu', 'Connu', '#d9b13b'], ['a_verifier', 'À vérifier', '#d4551f']];
 
   // ---------- Réglages, gardés sur l'appareil ----------
-  const DEFAUT = { nom: 'Saint-Dié-des-Vosges', centre: [6.9497, 48.2889], rayon: 3, sport: 'trail', km: 12, dmin: 200, dmax: 400, route: 10, tech: false, seance: false, ech: 20, nbc: 2, lmin: 300, lmax: 500, pmin: 10, pmax: 15, ret: 15, rep: true, allure: 6.5, style: 'nature', exig: { seance: 1, distance: 1, dplus: 1, route: 1 }, leger: navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '') };
+  const DEFAUT = { nom: 'Saint-Dié-des-Vosges', centre: [6.9497, 48.2889], rayon: 3, sport: 'trail', km: 12, dmin: 200, dmax: 400, route: 10, tech: false, seance: false, ech: 20, nbc: 2, lmin: 300, lmax: 500, pmin: 10, pmax: 15, ret: 15, rep: true, allure: 6.5, style: 'nature', inedit: true, traces: false, carres: false, exig: { seance: 1, distance: 1, dplus: 1, route: 1 }, leger: navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '') };
   let E = structuredClone(DEFAUT);
   try { const s = JSON.parse(localStorage.getItem('trail-reglages')); if (s) E = { ...E, ...s, exig: { ...E.exig, ...s.exig } }; } catch { /* réglages illisibles : valeurs par défaut */ }
   const garder = () => { try { localStorage.setItem('trail-reglages', JSON.stringify(E)); } catch { /* stockage refusé */ } };
@@ -21,7 +21,7 @@
   function peindre() {
     for (const k in CURS) { V(k).value = E[k]; $(`output[for=${k}]`).textContent = CURS[k](E[k]); }
     for (const k of NOMBRES) if (document.activeElement !== V(k)) V(k).value = E[k];
-    for (const k of ['tech', 'seance', 'rep', 'leger']) V(k).checked = E[k];
+    for (const k of ['tech', 'seance', 'rep', 'leger', 'inedit', 'traces', 'carres']) V(k).checked = E[k];
     $$('[data-c=sport] button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === E.sport));
     $$('[data-si]').forEach(e => e.hidden = e.dataset.si !== E.sport);
     V('seanceDetail').hidden = !E.seance; $('[data-k=seance]').hidden = !E.seance;
@@ -32,7 +32,7 @@
   const change = o => { Object.assign(E, o); garder(); peindre(); };
   for (const k in CURS) V(k).oninput = e => change({ [k]: +e.target.value });
   for (const k of NOMBRES) V(k).onchange = e => { const i = e.target, v = parseFloat(i.value.replace(',', '.')); i.blur(); change(isFinite(v) ? { [k]: Math.min(+i.max, Math.max(+i.min, v)) } : {}); };
-  for (const k of ['tech', 'seance', 'rep']) V(k).onchange = e => change({ [k]: e.target.checked });
+  for (const k of ['tech', 'seance', 'rep', 'inedit']) V(k).onchange = e => change({ [k]: e.target.checked });
   $$('[data-c=sport] button').forEach(b => b.onclick = () => change({ sport: b.dataset.v }));
   $$('[data-e] button').forEach(b => b.onclick = () => change({ exig: { ...E.exig, [b.parentNode.dataset.e]: +b.dataset.v } }));
 
@@ -109,7 +109,7 @@
     if (E.seance && (E.lmin >= E.lmax || E.pmin >= E.pmax)) throw 'Longueur et pente des côtes : le minimum doit être plus petit que le maximum.';
     const kmE = E.ech / E.allure, kmR = E.ret / E.allure;
     if (E.seance && kmE + kmR + E.nbc * E.lmin / 1000 > E.km) throw `La séance ne tient pas dans ${E.km} km : augmente la distance ou réduis la séance.`;
-    return { sport: E.sport, centre: E.centre, rayon: E.rayon * 1000, km: E.km, dplus: [E.dmin, E.dmax], routeMax: E.route / 100, nb: 15, eviterTechnique: E.sport === 'trail' && E.tech, exigences: E.exig, graine: 1 + Math.floor(Math.random() * 1e6),
+    return { sport: E.sport, centre: E.centre, rayon: E.rayon * 1000, km: E.km, dplus: [E.dmin, E.dmax], routeMax: E.route / 100, nb: 15, inedit: E.inedit, eviterTechnique: E.sport === 'trail' && E.tech, exigences: E.exig, graine: 1 + Math.floor(Math.random() * 1e6),
       seance: E.seance ? { echauffement: Math.max(.3, kmE), retour: kmR, nb: Math.round(E.nbc), lmin: E.lmin, lmax: E.lmax, pmin: E.pmin / 100, pmax: E.pmax / 100, repeter: E.rep } : null };
   }
   const attendre = o => { V('attente').hidden = !o; V('go').disabled = o; };
@@ -117,7 +117,7 @@
     e.preventDefault(); if (V('go').disabled) return; document.activeElement?.blur(); let d; try { d = demande(); erreur(''); } catch (t) { return erreur(String(t)); }
     vider(); V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=12'); }
     ouvrier.onerror = () => { ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return;
@@ -130,7 +130,8 @@
       const kx = Math.cos(b[1] * Math.PI / 180), g = Math.max((b[2] - b[0]) * kx, b[3] - b[1]) * .06 + .003; b[0] -= g / kx; b[2] += g / kx; b[1] -= g; b[3] += g;
       if (!scene) return; if (!scene.contient(b)) { info('Chargement du relief'); await montrer(b); } if (moi !== id) return; dessiner(); 
     };
-    ouvrier.postMessage({ id: moi, demande: d });
+    const m = Parcours.emprise(d) + 500, z = boite(d.centre, m);
+    ouvrier.postMessage({ id: moi, demande: d, connu: histo && { lignes: histo.autour(z), carres: [...histo.carres] } });
   };
   V('stop').onclick = () => { id++; ouvrier?.terminate(); ouvrier = null; attendre(false); vider(); onglet('r'); };
 
@@ -143,11 +144,12 @@
     const ampl = Math.max(120, ...l.map(p => { const r = p.relief ||= relief(p); return r.z - r.a; }));
     V('liste').replaceChildren(...l.map((p) => {
       const b = document.createElement('button'); b.className = 'k'; b.style.setProperty('--c', p.couleur); b.dataset.n = p.n;
-      b.innerHTML = `<i></i><span><span class="kt"><b>${fr(p.km, 1)}<u>km</u></b><b>${fr(p.plus)}<u>m D+</u></b></span><small>${duree(p)}, ${fr(p.route * 100)} % de route${p.inverse ? ', sens inversé' : ''}</small>${p.cotes.length ? `<small>Côtes ${p.cotes.map(c => fr(c.l) + ' m à ' + fr(c.p * 100) + ' %').join(', ')}</small>` : ''}${p.manque.length ? `<small class="m">${p.manque.map(dire).join(', ').replace(/^./, c => c.toUpperCase())}</small>` : ''}</span>${mini(p, ampl)}`; b.ariaLabel = `Parcours ${p.n}, ${b.querySelector('span').innerText}`;
+      b.innerHTML = `<i></i><span><span class="kt"><b>${fr(p.km, 1)}<u>km</u></b><b>${fr(p.plus)}<u>m D+</u></b></span><small>${duree(p)}, ${fr(p.route * 100)} % de route${p.inverse ? ', sens inversé' : ''}</small>${nouveau(p) ? `<small class="n">${nouveau(p)}</small>` : ''}${p.cotes.length ? `<small>Côtes ${p.cotes.map(c => fr(c.l) + ' m à ' + fr(c.p * 100) + ' %').join(', ')}</small>` : ''}${p.manque.length ? `<small class="m">${p.manque.map(dire).join(', ').replace(/^./, c => c.toUpperCase())}</small>` : ''}</span>${mini(p, ampl)}`; b.ariaLabel = `Parcours ${p.n}, ${b.querySelector('span').innerText}`;
       b.onclick = () => choisir(l.indexOf(p)); return b;
     }));
     if (c && c < res.length) { const b = document.createElement('button'); b.className = 'ch2'; b.textContent = tous ? 'Masquer ceux hors critères exigés' : `Voir aussi les ${c} hors critères exigés`; b.onclick = () => { tous = !tous; sel = -1; V('detail').replaceChildren(); lister(); dessiner(); }; V('liste').append(b); }
   }
+  const nouveau = p => p.inedit == null ? '' : `${fr(p.inedit * 100)} % inédit${p.carres ? `, ${p.carres} nouveau${p.carres > 1 ? 'x' : ''} carré${p.carres > 1 ? 's' : ''}` : ''}`;
   function choisir(i, cadre = true) {
     const p = visibles()[i]; if (!p) return; sel = p.n; onglet('p'); if (haut === 2 && cadre) poser(1, false); if (cadre) scene?.choisir(i); V('vol').hidden = !scene;
     fiche(); $$('.k').forEach(b => { b.hidden = +b.dataset.n === sel; });
@@ -189,6 +191,7 @@
       <p class="lu">De ${fr(a)} à ${fr(z)} m. Glisse sur le profil pour te repérer.</p><ul class="leg">${PENTES.map(([, c, t]) => `<li><i style="background:${c}"></i>${t}</li>`).join('')}</ul></div>
       <div class="acts"><button class="inv"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h15M15 5l4 4-4 4M20 16H5M9 12.500l-4 3.500 4 4"/></svg>Inverser</button><a class="go gpx" ><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Télécharger le GPX</a></div>
       ${cotes.length ? `<h2>Déroulé</h2><ul class="blocs">${p.blocs.map(b => `<li><span>${b.nom === 'cote' ? (p.inverse ? 'Descente ' : 'Côte ') + ++nc : BLOC[b.nom]}</span><strong>${b.nom === 'cote' ? `${fr(b.l)} m à ${fr(b.p * 100)} %` : `${fr(b.long / 1000, 1)} km, ${fr(b.plus)} m D+`}</strong></li>`).join('')}</ul>` : ''}
+      ${p.inedit == null ? '' : `<h2>Nouveauté</h2><div class="barre"><i style="background:#24573f;width:${p.inedit * 100}%"></i><i style="background:#b9a5e6;width:${100 - p.inedit * 100}%"></i></div><ul class="leg"><li><i style="background:#24573f"></i>Inédit ${fr(p.inedit * 100)} %</li><li><i style="background:#b9a5e6"></i>Déjà couru ${fr(100 - p.inedit * 100)} %</li><li>${p.carres || 'Aucun'} nouveau${p.carres > 1 ? 'x' : ''} carré${p.carres > 1 ? 's' : ''}</li></ul>`}
       <h2>Terrain</h2><div class="barre">${[['#8a5a2b', p.sentier], ['#d9bd86', p.chemin], ['#787068', p.route]].map(([c, v]) => `<i style="background:${c};width:${v * 100}%"></i>`).join('')}</div><ul class="leg"><li><i style="background:#8a5a2b"></i>Sentier ${fr(p.sentier * 100)} %</li><li><i style="background:#d9bd86"></i>Chemin ${fr(p.chemin * 100)} %</li><li><i style="background:#787068"></i>Route ${fr(p.route * 100)} %</li></ul>
       ${som > .02 ? `<h2>Confiance dans les sentiers et chemins</h2>${p.balisage ? `<div class="barre">${conf.map(([, c, v]) => `<i style="background:${c};width:${v / som * 100}%"></i>`).join('')}</div><ul class="leg">${conf.map(([n, c, v]) => `<li><i style="background:${c}"></i>${n} ${fr(v / som * 100)} %</li>`).join('')}</ul><p class="p">Indice d'après deux cartes et le balisage. Il ne garantit pas qu'un chemin est ouvert.</p>` : '<p class="p">Balisage indisponible pour cette recherche : confiance non évaluée.</p>'}` : ''}
       <h2>Les autres parcours</h2>`;
@@ -206,6 +209,31 @@
     return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Traces trail" xmlns="http://www.topografix.com/GPX/1/1">\n<metadata><name>${n}</name></metadata>\n<trk><name>${n}</name><trkseg>\n${pts.map(q => `<trkpt lat="${q[1]}" lon="${q[0]}"><ele>${q[2].toFixed(1)}</ele></trkpt>`).join('\n')}\n</trkseg></trk>\n</gpx>\n`;
   }
 
+  // ---------- Historique Statshunters ----------
+  let histo = null, cle = null; try { cle = localStorage.getItem('trail-cle'); } catch { /* stockage refusé */ }
+  const etatH = (t, ko) => { V('hEtat').textContent = t; V('hEtat').classList.toggle('ko', !!ko); };
+  function peindreH() {
+    V('hSans').hidden = !!cle; V('hAvec').hidden = !cle; for (const k of ['inedit', 'traces', 'carres']) V(k).closest('label').hidden = !histo;
+    scene?.historique(histo, E.traces, E.carres);
+  }
+  async function lireH() {
+    if (!cle) return peindreH(); const c = cle; etatH('Lecture de ton historique');
+    try {
+      const h = await Historique.charger(cle); if (c !== cle) return; histo = h;
+      const j = Math.floor((Date.now() - h.maj) / 864e5);
+      etatH(`${fr(h.n)} sorties, ${fr(h.carres.size)} carrés. Mis à jour le ${h.maj.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} à ${h.maj.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.${j > 2 ? " La mise à jour du soir ne passe plus : regarde l'onglet Actions sur GitHub." : ''}`, j > 2);
+    } catch (e) { if (c !== cle) return; histo = null; etatH({ vide: "Clé prête. Aucun historique n'est encore déposé.", cle: "Cette clé n'ouvre pas l'historique déposé.", reseau: 'Historique injoignable : vérifie le réseau.' }[e.message] || 'Historique illisible.', e.message !== 'vide'); }
+    peindreH();
+  }
+  const prendre = t => { cle = t; try { localStorage.setItem('trail-cle', t); } catch { /* stockage refusé */ } lireH(); };
+  V('hCreer').onclick = () => { prendre(Historique.creer()); V('hCopier').click(); };
+  V('hColler').onclick = () => { V('hSaisie').hidden = false; V('hCle').focus(); };
+  V('hOk').onclick = () => { const t = V('hCle').value.trim(); if (!Historique.valide(t)) return etatS('Clé incomplète : elle compte 43 caractères.'); V('hCle').value = ''; etatS(''); V('hSaisie').hidden = true; prendre(t); };
+  const etatS = t => { V('hErr').textContent = t; V('hErr').hidden = !t; };
+  V('hCopier').onclick = async () => { try { await navigator.clipboard.writeText(cle); V('hCopier').textContent = 'Clé copiée'; } catch { prompt('Copie cette clé :', cle); } setTimeout(() => { V('hCopier').textContent = 'Copier la clé'; }, 2500); };
+  V('hRetirer').onclick = () => { if (!confirm("Retirer l'historique de cet appareil ? Garde une copie de la clé si tu veux le remettre.")) return; cle = histo = null; try { localStorage.removeItem('trail-cle'); } catch { /* rien */ } Cache.oublier('historique'); peindreH(); };
+  for (const k of ['traces', 'carres']) V(k).onchange = e => { change({ [k]: e.target.checked }); scene?.historique(histo, E.traces, E.carres); };
+
   // Outils de la carte
   const menu = o => { V('styles').hidden = !o; V('calques').setAttribute('aria-expanded', o); };
   V('calques').onclick = () => menu(V('styles').hidden);
@@ -217,6 +245,6 @@
   V('dessus').onclick = e => { const o = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', o); scene?.dessus(o); };
   V('vol').onclick = () => scene?.survoler(o => V('vol').setAttribute('aria-pressed', o));
 
-  peindre(); onglet('r'); vider(); poser(1, false); scene?.style(E.style); scene?.alleger(E.leger); scene?.depart(E.centre); montrer(boite(E.centre, 5000));
+  peindre(); onglet('r'); vider(); poser(1, false); scene?.style(E.style); scene?.alleger(E.leger); scene?.depart(E.centre); montrer(boite(E.centre, 5000)); lireH();
   self.__trail = { get etat() { return { scene: scene?.etat, n: res.length }; }, get parcours() { return res; } };
 })();

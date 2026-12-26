@@ -1,0 +1,42 @@
+# Chaque soir vers 20 h (heure de Paris) : lit le lien Statshunters, chiffre l'historique et remplace la branche « historique ».
+# Secrets attendus : STATSHUNTERS_LIEN et HISTORIQUE_CLE. Les journaux étant publics, rien de personnel n'y est écrit.
+name: Historique
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '3 18 * * *' # 20 h en été
+    - cron: '3 19 * * *' # 20 h en hiver
+permissions:
+  contents: write
+concurrency: historique
+jobs:
+  lire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - id: heure
+        env:
+          CRON: ${{ github.event.schedule }}
+        run: |
+          case "$(TZ=Europe/Paris date +%z)|$CRON" in
+            *'|'|'+0200|3 18 * * *'|'+0100|3 19 * * *') echo "ok=1" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - if: steps.heure.outputs.ok
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - if: steps.heure.outputs.ok
+        env:
+          STATSHUNTERS_LIEN: ${{ secrets.STATSHUNTERS_LIEN }}
+          HISTORIQUE_CLE: ${{ secrets.HISTORIQUE_CLE }}
+        run: node .github/historique.mjs "$RUNNER_TEMP/h/historique.bin"
+      # Un seul commit, remplacé à chaque fois : supprimer la branche retire l'historique
+      - if: steps.heure.outputs.ok
+        env:
+          JETON: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/h"
+          git init -q -b historique
+          git add historique.bin
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm 'Historique chiffré'
+          git push -q --force "https://x-access-token:$JETON@github.com/$GITHUB_REPOSITORY.git" historique

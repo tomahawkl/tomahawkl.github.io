@@ -59,7 +59,24 @@
     /^(private|no)$/.test(t.foot || '') || (/^(private|no)$/.test(t.access || '') && !/yes|designated|permissive/.test(t.foot || '')) ? 1 : 0, pts];
 
   // ---------- Graphe ----------
-  function construire(troncons, osm, gps, centre) {
+  // Chemins déjà courus : vrai si une sortie passe à moins de 35 m, marge utile car les traces sont simplifiées
+  function dejaCouru(lignes, centre) {
+    const kx = M * Math.cos(centre[1] * RAD), C = 35, G = new Map(), vus = new Set(), cle = (x, y) => (x + 50000) * 100000 + y + 50000;
+    for (const l of lignes) for (let i = 1; i < l.length; i++) {
+      const ax = (l[i - 1][0] - centre[0]) * kx, ay = (l[i - 1][1] - centre[1]) * M, bx = (l[i][0] - centre[0]) * kx, by = (l[i][1] - centre[1]) * M, d = Math.hypot(bx - ax, by - ay);
+      if (d > 1000 || Math.abs(ax) > 90000 || Math.abs(ay) > 90000) continue; // coupure du GPS ou hors secteur
+      const n = Math.max(1, Math.ceil(d / 15));
+      for (let k = 0; k <= n; k++) { const x = ax + (bx - ax) * k / n, y = ay + (by - ay) * k / n, f = cle(Math.round(x / 8), Math.round(y / 8)); if (vus.has(f)) continue; vus.add(f); const c = cle(Math.floor(x / C), Math.floor(y / C)); let g = G.get(c); if (!g) G.set(c, g = []); g.push(x, y); }
+    }
+    return p => {
+      const x = (p[0] - centre[0]) * kx, y = (p[1] - centre[1]) * M, i = Math.floor(x / C), j = Math.floor(y / C);
+      for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const g = G.get(cle(i + a, j + b)); if (g) for (let k = 0; k < g.length; k += 2) if ((g[k] - x) ** 2 + (g[k + 1] - y) ** 2 < C * C) return true; }
+      return false;
+    };
+  }
+  const carre = (o, a) => { const f = a * RAD; return Math.floor((o + 180) / 360 * 16384) + ',' + Math.floor((1 - Math.log(Math.tan(f) + 1 / Math.cos(f)) / Math.PI) / 2 * 16384); };
+
+  function construire(troncons, osm, gps, centre, connu) {
     const kx = M * Math.cos(centre[1] * RAD), C = 20;
     const cel = (o, a) => (Math.round((o - centre[0]) * kx / C) + 20000) * 50000 + Math.round((a - centre[1]) * M / C) + 20000;
     // Carte des indices de fiabilité par cellules de 20 m
@@ -113,7 +130,11 @@
         }
       }
     }
-    return { X, Y, Z, E, adj, interdits };
+    if (connu) {
+      const deja = dejaCouru(connu.lignes, centre), pris = new Set(connu.carres);
+      for (const e of E) { const m = e.geo[e.geo.length >> 1], q = e.geo[0], p = [(m[0] + q[0]) / 2, (m[1] + q[1]) / 2], c = carre(p[0], p[1]); e.vu = deja(p) ? 1 : 0; e.neuf = pris.has(c) ? '' : c; }
+    }
+    return { X, Y, Z, E, adj, interdits, connu: !!connu };
   }
 
   // Côtes : montées continues respectant longueur et pente
@@ -146,11 +167,11 @@
     for (let i = 0; i < n; i++) if ((g.adj[i].length !== 2 && g.adj[i].length) || utiles.has(i)) { idx[i] = N.length; N.push(i); }
     const A = [], sortie = N.map(() => []);
     for (let i = 0; i < N.length; i++) for (const e0 of g.adj[N[i]]) {
-      let x = N[i], e = e0, a = { es: [], l: 0, u: 0, d: 0, c: 0, r: 0, v: 0, k: 0, f: 0 }, tours = 0; const pr = [[0, 0]];
+      let x = N[i], e = e0, a = { es: [], l: 0, u: 0, d: 0, c: 0, r: 0, v: 0, k: 0, f: 0, w: 0 }, tours = 0; const pr = [[0, 0]];
       for (;;) {
         const E = g.E[e], dz = E.a === x ? E.dz : -E.dz;
         a.es.push(e); a.l += E.l; dz > 0 ? a.u += dz : a.d -= dz; a.c += cout(E);
-        if (E.ty === ROUTE) a.r += E.l; if (E.niv === 3) a.v += E.l; pr.push([a.l, a.u - a.d]);
+        if (E.ty === ROUTE) a.r += E.l; if (E.niv === 3) a.v += E.l; if (E.vu) a.w += E.l; pr.push([a.l, a.u - a.d]);
         x = E.a === x ? E.b : E.a;
         if (idx[x] >= 0 || ++tours > 5000) break;
         e = g.adj[x][0] === e ? g.adj[x][1] : g.adj[x][0];
@@ -164,7 +185,7 @@
   }
   // Plus courts chemins depuis s ; longueurs et dénivelés cumulés au passage
   function arbre(h, s, max, usage, rk = 0) {
-    const n = h.N.length, D = new Float64Array(n).fill(Infinity), L = new Float32Array(n), U = new Float32Array(n), B = new Float32Array(n), R = new Float32Array(n), V = new Float32Array(n), K = new Float32Array(n), F = new Float32Array(n), P = new Int32Array(n).fill(-1), O = new Int32Array(n).fill(-1);
+    const n = h.N.length, D = new Float64Array(n).fill(Infinity), L = new Float32Array(n), U = new Float32Array(n), B = new Float32Array(n), R = new Float32Array(n), V = new Float32Array(n), K = new Float32Array(n), F = new Float32Array(n), W = new Float32Array(n), P = new Int32Array(n).fill(-1), O = new Int32Array(n).fill(-1);
     let hk = [0], hv = [s]; D[s] = 0;
     const pousser = (k, v) => { let i = hk.length; hk.push(k); hv.push(v); while (i) { const p = (i - 1) >> 1; if (hk[p] <= k) break; hk[i] = hk[p]; hv[i] = hv[p]; i = p; } hk[i] = k; hv[i] = v; };
     while (hk.length) {
@@ -173,11 +194,11 @@
       if (k > D[v] || L[v] > max) continue;
       for (const a of h.sortie[v]) {
         const A = h.A[a], c = k + A.c * (usage && usage.has(cleArc(A)) ? 6 : 1);
-        if (c < D[A.t]) { const t = A.t; D[t] = c; L[t] = L[v] + A.l; U[t] = U[v] + A.u; B[t] = B[v] + A.d; R[t] = R[v] + A.r; V[t] = V[v] + A.v; K[t] = K[v] + A.k; F[t] = L[v] < rk ? F[v] + A.f * Math.min(1, (rk - L[v]) / A.l) : F[v]; // pente gênante au retour : montée de plus de 6 % ou descente de plus de 10 %
+        if (c < D[A.t]) { const t = A.t; D[t] = c; L[t] = L[v] + A.l; U[t] = U[v] + A.u; B[t] = B[v] + A.d; R[t] = R[v] + A.r; V[t] = V[v] + A.v; K[t] = K[v] + A.k; W[t] = W[v] + A.w; F[t] = L[v] < rk ? F[v] + A.f * Math.min(1, (rk - L[v]) / A.l) : F[v]; // pente gênante au retour : montée de plus de 6 % ou descente de plus de 10 %
           P[t] = a; O[t] = v; pousser(c, t); }
       }
     }
-    return { s, D, L, U, B, R, V, K, F, P, O };
+    return { s, D, L, U, B, R, V, K, F, W, P, O };
   }
   const cleArc = A => { const a = A.es[0], b = A.es[A.es.length - 1]; return a < b ? a * 1e7 + b : b * 1e7 + a; };
   function chemin(h, T, t) { const r = []; while (T.P[t] >= 0) { r.push(T.P[t]); t = T.O[t]; } return r.reverse(); }
@@ -188,9 +209,9 @@
        seance: null | { echauffement (km), retour (km), nb, lmin, lmax, pmin, pmax, repeter }, graine } */
   function calculer(g, o, suivi = () => {}) {
     const t0 = Date.now(), alea = hasard(o.graine || 7), trail = o.sport !== 'course', Dm = o.km * 1000, s = o.seance, nb = o.nb || 15;
-    const routeMax = trail ? o.routeMax ?? .1 : 1, dMoy = (o.dplus[0] + o.dplus[1]) / 2, doux = !!s || dMoy / o.km < 18;
+    const routeMax = trail ? o.routeMax ?? .1 : 1, dMoy = (o.dplus[0] + o.dplus[1]) / 2, doux = !!s || dMoy / o.km < 18, neuf = g.connu && o.inedit ? 1 : 0;
     const PT = trail ? [1, 1.05, 2 + 6 * (1 - Math.min(1, routeMax * 1.6))] : [9, 5, 1], PN = [1, 1, 1.25, 2.4];
-    const cout = E => { const p = Math.abs(E.dz) / Math.max(E.l, 15); return E.l * PT[E.ty] * (E.rapide ? (trail ? 1.6 : 3) : 1) * (E.ty === ROUTE ? 1 : PN[E.niv]) * (E.tech && o.eviterTechnique ? 6 : 1) * (doux ? 1 + Math.min(8, (p / .07) ** 2) : 1 + Math.max(0, p - .25) * 6); };
+    const cout = E => { const p = Math.abs(E.dz) / Math.max(E.l, 15); return E.l * PT[E.ty] * (E.rapide ? (trail ? 1.6 : 3) : 1) * (E.ty === ROUTE ? 1 : PN[E.niv]) * (E.tech && o.eviterTechnique ? 6 : 1) * (neuf && E.vu ? 1.15 : 1) * (doux ? 1 + Math.min(8, (p / .07) ** 2) : 1 + Math.max(0, p - .25) * 6); };
     const pos = i => [g.X[i], g.Y[i]], auCentre = i => dist(o.centre, pos(i));
     // Départs possibles : le point demandé, puis d'autres points accessibles en voiture dans le rayon
     const deps = []; let d0 = -1, m0 = Infinity;
@@ -213,14 +234,14 @@
     suivi('Réseau prêt', .15);
     const memo = new Map(), rk = s ? s.retour * 1000 : 0, A = i => { let t = memo.get(i); if (!t) memo.set(i, t = arbre(h, i, Dm * .7, null, rk)); return t; };
     const somme = (l) => { // l : [arbre, cible, sens inverse ?]
-      const r = { l: 0, u: 0, r: 0, v: 0, k: 0, c: 0 };
-      for (const [T, t, inv] of l) { if (!isFinite(T.D[t])) return null; r.l += T.L[t]; r.u += inv ? T.B[t] : T.U[t]; r.r += T.R[t]; r.v += T.V[t]; r.k += T.K[t]; r.c += T.D[t]; }
+      const r = { l: 0, u: 0, r: 0, v: 0, k: 0, c: 0, w: 0 };
+      for (const [T, t, inv] of l) { if (!isFinite(T.D[t])) return null; r.l += T.L[t]; r.u += inv ? T.B[t] : T.U[t]; r.r += T.R[t]; r.v += T.V[t]; r.k += T.K[t]; r.w += T.W[t]; r.c += T.D[t]; }
       return r;
     };
     const horsD = u => u < o.dplus[0] ? (o.dplus[0] - u) / Math.max(150, dMoy) : u > o.dplus[1] ? (u - o.dplus[1]) / Math.max(150, dMoy) : 0;
     const X = Object.fromEntries(['distance', 'dplus', 'route', 'seance'].map(k => [k, [.12, 1, 3][o.exigences?.[k] ?? 1]]));
     const noter = (r) => Math.abs(r.l / Dm - 1) * 5 * X.distance + horsD(r.u) * (s ? .5 : 2.5) * X.dplus
-      + X.route * (trail ? Math.max(0, r.r / r.l - routeMax) * 12 + r.r / r.l * .5 : Math.max(0, .95 - r.r / r.l) * 14) + r.v / r.l * 1.5 + (doux ? r.k / r.l * 1.5 : 0);
+      + X.route * (trail ? Math.max(0, r.r / r.l - routeMax) * 12 + r.r / r.l * .5 : Math.max(0, .95 - r.r / r.l) * 14) + r.v / r.l * 1.5 + (doux ? r.k / r.l * 1.5 : 0) + neuf * (r.w || 0) / r.l * .6;
     let brouillons = [];
     // Trail : on garde les départs d'où l'on rejoint le plus vite les sentiers
     if (!s && trail && deps.length > 10) {
@@ -297,7 +318,7 @@
       if (finis[m].commun > .8) break;
       R.push(finis.splice(m, 1)[0]);
     }
-    R.sort((a, b) => !!a.graves - !!b.graves || !!a.manque.length - !!b.manque.length || a.note - b.note).forEach(r => delete r.ens);
+    R.sort((a, b) => !!a.graves - !!b.graves || !!a.manque.length - !!b.manque.length || (neuf ? Math.round(b.inedit * 10) - Math.round(a.inedit * 10) : 0) || a.note - b.note).forEach(r => delete r.ens);
     suivi('Terminé', 1);
     return { parcours: R, stats: { noeuds: g.X.length, carrefours: h.N.length, cotes: C.length, departs: deps.length, brouillons: brouillons.length, ms: Date.now() - t0 } };
   }
@@ -321,7 +342,7 @@
     const der = blocs[blocs.length - 1], p = []; for (const x of der.es) p.length && p[p.length - 1] === x ? p.pop() : p.push(x); der.es = p;
     if (!p.length && !b.cotes.length) return null;
     // Mesures
-    const pts = [], vu = new Set(), niv = [0, 0, 0, 0], par = [0, 0, 0]; let n = b.dep, L = 0, rep = 0, z = g.Z[n], ref = z, up = 0, dn = 0; pts.push([g.X[n], g.Y[n], z, ROUTE, 1]);
+    const pts = [], vu = new Set(), niv = [0, 0, 0, 0], par = [0, 0, 0]; const neufs = new Set(); let n = b.dep, L = 0, W = 0, rep = 0, z = g.Z[n], ref = z, up = 0, dn = 0; pts.push([g.X[n], g.Y[n], z, ROUTE, 1]);
     const alt = v => { if (v - ref >= 4) { up += v - ref; ref = v; } else if (ref - v >= 4) { dn += ref - v; ref = v; } };
     const rk = (o.seance?.retour || 0) * 1000;
     for (const bl of blocs) {
@@ -329,7 +350,7 @@
       for (const e of bl.es) {
         const E = g.E[e], av = E.a === n; if (!av && E.b !== n) return null;
         const geo = av ? E.geo : [...E.geo].reverse(); for (let i = 1; i < geo.length; i++) { pts.push([geo[i][0], geo[i][1], geo[i][2], E.ty, E.niv]); alt(geo[i][2]); }
-        L += E.l; par[E.ty] += E.l; if (E.ty !== ROUTE) niv[E.niv] += E.l; if (vu.has(e)) rep += E.l; else vu.add(e);
+        L += E.l; if (E.vu) W += E.l; if (E.neuf) neufs.add(E.neuf); par[E.ty] += E.l; if (E.ty !== ROUTE) niv[E.niv] += E.l; if (vu.has(e)) rep += E.l; else vu.add(e);
         n = av ? E.b : E.a; prof.push([L - l0, g.Z[n]]);
       }
       let j = 0; for (let i = 1; i < prof.length; i++) { while (prof[i][0] - prof[j][0] > 130 && j < i - 1) j++; const p = (prof[i][1] - prof[j][1]) / Math.max(60, prof[i][0] - prof[j][0]), d = prof[i][0] - prof[i - 1][0]; if (Math.abs(p) > .06) raide += d; if ((p > .06 || p < -.1) && L - l0 - prof[i][0] < rk) fin3 += d; }
@@ -342,7 +363,7 @@
     const rl = hc.reduce((s, x) => s + x.raide, 0) / L, rli = li.reduce((s, x) => s + x.raide, 0) / lil, re = blocs[0].raide / Math.max(1, blocs[0].long), rf = blocs[blocs.length - 1].finRaide;
     const q = b.cotes.reduce((s, c) => s + c.q, 0) / Math.max(1, b.cotes.length), double = b.cotes.some((c, i) => b.cotes.indexOf(c) !== i);
     const extra = b.cotes.length ? Math.max(...hc.map(x => x.montee)) / Math.max(...b.cotes.map(c => c.u)) - 1 : 0;
-    let note = noter({ l: L, u: up, r: par[ROUTE], v: niv[3], k: 0 }) + rep / L * (double ? 1.5 : 4) + (b.cotes.length ? X.seance * (re + rli * 4 + rf * 3 + Math.min(1.5, Math.max(0, extra)) + rl + q * .5 + (double ? .5 : 0)) : 0);
+    let note = noter({ l: L, u: up, r: par[ROUTE], v: niv[3], k: 0, w: W }) + rep / L * (double ? 1.5 : 4) + (b.cotes.length ? X.seance * (re + rli * 4 + rf * 3 + Math.min(1.5, Math.max(0, extra)) + rl + q * .5 + (double ? .5 : 0)) : 0);
     // Ce qui n'est pas tenu, à afficher tel quel
     const manque = [], rm = o.sport === 'course' ? null : o.routeMax ?? .1;
     if (Math.abs(L / 1000 / o.km - 1) > .08) manque.push('distance');
@@ -355,7 +376,8 @@
     // Un parcours qui tient toute la demande passe devant un compromis
     // L'échauffement vallonné est le premier compromis accepté
     const graves = manque.filter(m => m !== 'echauffement').length; note += graves * .6 + (manque.length - graves) * .1;
-    return { note, manque, graves, km: L / 1000, plus: up, moins: dn, route: par[ROUTE] / L, sentier: par[SENTIER] / L, chemin: par[CHEMIN] / L, repete: rep / L, confiance: Object.fromEntries(NIVEAUX.map((k, i) => [k, niv[i] / L])),
+    if (g.connu && o.inedit) note -= Math.min(6, neufs.size) * .06;
+    return { note, manque, graves, inedit: g.connu ? 1 - W / L : null, carres: neufs.size, km: L / 1000, plus: up, moins: dn, route: par[ROUTE] / L, sentier: par[SENTIER] / L, chemin: par[CHEMIN] / L, repete: rep / L, confiance: Object.fromEntries(NIVEAUX.map((k, i) => [k, niv[i] / L])),
       cotes: b.cotes.map(c => ({ l: c.l, p: c.p })), coteRepetee: double, liaisonRaide: b.cotes.length > 1 ? rli : null, blocs, pts, ens: vu };
   }
 
@@ -369,7 +391,7 @@
     osmP.catch(() => {});
     await Promise.all(Array.from({ length: 5 }, async () => { while (i < l.length) { const t = l[i++]; res.push(await ign(t, signal)); suivi('Chargement des chemins', ++fait / l.length); } }));
     const osm = await osmP, gps = sources.gps ? await sources.gps().catch(() => null) : null;
-    return { graphe: construire(res.flat(), osm, gps, o.centre), osm: !!osm, tuiles: l.length };
+    return { graphe: construire(res.flat(), osm, gps, o.centre, sources.connu), osm: !!osm, tuiles: l.length };
   }
-  root.Parcours = { charger, calculer, construire, cotes, tuiles, emprise, lireIGN, lireOSM, voieOSM, alleger, dist, NIVEAUX };
+  root.Parcours = { dejaCouru, carre, charger, calculer, construire, cotes, tuiles, emprise, lireIGN, lireOSM, voieOSM, alleger, dist, NIVEAUX };
 })(typeof self !== 'undefined' ? self : globalThis);
