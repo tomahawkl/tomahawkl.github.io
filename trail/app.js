@@ -10,7 +10,7 @@
   const NIV = [['frequente', 'Fréquenté', '#0f7a4d'], ['balise', 'Balisé', '#4aa36b'], ['connu', 'Connu', '#d9b13b'], ['a_verifier', 'À vérifier', '#d4551f']];
 
   // ---------- Réglages, gardés sur l'appareil ----------
-  const DEFAUT = { nom: 'Saint-Dié-des-Vosges', centre: [6.9497, 48.2889], rayon: 3, sport: 'trail', km: 12, dmin: 200, dmax: 400, route: 10, tech: false, seance: false, ech: 20, nbc: 2, lmin: 300, lmax: 500, pmin: 10, pmax: 15, ret: 15, rep: true, allure: 6.5, exig: { seance: 1, distance: 1, dplus: 1, route: 1 }, leger: navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '') };
+  const DEFAUT = { nom: 'Saint-Dié-des-Vosges', centre: [6.9497, 48.2889], rayon: 3, sport: 'trail', km: 12, dmin: 200, dmax: 400, route: 10, tech: false, seance: false, ech: 20, nbc: 2, lmin: 300, lmax: 500, pmin: 10, pmax: 15, ret: 15, rep: true, allure: 6.5, style: 'nature', exig: { seance: 1, distance: 1, dplus: 1, route: 1 }, leger: navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '') };
   let E = structuredClone(DEFAUT);
   try { const s = JSON.parse(localStorage.getItem('trail-reglages')); if (s) E = { ...E, ...s, exig: { ...E.exig, ...s.exig } }; } catch { /* réglages illisibles : valeurs par défaut */ }
   const garder = () => { try { localStorage.setItem('trail-reglages', JSON.stringify(E)); } catch { /* stockage refusé */ } };
@@ -26,6 +26,7 @@
     $$('[data-si]').forEach(e => e.hidden = e.dataset.si !== E.sport);
     V('seanceDetail').hidden = !E.seance; $('[data-k=seance]').hidden = !E.seance;
     $$('[data-e]').forEach(s => [...s.children].forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === E.exig[s.dataset.e])));
+    V('vue').dataset.style = E.style; $$('#styles button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === E.style));
     if (document.activeElement !== V('lieu')) V('lieu').value = E.nom;
   }
   const change = o => { Object.assign(E, o); garder(); peindre(); };
@@ -172,12 +173,16 @@
   }
 
   // Outils de la carte
+  const menu = o => { V('styles').hidden = !o; V('calques').setAttribute('aria-expanded', o); };
+  V('calques').onclick = () => menu(V('styles').hidden);
+  $$('#styles button').forEach(b => b.onclick = () => { menu(false); if (b.dataset.v === E.style) return; change({ style: b.dataset.v }); scene?.style(E.style, info).catch(() => info('Style indisponible : vérifie le réseau.')); });
+  V('vue').querySelector('canvas').addEventListener('pointerdown', () => menu(false));
   V('nord').onclick = () => scene?.nord();
   V('leger').onchange = e => { change({ leger: e.target.checked }); scene?.alleger(E.leger, info); };
   V('recad').onclick = () => { V('dessus').setAttribute('aria-pressed', false); const i = visibles().findIndex(p => p.n === sel); i >= 0 ? scene?.choisir(i) : scene?.tout(); };
   V('dessus').onclick = e => { const o = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', o); scene?.dessus(o); };
   V('vol').onclick = () => scene?.survoler(o => V('vol').setAttribute('aria-pressed', o));
 
-  peindre(); onglet('r'); vider(); scene?.alleger(E.leger); scene?.depart(E.centre); montrer(boite(E.centre, 5000));
+  peindre(); onglet('r'); vider(); scene?.style(E.style); scene?.alleger(E.leger); scene?.depart(E.centre); montrer(boite(E.centre, 5000));
   self.__trail = { get etat() { return { scene: scene?.etat, n: res.length }; }, get parcours() { return res; } };
 })();
