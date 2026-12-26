@@ -6,6 +6,7 @@
   const MANQUE = { distance: 'distance', dplus: 'dénivelé', route: 'trop de route', echauffement: 'échauffement vallonné', liaison: 'pas plat entre les côtes', retour: 'retour vallonné', montee: 'une montée plus grosse que les côtes de la séance' };
   const dire = m => m === 'route' && E.sport === 'course' ? 'pas assez de route' : MANQUE[m];
   const critere = m => ['distance', 'dplus', 'route'].includes(m) ? m : 'seance';
+  const PENTES = [[-4, '#a9c8d8', 'Descente'], [4, '#cddcc6', 'Plat'], [8, '#f2cf63', '4 à 8 %'], [13, '#ec9440', '8 à 13 %'], [Infinity, '#d1452b', 'Plus de 13 %']];
   const NIV = [['frequente', 'Fréquenté', '#0f7a4d'], ['balise', 'Balisé', '#4aa36b'], ['connu', 'Connu', '#d9b13b'], ['a_verifier', 'À vérifier', '#d4551f']];
 
   // ---------- Réglages, gardés sur l'appareil ----------
@@ -133,18 +134,24 @@
     p.blocs = p.blocs.map(b => ({ ...b, debut: n - b.fin, fin: n - b.debut, plus: b.moins, moins: b.plus, nom: { echauffement: 'retour', retour: 'echauffement' }[b.nom] || b.nom })).reverse();
     const i = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(i, false); lister(); choisir(i, false);
   }
+  const FL = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
   const BLOC = { echauffement: 'Échauffement', liaison: 'Entre les côtes', retour: 'Retour', boucle: 'Boucle' };
   function detail(p) {
     const cum = [0]; for (let i = 1; i < p.pts.length; i++) cum.push(cum[i - 1] + Parcours.dist(p.pts[i - 1], p.pts[i])); const L = cum[cum.length - 1];
-    const zs = p.pts.map(q => q[2]), a = Math.min(...zs), z = Math.max(...zs), h = Math.max(60, z - a), X = d => d / L * 1000, Y = v => 94 - (v - a) / h * 82, pas = Math.max(1, Math.floor(p.pts.length / 600));
-    const tr = (d, f) => { let s = ''; for (let i = d; i <= f; i += pas) s += `${X(cum[i]).toFixed(1)},${Y(zs[i]).toFixed(1)} `; return s + `${X(cum[f]).toFixed(1)},${Y(zs[f]).toFixed(1)}`; };
-    const cotes = p.blocs.filter(b => b.nom === 'cote'), aire = (d, f, c) => `<polygon points="${X(cum[d])},100 ${tr(d, f)} ${X(cum[f])},100" fill="${c}"/>`;
+    const zs = p.pts.map(q => q[2]), a = Math.min(...zs), z = Math.max(...zs), G = 34, W = 360, B = 126, HT = 14;
+    const pz = [20, 50, 100, 200, 250, 500, 1000].find(v => (z - a) / v <= 3.2) || 1000, z0 = Math.floor(a / pz) * pz, z1 = Math.max(z0 + pz * 2, Math.ceil(z / pz) * pz), X = d => G + d / L * (W - G - 4), Y = v => B - (v - z0) / (z1 - z0) * (B - HT);
+    const en = d => { let i = 0, f = cum.length - 1; while (i < f) { const m = (i + f) >> 1; cum[m] < d ? i = m + 1 : f = m; } if (!i) return zs[0]; const u = (d - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1); return zs[i - 1] + (zs[i] - zs[i - 1]) * u; };
+    // Pente lissée sur environ 150 m : en dessous, le relief est trop bruité pour être lisible
+    const pente = d => { const u = Math.max(0, d - 75), f = Math.min(L, d + 75); return (en(f) - en(u)) / (f - u) * 100; }, teinte = v => PENTES.find(x => v < x[0])[1];
+    const n = 150, pas = L / n, tr = Array.from({ length: n + 1 }, (_, i) => `${X(i * pas).toFixed(1)},${Y(en(i * pas)).toFixed(1)}`), km = L / 1000, pk = [1, 2, 5, 10, 20, 25].find(v => km / v <= 6.5) || 25;
+    const bandes = []; for (let i = 0; i < n; i++) { const c = teinte(pente((i + .5) * pas)), b = bandes[bandes.length - 1]; b && b.c === c ? b.f = i + 1 : bandes.push({ c, d: i, f: i + 1 }); }
+    const cotes = p.blocs.filter(b => b.nom === 'cote'); let grille = ''; for (let v = z0; v <= z1; v += pz) grille += `<line x1="${G}" x2="${W - 4}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${G - 5}" y="${Y(v) + 3.5}" text-anchor="end">${v}</text>`; for (let k = 0; k <= km - pk * .25; k += pk) grille += `<text x="${X(k * 1000)}" y="${B + 15}" text-anchor="${k ? 'middle' : 'start'}">${k}${k ? '' : ' km'}</text>`;
     const conf = NIV.map(([k, n, c]) => [n, c, p.confiance[k] || 0]).filter(x => x[2] > .004), som = conf.reduce((s, x) => s + x[2], 0); let nc = 0;
     const e = document.createElement('article'); e.style.setProperty('--c', p.couleur);
-    e.innerHTML = `<div class="dt"><h1><i>${p.n}</i>Parcours ${p.n}</h1><button class="rt">Tous les parcours</button></div><div class="gros"><span><b>${fr(p.km, 1)}</b>km</span><span><b>${fr(p.plus)}</b>m D+</span><span><b>${duree(p)}</b>environ</span></div>
+    e.innerHTML = `<div class="dt"><h1><i>${p.n}</i>Parcours ${p.n}</h1><button class="rt">Tous</button><span class="nav"><button class="av" aria-label="Parcours précédent">${FL('M15 5l-7 7 7 7')}</button><button class="ap" aria-label="Parcours suivant">${FL('M9 5l7 7-7 7')}</button></span></div><div class="gros"><span><b>${fr(p.km, 1)}</b>km</span><span><b>${fr(p.plus)}</b>m D+</span><span><b>${duree(p)}</b>environ</span></div>
       ${p.inverse && cotes.length ? '<p class="avert">Sens inversé : les côtes de la séance se courent en descente.</p>' : p.manque.length ? `<p class="avert">Pas entièrement respecté : ${p.manque.map(dire).join(', ')}.</p>` : ''}${p.coteRepetee ? '<p class="avert">Une même côte est répétée.</p>' : ''}
-      <svg class="profil" viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label="Profil, de ${fr(a)} à ${fr(z)} mètres d'altitude">${aire(0, zs.length - 1, '#cfdcc9')}${cotes.map(b => aire(b.debut, b.fin, '#ffd21f')).join('')}<polyline points="${tr(0, zs.length - 1)}" fill="none" stroke="${p.couleur}" stroke-width="2.5" vector-effect="non-scaling-stroke"/><line class="cur" y1="0" y2="100" stroke="#15302a" stroke-width="2" vector-effect="non-scaling-stroke" visibility="hidden"/></svg>
-      <p class="p lu">Altitude de ${fr(a)} à ${fr(z)} m. Glisse sur le profil pour te repérer.</p>
+      <div class="cadre"><svg class="profil" viewBox="0 0 360 146" role="img" aria-label="Profil, de ${fr(a)} à ${fr(z)} mètres d'altitude"><g class="gr">${grille}</g>${bandes.map(b => `<polygon points="${X(b.d * pas)},${B} ${tr.slice(b.d, b.f + 1).join(' ')} ${X(b.f * pas)},${B}" fill="${b.c}"/>`).join('')}<polyline points="${tr.join(' ')}" fill="none" stroke="#15302a" stroke-width="1.6" stroke-linejoin="round"/>${cotes.map((b, i) => `<rect x="${X(cum[b.debut])}" y="2" width="${Math.max(3, X(cum[b.fin]) - X(cum[b.debut]))}" height="4" rx="2" fill="#15302a"/>`).join('')}<g class="cur" visibility="hidden"><line y1="${HT - 6}" y2="${B}"/><circle r="4"/></g></svg>
+      <p class="lu">De ${fr(a)} à ${fr(z)} m. Glisse sur le profil pour te repérer.</p><ul class="leg">${PENTES.map(([, c, t]) => `<li><i style="background:${c}"></i>${t}</li>`).join('')}</ul></div>
       <div class="acts"><button class="inv"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h15M15 5l4 4-4 4M20 16H5M9 12.500l-4 3.500 4 4"/></svg>Inverser</button><a class="go gpx" ><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>GPX</a></div>
       ${cotes.length ? `<h2>Déroulé</h2><ul class="blocs">${p.blocs.map(b => `<li><span>${b.nom === 'cote' ? (p.inverse ? 'Descente ' : 'Côte ') + ++nc : BLOC[b.nom]}</span><strong>${b.nom === 'cote' ? `${fr(b.l)} m à ${fr(b.p * 100)} %` : `${fr(b.long / 1000, 1)} km, ${fr(b.plus)} m D+`}</strong></li>`).join('')}</ul>` : ''}
       <h2>Terrain</h2><div class="barre">${[['#8a5a2b', p.sentier], ['#d9bd86', p.chemin], ['#787068', p.route]].map(([c, v]) => `<i style="background:${c};width:${v * 100}%"></i>`).join('')}</div><ul class="leg"><li><i style="background:#8a5a2b"></i>Sentier ${fr(p.sentier * 100)} %</li><li><i style="background:#d9bd86"></i>Chemin ${fr(p.chemin * 100)} %</li><li><i style="background:#787068"></i>Route ${fr(p.route * 100)} %</li></ul>
@@ -152,10 +159,11 @@
       <h2>Les autres parcours</h2>`;
     V('detail').replaceChildren(e); $('main').scrollTop = 0; V('titre').hidden = V('resume').hidden = true;
     const g = e.querySelector('.gpx'); g.href = URL.createObjectURL(new Blob([gpx(p)], { type: 'application/gpx+xml' })); g.download = `${E.nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').slice(0, 24).replace(/-$/, '')}-${Math.round(p.km)}km-${Math.round(p.plus)}m-${p.n}${p.inverse ? '-inverse' : ''}.gpx`;
+    e.querySelector('.av').onclick = () => voisin(-1); e.querySelector('.ap').onclick = () => voisin(1);
     e.querySelector('.inv').onclick = () => inverser(p);
     e.querySelector('.rt').onclick = () => { sel = -1; V('vol').hidden = true; V('detail').replaceChildren(); lister(); scene?.choisir(-1); };
-    const s = e.querySelector('svg'), cu = e.querySelector('.cur'), lu = e.querySelector('.lu');
-    s.onpointermove = s.onpointerdown = ev => { const r = s.getBoundingClientRect(), d = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)) * L; let i = cum.findIndex(c => c >= d); if (i < 0) i = cum.length - 1; for (const k of ['x1', 'x2']) cu.setAttribute(k, X(d)); cu.setAttribute('visibility', 'visible'); lu.textContent = `Au km ${fr(d / 1000, 1)}, altitude ${fr(zs[i])} m`; scene?.curseur(d); };
+    const s = e.querySelector('.profil'), cu = e.querySelector('.cur'), lu = e.querySelector('.lu');
+    s.onpointermove = s.onpointerdown = ev => { const r = s.getBoundingClientRect(), d = Math.min(1, Math.max(0, ((ev.clientX - r.left) / r.width * W - G) / (W - G - 4))) * L, v = en(d), pc = pente(d); cu.setAttribute('transform', `translate(${X(d)} 0)`); cu.lastChild.setAttribute('cy', Y(v)); cu.setAttribute('visibility', 'visible'); lu.innerHTML = `<b>Km ${fr(d / 1000, 1)}</b> altitude ${fr(v)} m, pente ${pc > 0 ? '+' : ''}${fr(pc)} %`; scene?.curseur(d); };
   }
   const xml = s => s.replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]);
   function gpx(p) {
@@ -171,5 +179,5 @@
   V('vol').onclick = () => scene?.survoler(o => V('vol').setAttribute('aria-pressed', o));
 
   peindre(); onglet('r'); vider(); scene?.alleger(E.leger); scene?.depart(E.centre); montrer(boite(E.centre, 5000));
-  self.__trail = { get etat() { return { scene: scene?.etat, n: res.length }; } };
+  self.__trail = { get etat() { return { scene: scene?.etat, n: res.length }; }, get parcours() { return res; } };
 })();

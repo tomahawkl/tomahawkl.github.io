@@ -140,7 +140,8 @@
     }
     function choisir(i, cadre = true) {
       sel = i; vol = null;
-      R.forEach((r, k) => { const a = k === i; r.fin.visible = !a; r.fin.children[0].visible = i < 0; r.fin.children[1].material.opacity = i < 0 ? 1 : .55; r.fin.children[1].material.transparent = i >= 0; r.fin.children[1].material.needsUpdate = true; if (r.fort) { jeter(r.fort); r.fort = null; } if (a) { const e = ep(), c = r.p.couleur, m = (g, o) => new T.Mesh(g, new T.MeshBasicMaterial(o)), g = r.fort = new T.Group(), t = ligne(r.pts, e * 1.25); const x = m(t, { color: c, transparent: true, opacity: .35, depthTest: false, depthWrite: false }); x.renderOrder = 5; g.add(m(ligne(r.pts, e * 1.75), { color: '#fff', side: T.BackSide }), m(t, { color: c }), x); r.p.blocs.forEach(b => { if (b.nom === 'cote') g.add(m(ligne(r.pts.slice(b.debut, b.fin + 1), e * 2.1), { color: '#ffd21f' })); }); 
+      R.forEach((r, k) => { const a = k === i; r.fin.visible = i < 0; // un parcours choisi s'affiche seul
+        if (r.fort) { jeter(r.fort); r.fort = null; } if (a) { const e = ep(), c = r.p.couleur, m = (g, o) => new T.Mesh(g, new T.MeshBasicMaterial(o)), g = r.fort = new T.Group(), t = ligne(r.pts, e * 1.25); const x = m(t, { color: c, transparent: true, opacity: .35, depthTest: false, depthWrite: false }); x.renderOrder = 5; g.add(m(ligne(r.pts, e * 1.75), { color: '#fff', side: T.BackSide }), m(t, { color: c }), x); r.p.blocs.forEach(b => { if (b.nom === 'cote') g.add(m(ligne(r.pts.slice(b.debut, b.fin + 1), e * 2.1), { color: '#ffd21f' })); }); 
         // Flèches blanches : sens de course
         const n = Math.max(6, Math.min(14, Math.round(r.L / 1000))), fl = r.fl = { n, p: [], q: [], m: [] };
         for (let j = 0; j < n; j++) { const d = r.L * (j + .5) / n, a = place(r, Math.max(0, d - 20)), b = place(r, Math.min(r.L, d + 20)); O.position.copy(place(r, d)); O.position.y += e * 1.5; b.sub(a).add(O.position); O.lookAt(b); fl.p.push(O.position.clone()); fl.q.push(O.quaternion.clone()); } O.rotation.set(0, 0, 0);
@@ -185,7 +186,7 @@
       const p = doigts.get(e.pointerId); doigts.delete(e.pointerId); ec = 0;
       if (!p || !S || e.type !== 'pointerup' || p[4] || Math.hypot(p[0] - p[2], p[1] - p[3]) > 7) return;
       const r = cv.getBoundingClientRect();
-      let m = 24, j = -1; R.forEach((x, i) => { for (let k = 0; k < x.pts.length; k += 2) { const q = x.pts[k].clone().project(cam), d = Math.hypot((q.x + 1) / 2 * r.width + r.left - e.clientX, (1 - q.y) / 2 * r.height + r.top - e.clientY); if (q.z < 1 && d < m) { m = d; j = i; } } });
+      let m = 24, j = -1; if (sel < 0) R.forEach((x, i) => { for (let k = 0; k < x.pts.length; k += 2) { const q = x.pts[k].clone().project(cam), d = Math.hypot((q.x + 1) / 2 * r.width + r.left - e.clientX, (1 - q.y) / 2 * r.height + r.top - e.clientY); if (q.z < 1 && d < m) { m = d; j = i; } } });
       if (j >= 0) return surChoix(j);
       const ra = new T.Raycaster(); ra.setFromCamera(new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), cam); const i = ra.intersectObject(S.sol)[0]; if (i) surPoint([S.c[0] + i.point.x / S.kx, S.c[1] - i.point.z / M]);
     };
