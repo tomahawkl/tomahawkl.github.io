@@ -51,7 +51,7 @@ function style(nom, D, o) {
   C.push({ id: 'teinte-bord', type: 'line', source: 'teinte', filter: ['has', 'bord'], ...rond, paint: { 'line-color': ['case', ['has', 'cote'], '#ffc21a', '#15302a'], 'line-gap-width': 4.4, 'line-width': ['case', ['has', 'cote'], 3, 1.8], 'line-opacity': o.alpha ?? 1 } });
   C.push({ id: 'teinte', type: 'line', source: 'teinte', filter: ['has', 'c'], layout: { 'line-join': 'round', 'line-cap': 'butt' }, paint: { 'line-color': ['get', 'c'], 'line-width': 5, 'line-opacity': o.alpha ?? 1 } });
   C.push({ id: 'tr-cote', type: 'line', source: 'tr', filter: ['has', 'cote'], ...rond, paint: { 'line-color': '#ffc21a', 'line-width': 5.5, 'line-opacity': ['case', etat('fort'), o.alpha ?? 1, 0] } });
-  C.push({ id: 'zones-f', type: 'fill', source: 'zones', paint: { 'fill-color': '#24573f', 'fill-opacity': .16 } }, { id: 'lien', type: 'line', source: 'lien', paint: { 'line-color': '#1668d6', 'line-width': 4, 'line-dasharray': [1.5, 1.5] } }, { id: 'zones', type: 'line', source: 'zones', paint: { 'line-color': c.jour && !c.photo ? '#24573f' : '#9fe0bd', 'line-width': 2, 'line-dasharray': [3, 2] } });
+  C.push({ id: 'zones-f', type: 'fill', source: 'zones', paint: { 'fill-color': '#24573f', 'fill-opacity': .16 } }, { id: 'detour-bord', type: 'line', source: 'detour', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 12 } }, { id: 'detour', type: 'line', source: 'detour', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1769d2', 'line-width': 7 } }, { id: 'lien', type: 'line', source: 'lien', paint: { 'line-color': '#1668d6', 'line-width': 4, 'line-dasharray': [1.5, 1.5] } }, { id: 'zones', type: 'line', source: 'zones', paint: { 'line-color': c.jour && !c.photo ? '#24573f' : '#9fe0bd', 'line-width': 2, 'line-dasharray': [3, 2] } });
   if (!c.photo) C.push({ id: 'maisons', source: 'ign', 'source-layer': 'bati_surf', type: 'fill-extrusion', minzoom: 14, layout: { visibility: vis(!o.leger) }, filter: ['match', s, ['CIMETIERE_SURF', 'CIMETIERE_MILI_SURF', 'NECROPOLE_NATIONALE', 'BARRAGE_SURF', 'ECLUSE_SURF', 'RESERVOIR_EAU_SURF', 'PECHERIE_SURF'], false, true], paint: { 'fill-extrusion-color': c.mur, 'fill-extrusion-height': ['*', EX, ['match', ['slice', s, 0, 6], ['EGLISE', 'CHATEA', 'FORTIF'], 16, ['BATI_P', 'MAIRIE'], 10, ['BATI_C', 'BATI_I', 'HANGAR'], 8, 6.5]], 'fill-extrusion-opacity': .95 } });
   // Noms
   const nom2 = (id, couche, types, taille, o = {}) => ajout('n-' + id, couche, 'symbol', { 'text-color': o.coul || c.txt, 'text-halo-color': c.halo, 'text-halo-width': 1.5 }, { minzoom: o.min || 0, ...(types ? { filter: ['match', ['get', 'txt_typo'], types, true, false] } : {}), layout: { 'text-field': ['get', 'texte'], 'text-font': [o.police || 'Source Sans Pro Semibold'], 'text-size': taille, 'text-max-width': 8, ...(o.ligne ? { 'symbol-placement': 'line' } : {}) } });
@@ -76,16 +76,16 @@ function style(nom, D, o) {
       ign: { type: 'vector', tiles: ['https://data.geopf.fr/tms/1.0.0/PLAN.IGN/{z}/{x}/{y}.pbf'], maxzoom: 18 },
       photo: { type: 'raster', tiles: [WMTS('ORTHOIMAGERY.ORTHOPHOTOS') + '&FORMAT=image/jpeg'], tileSize: 256, maxzoom: 19 },
       plan: { type: 'raster', tiles: [WMTS('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2') + '&FORMAT=image/png'], tileSize: 256, maxzoom: 18 },
-      mnt, pente: mnt, hist: { type: 'geojson', data: D.hist, tolerance: .5 }, carres: { type: 'geojson', data: D.carres }, grille: { type: 'geojson', data: D.grille }, tr: { type: 'geojson', data: D.tr, tolerance: .2 }, teinte: { type: 'geojson', data: D.teinte, tolerance: .2 }, sens: { type: 'geojson', data: D.sens, tolerance: .2 }, zones: { type: 'geojson', data: D.zones }, lien: { type: 'geojson', data: D.lien },
+      mnt, pente: mnt, hist: { type: 'geojson', data: D.hist, tolerance: .5 }, carres: { type: 'geojson', data: D.carres }, grille: { type: 'geojson', data: D.grille }, tr: { type: 'geojson', data: D.tr, tolerance: .2 }, teinte: { type: 'geojson', data: D.teinte, tolerance: .2 }, sens: { type: 'geojson', data: D.sens, tolerance: .2 }, zones: { type: 'geojson', data: D.zones }, lien: { type: 'geojson', data: D.lien }, detour: { type: 'geojson', data: D.detour },
     },
     terrain: { source: 'mnt', exaggeration: EX }, sky: { 'sky-color': c.ciel, 'horizon-color': c.brume, 'fog-color': c.brume, 'fog-ground-blend': .7, 'horizon-fog-blend': .6, 'sky-horizon-blend': .7 },
     light: { anchor: 'map', position: [1.2, 315, 45], intensity: .35 }, layers: C,
   };
 }
 
-function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, surFond = () => {}, surCarte, surTrace = () => {}, surCadre = () => {}, surSuivi = () => {}, style: nom0 = 'nature', leger: leger0 = false, centre = [2.6, 46.6] }) {
+function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, tete = () => 0, surFond = () => {}, surCarte, surTrace = () => {}, surCadre = () => {}, surSuivi = () => {}, style: nom0 = 'nature', leger: leger0 = false, centre = [2.6, 46.6] }) {
   let nom = P[nom0] ? nom0 : 'nature', leger = leger0, R = [], sel = -1, vol = null, posee = null, vise = null, cadre = false, suivi = null, edition = null, libre = false, pret = false, premier = true, base = null, cible = null, avant = null, aVerifier = 0, recues = 0;
-  const D = { hist: vide(), carres: vide(), grille: vide(), tr: vide(), teinte: vide(), sens: vide(), zones: vide(), lien: vide() }, opt = { traces: false, carres: false, alpha: 1 }, calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const D = { hist: vide(), carres: vide(), grille: vide(), tr: vide(), teinte: vide(), sens: vide(), zones: vide(), lien: vide(), detour: vide() }, opt = { traces: false, carres: false, alpha: 1 }, calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const etatStyle = () => ({ ...opt, leger });
   const carte = new L.Map({ container: boite.querySelector('#carte'), style: style(nom, D, etatStyle()), center: centre, zoom: 12.4, pitch: 50, bearing: 28.6, maxPitch: 78, minZoom: 3, maxZoom: 18.5, attributionControl: false, clickTolerance: 7, boxZoom: false, canvasContextAttributes: { antialias: true }, pixelRatio: leger ? 1 : Math.min(2, devicePixelRatio) });
   const cv = carte.getCanvas(); cv.setAttribute('aria-label', "Carte 3D. Un appui place le départ ou choisit un parcours.");
@@ -167,9 +167,9 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, s
   }
   // Suivi : la position reste au bas de l'écran, la suite du parcours devant
   function centrer() {
-    if (!suivi?.p) return; const H = boite.clientHeight || 1; libre = false; aVerifier = 0; premier = false; if (cv.clientHeight !== H || cv.clientWidth !== boite.clientWidth) carte.resize();
+    if (!suivi?.p || suivi.dort) return; const H = boite.clientHeight || 1; libre = false; aVerifier = 0; premier = false; if (cv.clientHeight !== H || cv.clientWidth !== boite.clientWidth) carte.resize();
     const bearing = suivi.nord ? 0 : suivi.cap ?? carte.getBearing(), el = Math.max(.6, elV); cible = { c: suivi.p, az: -bearing * RAD, el, d: suivi.large }; surSuivi(true);
-    carte.easeTo({ center: suivi.p, zoom: zoomDe(suivi.large, suivi.p[1]), bearing, pitch: Math.max(0, 90 - el / RAD), offset: [0, (H - bas()) * (suivi.nord ? .5 : .66) - H / 2], duration: 900, easing: t => t, essential: true });
+    carte.easeTo({ center: suivi.p, zoom: zoomDe(suivi.large, suivi.p[1]), bearing, pitch: Math.max(0, 90 - el / RAD), offset: [0, tete() + (H - bas() - tete()) * (suivi.nord ? .5 : tete() ? .74 : .66) - H / 2], duration: 900, easing: t => t, essential: true });
   }
   for (const e of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart']) carte.on(e, q => { if (suivi && q.originalEvent) { libre = true; surSuivi(false); } });
   carte.on('zoomend', () => { if (suivi && libre) suivi.large = Math.max(250, Math.min(6000, vue().d)); });
@@ -226,7 +226,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, s
   // ---------- Boucle : repère, survol, décor ----------
   let pr = 0, dessin = 0, trous = false; carte.on('error', () => { trous = true; }); addEventListener('online', () => { if (trous) { trous = false; for (const k of ['ign', 'mnt', 'pente', ...(P[nom].photo ? ['photo'] : [])]) try { carte.refreshTiles(k); } catch { /* source absente du style */ } } });
   function tour(t) {
-    requestAnimationFrame(tour); const dt = Math.min(.05, (t - pr) / 1000 || 0); pr = t; if (document.hidden) return; const r = R[sel];
+    requestAnimationFrame(tour); const dt = Math.min(.05, (t - pr) / 1000 || 0); pr = t; if (document.hidden || suivi?.dort) return; const r = R[sel];
     if (r && !vise && !cadre && !suivi && !edition) {
       if (vol) {
         vol.d += dt * Math.max(230, r.L / 90); if (vol.d >= r.L) cadrer(r); else {
@@ -267,16 +267,19 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, s
     milieu: () => { const c = carte.getCenter(); return [c.lng, c.lat]; },
     finViser: () => { if (!vise) return; vise = null; carte.stop(); fondVise(); occuper('Chargement de la carte'); tracer(); montrerPin(); if (R[sel]) boule.addTo(carte); if (avant) aller(avant); libre = false; },
     // Suivi en direct. Décor figé pendant ce temps : moins de batterie
-    suivre: o => {
+    // Mode économie : la carte n'est plus dessinée du tout
+    dormir: o => { if (!suivi || !!suivi.dort === o) return; suivi.dort = o; if (o) carte.stop(); else { libre = false; surSuivi(true); centrer(); } },
+    detour: l => { D.detour = l ? trait(1, l, {}) : vide(); carte.getSource('detour')?.setData(D.detour); if (l && D.lien.properties) { D.lien = vide(); carte.getSource('lien')?.setData(D.lien); } },
+    suivre: (o, large = 900) => {
       if (o === !!suivi) return; vol = null; surVol(false); aVerifier = 0; carte.stop();
-      if (o) { suivi = { d: 0, large: 900, nord: false }; elV = .95; boule.remove(); } else { suivi = null; elV = .7; azV = -carte.getBearing() * RAD; moi.remove(); D.lien = vide(); carte.getSource('lien')?.setData(D.lien); if (R[sel]) boule.addTo(carte); }
+      if (o) { suivi = { d: 0, large, nord: false }; elV = .95; boule.remove(); } else { suivi = null; elV = .7; azV = -carte.getBearing() * RAD; moi.remove(); D.detour = vide(); carte.getSource('detour')?.setData(D.detour); D.lien = vide(); carte.getSource('lien')?.setData(D.lien); if (R[sel]) boule.addTo(carte); }
       tracer(); montrerPin(); if (!o) cadrer(R[sel] || null);
     },
     position: ({ p, d, cap, marche, hors, pres }) => {
-      if (!suivi) return; const neuf = !suivi.p, bouge = neuf || Parcours.dist(suivi.p, p) > 3 || Math.abs((((cap ?? 0) - (suivi.cap ?? 0)) % 360 + 540) % 360 - 180) > 8;
+      if (!suivi) return; if (suivi.dort) { suivi.p = p; suivi.cap = cap ?? suivi.cap; return; } const neuf = !suivi.p, bouge = neuf || Parcours.dist(suivi.p, p) > 3 || Math.abs((((cap ?? 0) - (suivi.cap ?? 0)) % 360 + 540) % 360 - 180) > 8;
       if (bouge) { suivi.p = p; suivi.cap = cap ?? suivi.cap; } moi.setLngLat(p).setRotation(marche ?? 0).addTo(carte); moi.getElement().querySelector('.cap').style.display = marche == null ? 'none' : '';
       if (Math.abs(d - suivi.d) > 40) { suivi.d = d; const r = R[sel]; if (r) { D.sens = trait(1, troncon(r, d), { couleur: r.p.couleur }); carte.getSource('sens')?.setData(D.sens); } }
-      if (hors || D.lien.properties) { D.lien = hors ? trait(1, [p, pres], {}) : vide(); carte.getSource('lien')?.setData(D.lien); }
+      if (hors || D.lien.properties) { D.lien = hors && !D.detour.properties ? trait(1, [p, pres], {}) : vide(); carte.getSource('lien')?.setData(D.lien); }
       if (bouge && !libre) centrer();
     },
     nord: () => { if (suivi) { suivi.nord = !suivi.nord; return centrer(); } if (vol) { vol = null; surVol(false); } azV = 0; carte.easeTo({ bearing: 0, duration: 700 }); },

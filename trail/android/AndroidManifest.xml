@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="fr.trace.trail" android:versionCode="1" android:versionName="1.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="fr.trace.trail" android:versionCode="2" android:versionName="1.1">
   <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34"/>
   <uses-permission android:name="android.permission.INTERNET"/>
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -14,6 +14,9 @@
   <application android:label="@string/nom" android:icon="@mipmap/icone" android:theme="@style/Appli" android:allowBackup="false" android:usesCleartextTraffic="false">
     <activity android:name=".Accueil" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale|locale|layoutDirection|navigation" android:windowSoftInputMode="adjustResize">
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+      <!-- Ouvrir ou partager un GPX depuis une autre appli -->
+      <intent-filter android:label="Suivre ce GPX"><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><data android:scheme="content"/><data android:mimeType="application/gpx+xml"/><data android:mimeType="application/gpx"/><data android:mimeType="application/octet-stream"/></intent-filter>
+      <intent-filter android:label="Suivre ce GPX"><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="application/gpx+xml"/><data android:mimeType="application/gpx"/><data android:mimeType="application/octet-stream"/><data android:mimeType="text/xml"/><data android:mimeType="application/xml"/></intent-filter>
     </activity>
     <service android:name=".Suivi" android:exported="false" android:foregroundServiceType="location"/>
   </application>

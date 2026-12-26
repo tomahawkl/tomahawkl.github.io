@@ -1,7 +1,8 @@
 // Où en est-on sur le parcours ? Calcul seul, sans carte ni écran. La position ne quitte jamais l'appareil.
 (function (root) {
   const M = 111195, RAD = Math.PI / 180, ecartCap = (a, b) => Math.abs(((a - b) % 360 + 540) % 360 - 180);
-  function creer(pts, plusTotal) {
+  function creer(pts, plusTotal, { velo = false, virages: donnes } = {}) {
+    const VMAX = velo ? 25 : 7, VMOY = velo ? 6 : 2.2; // mètres par seconde
     const kx = M * Math.cos(pts[0][1] * RAD), xy = p => [(p[0] - pts[0][0]) * kx, (p[1] - pts[0][1]) * M], P = pts.map(xy), n = P.length, cum = [0], up = [0]; let ref = pts[0][2] || 0;
     for (let i = 1; i < n; i++) { cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); const z = pts[i][2] || 0; let u = 0; if (z - ref >= 4) { u = z - ref; ref = z; } else if (ref - z >= 4) ref = z; up.push(up[i - 1] + u); }
     const L = cum[n - 1], ku = up[n - 1] ? (plusTotal ?? up[n - 1]) / up[n - 1] : 0, rang = d => { let a = 1, b = n - 1; while (a < b) { const m = (a + b) >> 1; cum[m] < d ? a = m + 1 : b = m; } return a; };
@@ -16,8 +17,8 @@
       } return r;
     }
     // Virages à annoncer : seulement aux carrefours, quand la suite n'est pas évidente. Un lacet sans croisement ne dit rien.
-    const virages = [], dir = (a, b) => (Math.atan2(b[0] - a[0], b[1] - a[1]) / RAD + 360) % 360, tourne = (a, b) => ((b - a) % 360 + 540) % 360 - 180;
-    for (let i = 1; i < n - 1; i++) { const s = pts[i][5]; if (!s || cum[i] < 15 || cum[i] > L - 15) continue;
+    const virages = donnes ? [...donnes] : [], dir = (a, b) => (Math.atan2(b[0] - a[0], b[1] - a[1]) / RAD + 360) % 360, tourne = (a, b) => ((b - a) % 360 + 540) % 360 - 180;
+    if (!donnes) for (let i = 1; i < n - 1; i++) { const s = pts[i][5]; if (!s || cum[i] < 15 || cum[i] > L - 15) continue;
       const c = P[i], av = dir(point(cum[i] - 18), c), ap = dir(c, point(cum[i] + 18)), t = tourne(av, ap), autres = s.map(x => tourne(av, x)).filter(x => Math.abs(x) < 150 && Math.abs(tourne(x, t)) > 12), rival = autres.reduce((m, x) => Math.abs(x) < Math.abs(m) ? x : m, 999);
       let quoi = ''; const cote = t > 0 ? 'à droite' : 'à gauche', a = Math.abs(t);
       if (a > 172) quoi = 'demi-tour'; else if (a > 135) quoi = 'virage serré ' + cote; else if (a > 55) quoi = cote; else if (Math.abs(rival) < 40 && autres.length) quoi = 'reste ' + (tourne(rival, t) > 0 ? 'à droite' : 'à gauche'); else if (a > 30) quoi = 'légèrement ' + cote;
@@ -25,13 +26,13 @@
     }
     let d = null, max = 0, sur = false, t0 = 0, ancre = null, prem = null, marche = null, loin = 0, hors = false, envers = 0;
     return {
-      L, plus, cap, point, virages,
+      L, plus, cap, point, virages, xy, ll: d => { const [x, y] = point(d); return [pts[0][0] + x / kx, pts[0][1] + y / M]; },
       reprendre: (v, t = 0) => { d = max = v; sur = true; t0 = t; }, // t : heure du dernier point connu, pour ne pas chercher trop loin
       avancer({ p, precision = 10, t = Date.now(), cap: capGps = null, vitesse = null }) {
         const q = xy(p); prem ||= q; ancre ||= q; const bouge = Math.hypot(q[0] - ancre[0], q[1] - ancre[1]); if (bouge > Math.max(18, precision)) { marche = (Math.atan2(q[0] - ancre[0], q[1] - ancre[1]) / RAD + 360) % 360; ancre = q; } if (vitesse > .8 && capGps != null && isFinite(capGps)) marche = capGps;
-        const flou = precision > 80, seuil = Math.max(35, Math.min(60, precision) * 1.3), dt = t0 ? Math.max(0, (t - t0) / 1000) : sur ? 3600 : 0; t0 = t; let r;
+        const flou = precision > 80, seuil = Math.max(velo ? 28 : 35, Math.min(60, precision) * 1.3), dt = t0 ? Math.max(0, (t - t0) / 1000) : sur ? 3600 : 0; t0 = t; let r;
         // Au début, on cherche partout, départ favorisé. Ensuite, autour de la progression attendue : les croisements ne trompent pas.
-        if (sur) { const av = Math.max(90, dt * 7), at = d + Math.min(dt, 3600) * (dt > 20 ? 2.2 : 0); r = chercher(q, d - 100, d + av, v => 20 * Math.abs(v - at) / (av + 100), marche); if (!r || r.e > seuil) { const g = chercher(q, 0, L, v => 20 * Math.abs(v - at) / L, marche); if (g && (!r || g.e < 25 || g.e < r.e / 2)) r = g; } }
+        if (sur) { const av = Math.max(90, dt * VMAX), at = d + Math.min(dt, 3600) * (dt > 20 ? VMOY : 0); r = chercher(q, d - 100, d + av, v => 20 * Math.abs(v - at) / (av + 100), marche); if (!r || r.e > seuil) { const g = chercher(q, 0, L, v => 20 * Math.abs(v - at) / L, marche); if (g && (!r || g.e < 25 || g.e < r.e / 2)) r = g; } }
         else { r = chercher(q, 0, L, v => 15 * v / L + (v > L * .9 ? 40 : 0), marche); if (marche != null && Math.hypot(q[0] - prem[0], q[1] - prem[1]) > 25 && r.e < seuil) sur = true; }
         if (!flou) { if (r.e > seuil) loin++; else if (r.e < seuil * .75) loin = 0; const h = loin >= 3 || (loin > 0 && (hors || !sur)); hors = h; if (!hors && !loin) { envers = d != null && marche != null && ecartCap(cap(r.d), marche) > 120 && r.d < d - .5 ? envers + (d - r.d) : r.d > d ? 0 : envers; d = r.d; max = Math.max(max, d); } else if (d == null) d = r.d; }
         else if (d == null) d = r.d;

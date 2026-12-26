@@ -11,8 +11,11 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
+import android.view.WindowManager;
 import android.webkit.*;
 import android.widget.Toast;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
@@ -24,10 +27,27 @@ public class Accueil extends Activity implements Suivi.Ecoute {
   private String titre = "";
   private GeolocationPermissions.Callback demande;
   private String origine;
+  private ValueCallback<Uri[]> choix; // fichier demandé par la page
+  private String recu; // GPX ouvert ou partagé depuis une autre appli
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
+    lireGpx(getIntent());
     creerPage();
+  }
+
+  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); lireGpx(i); }
+
+  // Lecture hors du fil d'affichage, limitée à 40 Mo ; la page vient chercher le contenu
+  private void lireGpx(Intent i) {
+    if (i == null) return; Uri u = Intent.ACTION_VIEW.equals(i.getAction()) ? i.getData() : Intent.ACTION_SEND.equals(i.getAction()) ? (Uri) i.getParcelableExtra(Intent.EXTRA_STREAM) : null;
+    if (u == null || !"content".equals(u.getScheme()) || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+    new Thread(() -> {
+      try (InputStream e = getContentResolver().openInputStream(u)) {
+        ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] t = new byte[65536]; int n; while ((n = e.read(t)) > 0) { o.write(t, 0, n); if (o.size() > 40_000_000) throw new java.io.IOException("fichier trop gros"); }
+        synchronized (this) { recu = o.toString("UTF-8"); } runOnUiThread(() -> js("self.__gpx&&__gpx()", null));
+      } catch (Exception e) { runOnUiThread(() -> Toast.makeText(this, "Fichier illisible : " + e.getMessage(), Toast.LENGTH_LONG).show()); }
+    }).start();
   }
 
   private void creerPage() {
@@ -53,12 +73,21 @@ public class Accueil extends Activity implements Suivi.Ecoute {
       }
     });
     page.setWebChromeClient(new WebChromeClient() {
+      @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> c, FileChooserParams p) {
+        if (choix != null) choix.onReceiveValue(null); choix = c;
+        try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 3); return true; } catch (Exception e) { choix = null; return false; }
+      }
       @Override public void onGeolocationPermissionsShowPrompt(String o, GeolocationPermissions.Callback c) {
         if (!SITE.startsWith(o)) { c.invoke(o, false, false); return; }
         if (permis()) c.invoke(o, true, false); else { demande = c; origine = o; requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 2); }
       }
     });
     setContentView(page); page.loadUrl(SITE);
+  }
+
+  @Override protected void onActivityResult(int n, int r, Intent i) {
+    if (n != 3) { super.onActivityResult(n, r, i); return; }
+    if (choix != null) choix.onReceiveValue(r == RESULT_OK && i != null && i.getData() != null ? new Uri[]{i.getData()} : null); choix = null;
   }
 
   private boolean permis() { return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED; }
@@ -98,6 +127,9 @@ public class Accueil extends Activity implements Suivi.Ecoute {
     }
     /** Vrai si le service tourne encore : la page rechargée en pleine sortie reprend alors toute seule. */
     @JavascriptInterface public boolean actif() { return Suivi.actif != null; }
+    /** À vélo, téléphone au guidon : l'écran reste allumé pendant le suivi. */
+    @JavascriptInterface public void ecran(boolean o) { runOnUiThread(() -> { if (o) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }); }
+    @JavascriptInterface public String gpxRecu() { synchronized (Accueil.this) { String t = recu; recu = null; return t; } }
     @JavascriptInterface public void arreter() { runOnUiThread(() -> stopService(new Intent(Accueil.this, Suivi.class))); }
     @JavascriptInterface public void annoncer(String texte, String vibration) { runOnUiThread(() -> { if (Suivi.actif != null) Suivi.actif.annoncer(texte, vibration); }); }
     @JavascriptInterface public void gpx(String nom, String contenu) {

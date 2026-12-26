@@ -9,7 +9,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2315302a'/><path d='M4 25 13 9l5 8 3-4 7 12z' fill='%23e5481d'/></svg>">
 <link rel="preload" href="vendor/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css?v=1">
-<link rel="stylesheet" href="style.css?v=27">
+<link rel="stylesheet" href="style.css?v=28">
 </head>
 <body>
 <div id="vue">
@@ -27,7 +27,8 @@
   <div id="valider" hidden><p>Déplace la carte pour mettre le viseur sur ton départ. Deux doigts pour zoomer.</p><div class="s" id="fondPlan"><button data-v="plan">Plan</button><button data-v="photo">Photo</button></div><div class="deux"><button id="nonPoint" class="ch2">Annuler</button><button id="okPoint" class="go">Partir d'ici</button></div></div>
   <div id="cadre" hidden aria-hidden="true"></div>
   <div id="garder" hidden><p>Déplace et zoome la carte pour mettre ton secteur dans le cadre.</p><p id="gaPoids" role="status"></p><label class="f c"><span>Avec la photo aérienne<small>Pour le style Satellite</small></span><input type="checkbox" id="gaPhoto"></label><div class="deux"><button id="gaNon" class="ch2">Annuler</button><button id="gaOui" class="go">Enregistrer</button></div></div>
-  <div id="suivi" hidden><p id="suMsg" role="status"></p><div class="gros"><span><b id="suReste"></b>km restants</span><span><b id="suPlus"></b>m D+ restants</span><span><b id="suTemps"></b>environ</span></div><progress id="suPart" max="1" value="0" aria-label="Avancement"></progress><div class="deux"><button id="suStop" class="ch2">Arrêter</button><button id="suFin" class="ch2" hidden>Confirmer l'arrêt</button><button id="suSuite" class="go" hidden>Reprendre</button><button type="button" class="ch2 alertes"></button><button id="suCentre" class="go" hidden>Me recentrer</button></div></div>
+  <div id="vb" hidden role="status"></div><canvas id="ligne" hidden role="img" aria-label="Tracé à suivre, ta position en bas"></canvas>
+  <div id="suivi" hidden><button id="suRej" class="go" hidden></button><p id="suMsg" role="status"></p><div class="vn"><span class="vv"><b id="veV">–</b>km/h</span><span><b id="veR"></b>km restants</span><button type="button" id="veI" aria-label="Changer cette information"><b></b><span></span></button></div><div class="gros"><span><b id="suReste"></b>km restants</span><span><b id="suPlus"></b>m D+ restants</span><span><b id="suTemps"></b>environ</span></div><progress id="suPart" max="1" value="0" aria-label="Avancement"></progress><div class="deux"><button id="suStop" class="ch2">Arrêter</button><button id="suFin" class="ch2" hidden>Confirmer l'arrêt</button><button id="suSuite" class="go" hidden>Reprendre</button><button type="button" class="ch2 alertes"></button><button type="button" id="suEco" class="ch2" aria-pressed="false">Éco</button><button id="suCentre" class="go" hidden>Me recentrer</button></div></div>
   <div id="editeur" hidden><p id="edMsg" role="status"></p><div class="gros"><span><b id="edKm"></b>km</span><span><b id="edPlus"></b>m D+</span><span><b id="edRoute"></b>route</span><button id="edPlier" class="ch2" aria-controls="edProfil"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button></div><svg id="edProfil" viewBox="0 0 360 92" role="img" aria-label="Profil du tracé modifié"></svg><p id="edAvert" hidden></p><label class="f c" id="edAimant"><span>Suivre les chemins<small></small></span><input type="checkbox" id="aimant" checked></label><div class="deux" id="edGestes"><button id="edRetour" class="ch2" disabled><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg>Annuler</button><button id="edSuppr" class="ch2" disabled><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>Supprimer le point</button></div><div class="deux"><button id="edNon" class="ch2">Quitter</button><button id="edOui" class="go" disabled>Garder ce tracé</button><button id="edJeter" class="ch2" hidden>Abandonner</button><button id="edSuite" class="go" hidden>Continuer</button></div></div>
   <div id="etatCarte" role="status" hidden></div>
   <div id="fiche" hidden><button id="prec" aria-label="Parcours précédent">‹</button><button id="fiches"></button><button id="suiv" aria-label="Parcours suivant">›</button></div>
@@ -40,27 +41,31 @@
     <div class="tete"><h1>Ma sortie</h1><button type="button" class="lien" data-n="p" id="versP" hidden>Parcours<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
     <button type="button" class="ch2 pl" id="reprise" hidden></button>
     <button type="button" class="ch2 pl" id="mesP" hidden></button>
-    <h2><label for="lieu">Départ</label></h2>
-    <div class="cherche"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg><input id="lieu" type="search" autocomplete="off" enterkeyhint="search" placeholder="Ville, lieu ou adresse avec numéro"><button type="button" id="ici" aria-label="Partir de ma position" title="Ma position"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.500" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div>
-    <div id="props" hidden></div>
-    <button type="button" class="ch2 pl" id="placer"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.500-6-6.500-11a6.500 6.500 0 0 1 13 0c0 5-6.500 11-6.500 11z"/><circle cx="12" cy="10" r="2.300"/></svg>Placer un point sur la carte</button>
-    <div class="s" id="exact"><button type="button" data-v="0">Partir d'ici exactement</button><button type="button" data-v="1">Dans les environs</button></div>
-    <div class="g"><label class="f"><span>Rayon autour du départ</span><output for="rayon"></output><input type="range" id="rayon" min=".5" max="10" step=".5"></label></div>
+    <button type="button" class="ch2 pl nv imp">Importer un GPX</button><input type="file" id="fichier" hidden aria-label="Fichier GPX">
+    <h2 class="nv"><label for="lieu">Départ</label></h2>
+    <div class="cherche nv"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg><input id="lieu" type="search" autocomplete="off" enterkeyhint="search" placeholder="Ville, lieu ou adresse avec numéro"><button type="button" id="ici" aria-label="Partir de ma position" title="Ma position"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.500" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div>
+    <div id="props" class="nv" hidden></div>
+    <button type="button" class="ch2 pl nv" id="placer"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.500-6-6.500-11a6.500 6.500 0 0 1 13 0c0 5-6.500 11-6.500 11z"/><circle cx="12" cy="10" r="2.300"/></svg>Placer un point sur la carte</button>
+    <div class="s nv" id="exact"><button type="button" data-v="0">Partir d'ici exactement</button><button type="button" data-v="1">Dans les environs</button></div>
+    <div class="g nv"><label class="f"><span>Rayon autour du départ</span><output for="rayon"></output><input type="range" id="rayon" min=".5" max="10" step=".5"></label></div>
 
     <h2>Activité</h2>
-    <div class="s" data-c="sport"><button type="button" data-v="trail">Trail</button><button type="button" data-v="course">Course à pied</button></div>
-    <div class="g"><label class="f"><span>Distance</span><output for="km"></output><input type="range" id="km" min="5" max="100" step="1"></label>
+    <div class="s" data-c="sport"><button type="button" data-v="trail">Trail</button><button type="button" data-v="course">Course</button><button type="button" data-v="velo">Vélo</button></div>
+    <div data-si="velo"><div class="s" data-c="velo"><button type="button" data-v="route">Route</button><button type="button" data-v="vtt">VTT</button></div>
+    <div class="g"><div class="f"><span>Vitesse sur le plat<small>Sert à estimer l'heure d'arrivée</small></span><span class="duo"><input id="vplat" type="number" inputmode="decimal" min="8" max="45" step="1" aria-label="Vitesse sur le plat en kilomètres par heure"> km/h</span></div></div>
+    <p class="p">Importe un GPX, ou ouvre un de tes parcours gardés, puis touche « Suivre à vélo ». La recherche de boucles à vélo viendra ensuite.</p></div>
+    <div class="g nv"><label class="f"><span>Distance</span><output for="km"></output><input type="range" id="km" min="5" max="100" step="1"></label>
     <div class="f"><span>Dénivelé positif</span><span class="duo"><input id="dmin" type="number" inputmode="numeric" min="0" max="6000" step="50" aria-label="Dénivelé minimum en mètres"> à <input id="dmax" type="number" inputmode="numeric" min="0" max="6000" step="50" aria-label="Dénivelé maximum en mètres"> m</span></div>
     <label class="f" data-si="trail"><span>Route goudronnée au maximum</span><output for="route"></output><input type="range" id="route" min="0" max="100" step="5"></label>
     <label class="f c" data-si="trail"><span>Éviter les passages techniques</span><input type="checkbox" id="tech"></label></div>
     <p class="p" data-si="course">Au moins 95 % de route goudronnée.</p>
 
-    <div id="neufs" hidden><h2>Nouveauté</h2>
+    <div id="neufs" class="nv" hidden><h2>Nouveauté</h2>
     <div class="g"><label class="f c"><span>Inédit d'abord<small>Les chemins que tu n'as jamais courus</small></span><input type="checkbox" id="inedit"></label>
     <label class="f c"><span>Nouvelles tuiles d'abord<small>Les carrés de carte où tu n'es jamais passé. Un rayon plus grand en donne davantage.</small></span><input type="checkbox" id="tuiles"></label></div><p class="p" id="neufDit"></p></div>
 
-    <h2>Séance</h2>
-    <div class="g"><label class="f c"><span>Suivre une séance avec des côtes</span><input type="checkbox" id="seance"></label>
+    <h2 class="nv">Séance</h2>
+    <div class="g nv"><label class="f c"><span>Suivre une séance avec des côtes</span><input type="checkbox" id="seance"></label>
     <div id="seanceDetail">
       <div class="f"><span>Échauffement calme</span><span class="duo"><input id="ech" type="number" inputmode="numeric" min="0" max="90" aria-label="Échauffement en minutes"> min</span></div>
       <div class="f"><span>Nombre de côtes</span><span class="duo"><input id="nbc" type="number" inputmode="numeric" min="1" max="8" aria-label="Nombre de côtes"></span></div>
@@ -71,8 +76,8 @@
     </div>
     <div class="f"><span>Mon allure à plat</span><span class="duo"><input id="allure" type="number" inputmode="decimal" min="3" max="12" step=".1" aria-label="Allure en minutes par kilomètre"> min/km</span></div></div>
 
-    <h2>Si tout n'est pas possible</h2>
-    <div class="g" id="exig"></div>
+    <h2 class="nv">Si tout n'est pas possible</h2>
+    <div class="g nv" id="exig"></div>
     <h2>Historique</h2>
     <div class="g" id="histo">
       <div id="hSans"><p class="p">Tes sorties Statshunters servent à repérer les chemins que tu n'as jamais courus. Elles restent chiffrées : seule ta clé les ouvre.</p>
@@ -85,11 +90,11 @@
     </div>
     <h2>Cartes hors réseau</h2>
     <div class="g" id="hors"><p class="p" id="hoEtat" role="status"></p><div id="hoListe"></div><div class="deux"><button type="button" class="ch2" id="hoPlus">Enregistrer un secteur</button></div></div>
-    <h2>Pendant la course</h2>
-    <div class="g"><div class="f"><span>Alertes<small id="voixAide"></small></span><button type="button" class="ch2 alertes"></button></div></div>
+    <h2>Pendant la sortie</h2>
+    <div class="g"><label class="f c"><span>Affichage éco<small>Fond noir, flèche et ligne du parcours, sans carte : la batterie dure plus longtemps</small></span><input type="checkbox" id="eco"></label><div class="f"><span>Alertes<small id="voixAide"></small></span><button type="button" class="ch2 alertes"></button></div></div>
     <h2>Affichage</h2>
     <div class="g"><label class="f c"><span>Carte allégée<small>Moins de données et de batterie, sans décor</small></span><input type="checkbox" id="leger"></label></div>
-    <div class="bas"><p id="err" role="alert" hidden></p><button class="go" id="go">Trouver des parcours</button></div>
+    <div class="bas"><p id="err" role="alert" hidden></p><button class="go nv" id="go">Trouver des parcours</button><button type="button" class="go ov imp">Importer un GPX</button></div>
   </form>
   <section data-o="p" hidden>
     <div class="tete" id="entete"><h1 id="titre">Parcours</h1><button class="lien" data-n="r" id="versR"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.500"/><circle cx="8" cy="17" r="2.500"/></svg>Réglages</button></div>
@@ -101,12 +106,12 @@
 </main>
 </div>
 <script src="vendor/three.min.js"></script>
-<script src="parcours.js?v=27"></script>
-<script src="cache.js?v=27"></script>
-<script src="historique.js?v=27"></script>
-<script src="hors.js?v=27"></script>
-<script src="suivi.js?v=27"></script>
-<script type="module" src="scene.js?v=27"></script>
-<script defer src="app.js?v=27"></script>
+<script src="parcours.js?v=28"></script>
+<script src="cache.js?v=28"></script>
+<script src="historique.js?v=28"></script>
+<script src="hors.js?v=28"></script>
+<script src="suivi.js?v=28"></script>
+<script type="module" src="scene.js?v=28"></script>
+<script defer src="app.js?v=28"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 // Web Worker : garde la page fluide pendant le calcul
-importScripts('parcours.js' + location.search, 'cache.js' + location.search, 'retouche.js' + location.search);
+importScripts('parcours.js' + location.search, 'cache.js' + location.search, 'retouche.js' + location.search, 'guide.js' + location.search);
 let arret = null, atelier = null;
 // Altitude du terrain, service libre de l'IGN
 async function altitudes(l) { const r = await fetch(`https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json?lon=${l.map(p => p[0]).join('|')}&lat=${l.map(p => p[1]).join('|')}&resource=ign_rge_alti_wld&zonly=true`, { signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error('IGN ' + r.status); return (await r.json()).elevations.map(e => e.z ?? e); }
@@ -9,6 +9,11 @@ onmessage = async ({ data }) => {
     const r = atelier[data.action](...data.args); postMessage({ type: 'retouche', ...r });
     if (r.attente && !r.essai) atelier.altitudes(altitudes).then(a => postMessage({ type: 'retouche', ...a }), () => postMessage({ type: 'retouche', ...atelier.mesurer(), affine: true, estime: true }));
   } catch (e) { postMessage({ type: 'erreur', message: e.message }); } return; }
+  // Vélo : virages d'un tracé, lecture d'un GPX, retour au parcours
+  if (data.type === 'velo') { const { id, action, a } = data; try {
+    const suivi = part => postMessage({ id, type: 'suivi', part });
+    postMessage({ id, r: action === 'rejoindre' ? await Guide.rejoindre(a, Cache.velo) : action === 'importer' ? await Guide.importer(a.brut, Cache.velo, { vtt: a.vtt, suivi, altitudes }) : await Guide.preparer(a.pts, Cache.velo, { vtt: a.vtt, suivi }) });
+  } catch (e) { postMessage({ id, erreur: /fetch|IGN|network|timed|abort/i.test(e.message) ? 'reseau' : e.message }); } return; }
   arret?.abort();
   if (data.type === 'arret') return;
   const moi = arret = new AbortController(), suivi = (texte, part) => { if (!moi.signal.aborted) postMessage({ id: data.id, type: 'suivi', texte, part }); };

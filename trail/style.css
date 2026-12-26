@@ -273,3 +273,76 @@ body:not(.grand)[data-p='2'] #vol{visibility:visible}
 .gdr[aria-pressed=true] .i{fill:currentColor}
 .duo .ch2{color:var(--n)}
 #liste>.ch2+.ch2{margin-top:10px}
+
+/* Vélo : bandeau du haut, chiffres du bas */
+[data-sport=velo] .nv,body:not([data-sport=velo]) .ov{display:none!important}
+[data-c=velo]{margin-bottom:10px}
+#vb{position:absolute;left:0;right:0;top:0;max-width:560px;margin:auto;background:#14281f;color:#fff;padding:calc(12px + env(safe-area-inset-top)) 20px 14px;border-radius:0 0 26px 26px;box-shadow:0 4px 18px #0005;z-index:2}
+#vb.ko{background:#a5330b}
+#vb.bleu{background:#0f4a94}
+#vb svg{fill:none;stroke:currentColor;stroke-width:9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#vb .rp{stroke-width:8}
+.vl{display:flex;align-items:center;gap:16px;min-height:64px}
+.vl svg{width:112px;height:112px}
+.vl b{display:block;font-size:76px;line-height:.95;font-weight:800;letter-spacing:-2px;white-space:nowrap}
+.vl small{font-size:34px;letter-spacing:0;font-weight:700}
+.vl b.so{font-size:42px;letter-spacing:-1px;line-height:1.1}
+.vl b.so small{font-size:25px}
+.vl sup{font-size:.5em;line-height:0}
+.vl b.tx{font-size:29px;letter-spacing:0;line-height:1.1;white-space:normal}
+.vr{display:block;font-size:22px;line-height:1.2;font-weight:600;margin-top:4px}
+#vb.loin svg{width:62px;height:62px}
+#vb.loin b{font-size:44px;letter-spacing:-1px}
+#vb.loin small{font-size:26px}
+#vb.loin .vr{font-size:19px}
+#vb.ko .vl svg{width:78px;height:78px}
+.vp{display:flex;align-items:center;gap:10px;margin-top:10px;padding-top:9px;border-top:1px solid #ffffff3d;font-size:18px;line-height:1.25;font-weight:600}
+#vb .vp svg{width:30px;height:30px}
+.vn{display:none}
+.velo .vn{display:grid;grid-template-columns:1.15fr 1fr 1.1fr;align-items:end}
+.velo #suivi .gros,.velo #suMsg,.velo #suPart{display:none}
+.vn>*{color:var(--d);font-size:14px;text-align:left;padding:0;min-height:0}
+.vn b{display:block;color:var(--n);font-size:33px;line-height:1.05;font-weight:750;white-space:nowrap}
+.vn .vv b{font-size:58px;font-weight:800;letter-spacing:-1px;line-height:.95}
+#veI span{display:block}
+.velo #suivi{left:0;right:0;bottom:0;max-width:560px;border-radius:26px 26px 0 0;padding:14px 18px calc(16px + env(safe-area-inset-bottom))}
+#suivi #suRej{min-height:92px;border-radius:24px;font-size:24px;font-weight:750;margin-bottom:12px}
+#suRej:disabled{opacity:.75}
+#suivi .deux>*{padding:0 9px;font-size:15px}
+#suivi #suEco{flex:0 1 72px}
+#suivi.choix #suEco{display:none}
+.velo .outils{top:calc(var(--tete,120px) + 12px)!important}
+.velo #styles{top:calc(var(--tete,120px) + 12px)!important}
+.velo #etatCarte,.velo #src{top:calc(var(--tete,120px) + 6px)!important}
+
+/* Éco : noir pur, blanc et jaune */
+#ligne{position:absolute;left:0;right:0;top:var(--tete,120px);width:100%;height:calc(100% - var(--tete,120px) - 150px);background:#000}
+.eco.velo #ligne{height:calc(100% - var(--tete,120px) - 178px)}
+.eco #vue{background:#000}
+.eco #carte{visibility:hidden}
+.eco .outils,.eco #styles,.eco #etatCarte,.eco #src,.eco #suivi .alertes,.eco #suMsg,.eco #suPart,.eco #suCentre{display:none}
+.eco #vb,.eco #vb.bleu,.eco #vb.ko{background:#000;box-shadow:none;border-radius:0}
+.eco #vb.pres .vl{color:#ffe500}
+.eco #vb.bleu .vl{color:#5cc4ff}
+.eco #vb.ko .vl{color:#ff8a55}
+.eco #vb .vl svg{width:128px;height:128px;stroke-width:12}
+.eco #vb.loin .vl svg{width:84px;height:84px}
+.eco .vl b{font-size:88px}
+.eco #vb.loin b{font-size:64px}
+.eco .vl b.so{font-size:46px}
+.eco .vl b.tx{font-size:32px}
+.eco .vr{color:#fff;font-size:24px;font-weight:700}
+.eco .vp{border-color:#666}
+.eco #suivi{left:0;right:0;bottom:0;max-width:560px;background:#000;border-radius:0;box-shadow:none;padding:8px 18px calc(12px + env(safe-area-inset-bottom))}
+.eco #suivi b,.eco #suivi span,.eco #suivi button{color:#fff}
+.eco:not(.velo) #suPlus,.eco:not(.velo) #suivi .gros span:nth-child(2){display:none}
+.eco #suivi .gros{margin:0}
+.eco #suivi .gros b{font-size:40px}
+.eco .vn b{font-size:40px}
+.eco #suivi .deux .ch2{background:#000;border:1.5px solid #8a8a8a}
+.eco #suivi #suRej{background:#ffe500;color:#000}
+.eco #suivi #suSuite{background:#fff;color:#000}
+.f .duo{display:block;margin:0}
+.eco #suivi .deux :is(#suStop,#suEco){flex:1}
+.eco .vn{grid-template-columns:1fr 1fr}
+.eco #veI{display:none}

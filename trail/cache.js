@@ -14,6 +14,7 @@
     garder, lire: cle => op('readonly', s => s.get(cle)).then(c => c?.v ?? null), poser: (cle, v) => op('readwrite', s => s.put({ v, d: Date.now() }, cle)), oublier: cle => op('readwrite', s => s.delete(cle)),
     vider: () => op('readwrite', s => s.clear()),
     ign: (t, signal, neuf) => garder('ign:' + t.cle, () => root.Parcours.lireIGN(t, signal), neuf === true),
+    velo: t => garder('velo:' + t.cle, () => root.Guide.lireIGN(t, AbortSignal.timeout(20000))),
     osm: (b, signal) => garder('osm:' + b.join(), () => root.Parcours.lireOSM(b, signal)),
   };
 })(typeof self !== 'undefined' ? self : globalThis);
