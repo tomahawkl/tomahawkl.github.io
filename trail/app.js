@@ -42,7 +42,7 @@
   let vise = false, scene = null, res = [], sel = -1, tous = false;
   const info = t => { V('etatCarte').textContent = t; V('etatCarte').hidden = !t; };
   const boite = (c, m) => { const y = m / M, x = y / Math.cos(c[1] * Math.PI / 180); return [c[0] - x, c[1] - y, c[0] + x, c[1] + y]; };
-  try { scene = Scene3D.creer(V('vue'), { bas: () => cache(), surCap: a => { $('#nord svg').style.transform = `rotate(${a}rad)`; }, surChoix: i => choisir(i), surPoint: p => { if (vise) scene.viser(p); else if (document.body.dataset.o === 'r') poserPoint(p); } }); } catch (e) { console.warn(e); info('La carte 3D ne démarre pas sur ce navigateur. La recherche fonctionne quand même.'); }
+  try { scene = Scene3D.creer(V('vue'), { bas: () => cache(), surFond: t => info(t), surTrace: d => document.querySelector('#detail article')?.viser(d), surCap: a => { $('#nord svg').style.transform = `rotate(${a}rad)`; }, surChoix: i => choisir(i), surPoint: p => { if (vise) scene.viser(p); else if (document.body.dataset.o === 'r') poserPoint(p); } }); } catch (e) { console.warn(e); info('La carte 3D ne démarre pas sur ce navigateur. La recherche fonctionne quand même.'); }
   const montrer = async b => { if (!scene) return; try { await scene.secteur(b, info); } catch (e) { info(/France/.test(e.message) ? e.message : 'Carte indisponible : vérifie le réseau.'); } };
   // exact : une adresse numérotée, ma position ou un point posé à la main font partir le parcours de là, pas des environs
   async function partir(c, nom, precis, exact) {
@@ -130,7 +130,7 @@
     e.preventDefault(); if (V('go').disabled) return; document.activeElement?.blur(); let d; try { d = demande(); erreur(''); } catch (t) { return erreur(String(t)); }
     vider(); V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=15'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=16'); }
     ouvrier.onerror = () => { ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return;
@@ -174,6 +174,17 @@
     p.blocs = p.blocs.map(b => ({ ...b, debut: n - b.fin, fin: n - b.debut, plus: b.moins, moins: b.plus, nom: { echauffement: 'retour', retour: 'echauffement' }[b.nom] || b.nom })).reverse();
     const i = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(i, false); lister(); choisir(i, false);
   }
+  // Fait partir la boucle d'un autre de ses points. Une côte de la séance n'est jamais coupée : on part alors de son pied.
+  function departIci(p, i) {
+    const n = p.pts.length - 1, c = p.blocs.find(b => b.nom === 'cote' && i > b.debut && i < b.fin); if (c) i = c.debut; i = Math.max(0, i) % n; if (!i) return;
+    p.origine ||= p.pts[0]; p.pts = [...p.pts.slice(i, n), ...p.pts.slice(0, i + 1)]; p.relief = null;
+    const L = []; for (const b of p.blocs) if (i > b.debut && i < b.fin) L.push({ ...b, debut: i }, { ...b, fin: i }); else L.push({ ...b });
+    L.forEach(b => { if (b.debut >= i) { b.debut -= i; b.fin -= i; } else { b.debut += n - i; b.fin += n - i; } }); L.sort((a, b) => a.debut - b.debut || a.fin - b.fin);
+    // Les morceaux voisins hors côte se rejoignent, puis reprennent leur nom selon leur place
+    const F = []; for (const b of L) { const d = F[F.length - 1]; if (d && d.nom !== 'cote' && b.nom !== 'cote') d.fin = b.fin; else if (b.fin > b.debut) F.push(b); }
+    F.forEach((b, k) => { if (b.nom === 'cote') return; b.nom = F.length === 1 ? 'boucle' : k === 0 ? 'echauffement' : k === F.length - 1 ? 'retour' : 'liaison'; let l = 0, u = 0, d = 0, ref = p.pts[b.debut][2]; for (let k = b.debut + 1; k <= b.fin; k++) { l += Parcours.dist(p.pts[k - 1], p.pts[k]); const z = p.pts[k][2]; if (z - ref >= 4) { u += z - ref; ref = z; } else if (ref - z >= 4) { d += ref - z; ref = z; } } b.long = l; b.plus = u; b.moins = d; });
+    p.blocs = F; p.decale = Parcours.dist(p.origine, p.pts[0]) > 5; const k = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(k, false); lister(); choisir(k, false);
+  }
   const FL = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
   const BLOC = { echauffement: 'Échauffement', liaison: 'Entre les côtes', retour: 'Retour', boucle: 'Boucle' };
   // Altitude et pente le long du parcours ; pente lissée sur environ 150 m, en dessous le relief est trop bruité
@@ -192,7 +203,7 @@
   // Même échelle d'altitude pour toute la liste : les profils se comparent d'un coup d'œil
   function mini(p, ampl) { const r = p.relief ||= relief(p); return `<svg class="mini" viewBox="0 0 100 38" aria-hidden="true">${bandes(r, 40, d => d / r.L * 100, v => 36 - (v - r.a) / ampl * 33, 38)}</svg>`; }
   // Où commence vraiment le parcours par rapport au lieu demandé
-  const depart = p => { const m = Parcours.dist(p.d.centre, p.pts[0]), t = m < 950 ? Math.round(m / 10) * 10 + ' m' : fr(m / 1000, 1) + ' km', n = xml(p.nom); return m < 40 ? `Départ : ${n}` : p.d.rayon ? `Départ à ${t} de ${n}` : `Départ sur le chemin le plus proche, à ${t} du point choisi`; };
+  const depart = p => { const m = Parcours.dist(p.d.centre, p.pts[0]), t = m < 950 ? Math.round(m / 10) * 10 + ' m' : fr(m / 1000, 1) + ' km', n = xml(p.nom); if (p.decale) return `Départ déplacé, à ${t} de ${n}`; return m < 40 ? `Départ : ${n}` : p.d.rayon ? `Départ à ${t} de ${n}` : `Départ sur le chemin le plus proche, à ${t} du point choisi`; };
   function detail(p) {
     const r = p.relief ||= relief(p), { cum, L, zs, en, a, z, pente } = r, G = 34, W = 360, B = 126, HT = 14;
     const pz = [20, 50, 100, 200, 250, 500, 1000].find(v => (z - a) / v <= 3.2) || 1000, z0 = Math.floor(a / pz) * pz, z1 = Math.max(z0 + pz * 2, Math.ceil(z / pz) * pz), X = d => G + d / L * (W - G - 4), Y = v => B - (v - z0) / (z1 - z0) * (B - HT);
@@ -202,9 +213,9 @@
     const e = document.createElement('article'); e.style.setProperty('--c', p.couleur);
     e.innerHTML = `<div class="dt"><i></i><h1>Parcours ${p.n}</h1><small>sur ${res.length}</small><span class="nav"><button class="rt" aria-label="Tous les parcours" title="Tous les parcours">${FL('M4 7h16M4 12h16M4 17h16')}</button><button class="av" aria-label="Parcours précédent">${FL('M15 5l-7 7 7 7')}</button><button class="ap" aria-label="Parcours suivant">${FL('M9 5l7 7-7 7')}</button></span></div><div class="gros"><span><b>${fr(p.km, 1)}</b>km</span><span><b>${fr(p.plus)}</b>m D+</span><span><b>${duree(p)}</b>environ</span><span><b>${fr(p.route * 100)}<em> %</em></b>route</span></div>
       <p class="p">${depart(p)}</p>
-      ${p.inverse && cotes.length ? '<p class="avert">Sens inversé : les côtes de la séance se courent en descente.</p>' : p.manque.length ? `<p class="avert">Pas entièrement respecté : ${p.manque.map(dire).join(', ')}.</p>` : ''}${p.coteRepetee ? '<p class="avert">Une même côte est répétée.</p>' : ''}
+      ${p.decale && cotes.length ? '<p class="avert">Départ déplacé : l\'échauffement et le retour au calme peuvent ne plus correspondre à ta séance.</p>' : ''}${p.inverse && cotes.length ? '<p class="avert">Sens inversé : les côtes de la séance se courent en descente.</p>' : p.manque.length ? `<p class="avert">Pas entièrement respecté : ${p.manque.map(dire).join(', ')}.</p>` : ''}${p.coteRepetee ? '<p class="avert">Une même côte est répétée.</p>' : ''}
       <div class="cadre"><svg class="profil" viewBox="0 0 360 146" role="img" aria-label="Profil, de ${fr(a)} à ${fr(z)} mètres d'altitude"><g class="gr">${grille}</g>${bandes(r, 150, X, Y, B)}${cotes.map((b, i) => `<rect x="${X(cum[b.debut])}" y="2" width="${Math.max(3, X(cum[b.fin]) - X(cum[b.debut]))}" height="4" rx="2" fill="#1d2b25"/>`).join('')}<g class="cur" visibility="hidden"><line y1="${HT - 6}" y2="${B}"/><circle r="4"/></g></svg>
-      <p class="lu">De ${fr(a)} à ${fr(z)} m. Glisse sur le profil pour te repérer.</p><ul class="leg">${PENTES.map(([, c, t]) => `<li><i style="background:${c}"></i>${t}</li>`).join('')}</ul></div>
+      <p class="lu">De ${fr(a)} à ${fr(z)} m. Glisse sur le profil ou touche le tracé pour te repérer.</p><div class="deux ici"${p.decale ? '' : ' hidden'}><button class="ch2 orig"${p.decale ? '' : ' hidden'}>Départ d'origine</button><button class="ch2 part" hidden>Partir de ce point</button></div><ul class="leg">${PENTES.map(([, c, t]) => `<li><i style="background:${c}"></i>${t}</li>`).join('')}</ul></div>
       <div class="acts"><button class="inv"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h15M15 5l4 4-4 4M20 16H5M9 12.500l-4 3.500 4 4"/></svg>Inverser</button><a class="go gpx" ><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Télécharger le GPX</a></div>
       ${cotes.length ? `<h2>Déroulé</h2><ul class="blocs">${p.blocs.map(b => `<li><span>${b.nom === 'cote' ? (p.inverse ? 'Descente ' : 'Côte ') + ++nc : BLOC[b.nom]}</span><strong>${b.nom === 'cote' ? `${fr(b.l)} m à ${fr(b.p * 100)} %` : `${fr(b.long / 1000, 1)} km, ${fr(b.plus)} m D+`}</strong></li>`).join('')}</ul>` : ''}
       ${p.inedit == null ? '' : `<h2>Nouveauté</h2><div class="barre"><i style="background:#24573f;width:${p.inedit * 100}%"></i><i style="background:#b9a5e6;width:${100 - p.inedit * 100}%"></i></div><ul class="leg"><li><i style="background:#24573f"></i>Inédit ${fr(p.inedit * 100)} %</li><li><i style="background:#b9a5e6"></i>Déjà couru ${fr(100 - p.inedit * 100)} %</li><li>${p.carres || 'Aucun'} nouveau${p.carres > 1 ? 'x' : ''} carré${p.carres > 1 ? 's' : ''}</li></ul>`}
@@ -212,12 +223,15 @@
       ${som > .02 ? `<h2>Confiance dans les sentiers et chemins</h2>${p.balisage ? `<div class="barre">${conf.map(([, c, v]) => `<i style="background:${c};width:${v / som * 100}%"></i>`).join('')}</div><ul class="leg">${conf.map(([n, c, v]) => `<li><i style="background:${c}"></i>${n} ${fr(v / som * 100)} %</li>`).join('')}</ul><p class="p">Indice d'après deux cartes et le balisage. Il ne garantit pas qu'un chemin est ouvert.</p>` : '<p class="p">Balisage indisponible pour cette recherche : confiance non évaluée.</p>'}` : ''}
       <h2>Les autres parcours</h2>`;
     V('detail').replaceChildren(e); $('main').scrollTop = 0; V('entete').hidden = V('resume').hidden = true;
-    const g = e.querySelector('.gpx'); g.href = URL.createObjectURL(new Blob([gpx(p)], { type: 'application/gpx+xml' })); g.download = `${E.nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').slice(0, 24).replace(/-$/, '')}-${Math.round(p.km)}km-${Math.round(p.plus)}m-${p.n}${p.inverse ? '-inverse' : ''}.gpx`;
+    const g = e.querySelector('.gpx'); g.href = URL.createObjectURL(new Blob([gpx(p)], { type: 'application/gpx+xml' })); g.download = `${E.nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').slice(0, 24).replace(/-$/, '')}-${Math.round(p.km)}km-${Math.round(p.plus)}m-${p.n}${p.inverse ? '-inverse' : ''}${p.decale ? '-depart' : ''}.gpx`;
     e.querySelector('.av').onclick = () => voisin(-1); e.querySelector('.ap').onclick = () => voisin(1);
     e.querySelector('.inv').onclick = () => inverser(p);
     e.querySelector('.rt').onclick = () => { sel = -1; V('vol').hidden = true; V('detail').replaceChildren(); lister(); scene?.choisir(-1); };
     const s = e.querySelector('.profil'), cu = e.querySelector('.cur'), lu = e.querySelector('.lu');
-    s.onpointermove = s.onpointerdown = ev => { const r = s.getBoundingClientRect(), d = Math.min(1, Math.max(0, ((ev.clientX - r.left) / r.width * W - G) / (W - G - 4))) * L, v = en(d), pc = pente(d); cu.setAttribute('transform', `translate(${X(d)} 0)`); cu.lastElementChild.setAttribute('cy', Y(v)); cu.setAttribute('visibility', 'visible'); lu.innerHTML = `<b>Km ${fr(d / 1000, 1)}</b> altitude ${fr(v)} m, pente ${pc > 0 ? '+' : ''}${fr(pc)} %`; scene?.curseur(d); };
+    let ou = 0; e.viser = d => { ou = d; const v = en(d), pc = pente(d); cu.setAttribute('transform', `translate(${X(d)} 0)`); cu.lastElementChild.setAttribute('cy', Y(v)); cu.setAttribute('visibility', 'visible'); lu.innerHTML = `<b>Km ${fr(d / 1000, 1)}</b> altitude ${fr(v)} m, pente ${pc > 0 ? '+' : ''}${fr(pc)} %`; scene?.curseur(d); const b = e.querySelector('.part'); b.hidden = false; b.parentNode.hidden = false; b.textContent = `Partir du km ${fr(d / 1000, 1)}`; };
+    s.onpointermove = s.onpointerdown = ev => { if (ev.type === 'pointermove' && ev.pointerType === 'mouse' && !ev.buttons && !e.querySelector('.part').hidden) return; const r = s.getBoundingClientRect(); e.viser(Math.min(1, Math.max(0, ((ev.clientX - r.left) / r.width * W - G) / (W - G - 4))) * L); };
+    e.querySelector('.part').onclick = () => { let k = 0; for (let i = 0; i < cum.length; i++) if (Math.abs(cum[i] - ou) < Math.abs(cum[k] - ou)) k = i; departIci(p, k); };
+    e.querySelector('.orig').onclick = () => { let k = 0, m = Infinity; p.pts.forEach((q, i) => { const d = Parcours.dist(q, p.origine); if (d < m) { m = d; k = i; } }); departIci(p, k); };
   }
   const xml = s => s.replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]);
   function gpx(p) {

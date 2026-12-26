@@ -179,3 +179,6 @@ body:not(.grand)[data-p='2'] #vol{visibility:visible}
 #fondPlan{margin-bottom:10px}
 .vise .noms,.vise #calques,.vise #panneau,.vise #grand,.vise #recad,.vise #vol,.vise #fiche{display:none}
 .vise #src{bottom:auto;top:6px}
+.ici{padding:0 0 10px}
+.ici .ch2{min-height:42px;font-size:14px}
+.ici .part{background:var(--v);color:#fff}

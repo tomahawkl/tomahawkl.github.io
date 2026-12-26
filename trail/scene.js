@@ -26,7 +26,7 @@
   const polys = g => !g ? [] : g.type === 'MultiPolygon' ? g.coordinates : g.type === 'Polygon' ? [g.coordinates] : [];
   const lignes = g => !g ? [] : g.type === 'MultiLineString' ? g.coordinates : g.type === 'LineString' ? [g.coordinates] : [];
 
-  function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26 }) {
+  function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, surFond = () => {}, surTrace = () => {} }) {
     let ST = STYLES.nature;
     const cv = boite.querySelector('canvas'), noms = boite.querySelector('.noms');
     const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -174,19 +174,27 @@
     const pt = q => { const [x, y] = loc(q); return new T.Vector3(x, h(x, y) + 12 + ep() * .4, y); }, ep = () => Math.max(8, Math.max(S.W, S.H) / 900);
     const pin = new T.Group(); { const c = new T.Mesh(new T.ConeGeometry(34, 110, 12), new T.MeshBasicMaterial({ color: '#15302a' })); c.rotation.x = Math.PI; c.position.y = 55; const s = new T.Mesh(new T.SphereGeometry(40, 16, 12), new T.MeshBasicMaterial({ color: '#fff' })); s.position.y = 120; pin.add(c, s); pin.visible = false; sc.add(pin); }
     const boule = new T.Group(); { const a = new T.Mesh(new T.SphereGeometry(34, 16, 12), new T.MeshBasicMaterial({ color: '#fff' })), b = new T.Mesh(new T.SphereGeometry(24, 16, 12), new T.MeshBasicMaterial({ color: '#15302a', depthTest: false })); b.renderOrder = 7; boule.add(a, b); boule.visible = false; sc.add(boule); }
-    // Plan IGN détaillé (rues, maisons, chemins) posé autour du point visé ; il suit quand on se déplace
-    let fond = null;
-    async function detailler() {
-      const f = fond, x = but.t.x, y = but.t.z; if (f.charge || Date.now() < (f.attend || 0) || (f.c && Math.hypot(x - f.c[0], y - f.c[1]) < 550)) return;
-      f.charge = true; const s = S, D = 1100, g = p => [s.c[0] + p[0] / s.kx, s.c[1] - p[1] / M], [o0, a1] = g([x - D, y - D]), [o1, a0] = g([x + D, y + D]), photo = f.photo;
-      try {
-        const r = await fetch(`${WMS}&LAYERS=${photo ? 'ORTHOIMAGERY.ORTHOPHOTOS' : 'GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2'}&FORMAT=image/jpeg&WIDTH=1760&HEIGHT=1760&BBOX=${[o0, a0, o1, a1].map(q => q.toFixed(6))}`); if (!r.ok) throw 0;
-        const c = document.createElement('canvas'), i = await createImageBitmap(await r.blob()); c.width = i.width; c.height = i.height; c.getContext('2d').drawImage(i, 0, 0);
-        if (fond !== f || S !== s) return; if (f.photo !== photo) { f.charge = false; return; }
-        const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; const e = new T.PlaneGeometry(2 * D, 2 * D, 60, 60); e.rotateX(-Math.PI / 2); const p = e.attributes.position; for (let k = 0; k < p.count; k++) p.setY(k, h(x + p.getX(k), y + p.getZ(k)));
-        const m = new T.Mesh(e, new T.MeshBasicMaterial({ map: t, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 })); m.position.set(x, 2, y); m.renderOrder = 2; if (f.m) jeter(f.m); f.m = m; sc.add(m); f.c = [x, y];
-      } catch { f.attend = Date.now() + 4000; }
-      f.charge = false;
+    // Plan IGN ou photo pendant le placement : tuiles choisies selon le zoom, affichées dès qu'elles arrivent
+    let fond = null; const tuilesVues = new Map(), NT = 7, TOUR = 40075016.7;
+    const tuile = u => { let p = tuilesVues.get(u); if (!p) { if (tuilesVues.size > 400) tuilesVues.clear(); p = fetch(u, { signal: AbortSignal.timeout(15000) }).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(createImageBitmap); p.catch(() => tuilesVues.delete(u)); tuilesVues.set(u, p); } return p; };
+    function detailler() {
+      const f = fond; if (Date.now() < (f.attend || 0)) return;
+      const lat = S.c[1] - but.t.z / M, lon = S.c[0] + but.t.x / S.kx, z = Math.max(11, Math.min(18, Math.round(Math.log2(TOUR * Math.cos(lat * RAD) / (.2 * but.d))))), n = 2 ** z;
+      const x0 = Math.round((lon + 180) / 360 * n - NT / 2), y0 = Math.round((1 - Math.asinh(Math.tan(lat * RAD)) / Math.PI) / 2 * n - NT / 2), cle = [f.photo, z, x0, y0].join(); if (cle === f.cle) return;
+      f.cle = cle; f.attend = Date.now() + 250; const s = S, nom = f.photo ? 'la photo' : 'le plan', c = document.createElement('canvas'); c.width = c.height = NT * 256; const g = c.getContext('2d'); let recu = 0, rate = 0, m = null;
+      const coin = (x, y) => loc([x / n * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n))) / RAD]), a = coin(x0, y0), b = coin(x0 + NT, y0 + NT);
+      const poser = () => {
+        const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; const e = new T.PlaneGeometry(b[0] - a[0], b[1] - a[1], 56, 56); e.rotateX(-Math.PI / 2); e.translate((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2);
+        const p = e.attributes.position; for (let k = 0; k < p.count; k++) p.setY(k, h(p.getX(k), p.getZ(k)));
+        m = new T.Mesh(e, new T.MeshBasicMaterial({ map: t, fog: false, transparent: true, depthTest: false, depthWrite: false })); m.renderOrder = ++f.ordre; m.frustumCulled = false; f.m.push(m); sc.add(m);
+      };
+      surFond('Chargement de ' + nom);
+      for (let i = 0; i < NT; i++) for (let k = 0; k < NT; k++) tuile(`https://data.geopf.fr/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX=${z}&TILECOL=${x0 + i}&TILEROW=${y0 + k}&${f.photo ? 'LAYER=ORTHOIMAGERY.ORTHOPHOTOS&FORMAT=image/jpeg' : 'LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&FORMAT=image/png'}`)
+        .then(im => { if (fond === f && f.cle === cle && S === s) { g.drawImage(im, i * 256, k * 256); if (!m) poser(); m.material.map.needsUpdate = true; } }, () => { rate++; }).then(() => {
+          if (++recu < NT * NT || fond !== f || f.cle !== cle) return;
+          if (rate > NT * NT / 2) { surFond('Impossible de charger ' + nom + ' : vérifie le réseau.'); f.attend = Date.now() + 5000; f.cle = null; return; }
+          for (const x of f.m) if (x !== m) jeter(x); f.m = [m]; f.pret = cle; surFond('');
+        });
     }
     function depart(p) { posee = p; if (!S) return; const [x, y] = loc(p); pin.position.set(x, h(x, y), y); pin.visible = true; }
     // Tracé d'épaisseur constante à l'écran, quel que soit le zoom
@@ -217,7 +225,7 @@
       if (!S) return; vol = null; surVol(false); libre = false;
       const P = r ? r.pts : !tout && R.length ? R.flatMap(q => q.pts) : null, b = new T.Box3(), w = boite.clientWidth || 1, H = boite.clientHeight || 1, cache = Math.min(H * .7, bas() + 14);
       if (P) b.setFromPoints(P); else b.set(new T.Vector3(-S.W * .32, 0, -S.H * .32), new T.Vector3(S.W * .32, (S.max - S.min) * EX * .5, S.H * .32));
-      b.getCenter(but.t); const pts = P ? P.filter((_, i) => i % 6 === 0) : [0, 1, 2, 3].map(i => new T.Vector3(i & 1 ? b.max.x : b.min.x, b.min.y, i & 2 ? b.max.z : b.min.z)), q = new T.Vector3();
+      b.getCenter(but.t); const pts = P ? P.filter((_, i) => i % 2 === 0) : [0, 1, 2, 3].map(i => new T.Vector3(i & 1 ? b.max.x : b.min.x, b.min.y, i & 2 ? b.max.z : b.min.z)), q = new T.Vector3();
       essai.aspect = w / H; essai.updateProjectionMatrix();
       const mesure = d => { essai.position.set(but.t.x + Math.sin(but.az) * Math.cos(but.el) * d, but.t.y + Math.sin(but.el) * d, but.t.z + Math.cos(but.az) * Math.cos(but.el) * d); essai.lookAt(but.t); essai.updateMatrixWorld(); const m = [1, 1, -1, -1]; for (const k of pts) { q.copy(k).project(essai); if (q.z > 1) return null; m[0] = Math.min(m[0], q.x); m[1] = Math.min(m[1], q.y); m[2] = Math.max(m[2], q.x); m[3] = Math.max(m[3], q.y); } return m; };
       const y0 = -1 + 2 * cache / H, y1 = 1 - 2 * 24 / H, x0 = -1 + 2 * 14 / w, x1 = 1 - 2 * 64 / w; let d = 1200;
@@ -247,6 +255,7 @@
       const r = cv.getBoundingClientRect();
       let m = 24, j = -1; if (sel < 0) R.forEach((x, i) => { for (let k = 0; k < x.pts.length; k += 2) { const q = x.pts[k].clone().project(cam), d = Math.hypot((q.x + 1) / 2 * r.width + r.left - e.clientX, (1 - q.y) / 2 * r.height + r.top - e.clientY); if (q.z < 1 && d < m) { m = d; j = i; } } });
       if (j >= 0) return surChoix(j);
+      if (sel >= 0 && !fond) { let q = 26, o = -1; const P = R[sel].pts; for (let k = 0; k < P.length; k++) { const a = P[k].clone().project(cam), d = Math.hypot((a.x + 1) / 2 * r.width + r.left - e.clientX, (1 - a.y) / 2 * r.height + r.top - e.clientY); if (a.z < 1 && d < q) { q = d; o = k; } } if (o >= 0) return surTrace(R[sel].cum[o]); }
       const ra = new T.Raycaster(); ra.setFromCamera(new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), cam); const i = ra.intersectObject(S.sol)[0]; if (i) surPoint([S.c[0] + i.point.x / S.kx, S.c[1] - i.point.z / M]);
     };
     cv.addEventListener('pointerup', fin); cv.addEventListener('pointercancel', fin); cv.addEventListener('contextmenu', e => e.preventDefault());
@@ -279,15 +288,15 @@
         ST = STYLES[n] || STYLES.nature; sc.background.set(ST.ciel); sc.fog.color.set(ST.brume); hemi.intensity = ST.jour ? 2.1 : 1.9; so.intensity = ST.jour ? 1.7 : 1.1;
         if (S) await secteur(S.b, info, true);
       },
-      plan: photo => { if (fond) { fond.photo = photo; fond.c = null; } },
+      plan: photo => { if (fond) { fond.photo = photo; fond.attend = 0; } },
       // Placement précis : vue du dessus rapprochée, le point visé est au centre de l'écran
-      viser: p => { if (!S) return; vol = null; surVol(false); libre = true; const [x, y] = loc(p); but.t.set(Math.max(-S.W / 2, Math.min(S.W / 2, x)), h(x, y), Math.max(-S.H / 2, Math.min(S.H / 2, y))); but.az = 0; but.el = 1.54; but.d = Math.min(but.d, 1500); pin.visible = gP.visible = false; S.deco.visible = false; fond ||= { photo: false, c: null }; },
+      viser: p => { if (!S) return; vol = null; surVol(false); libre = true; const [x, y] = loc(p); but.t.set(Math.max(-S.W / 2, Math.min(S.W / 2, x)), h(x, y), Math.max(-S.H / 2, Math.min(S.H / 2, y))); but.az = 0; but.el = 1.54; but.d = Math.min(but.d, 1500); pin.visible = gP.visible = false; S.deco.visible = false; fond ||= { photo: false, m: [], ordre: 10 }; },
       milieu: () => { if (!S) return null; const ra = new T.Raycaster(); ra.setFromCamera(new T.Vector2(0, 0), cam); const i = ra.intersectObject(S.sol)[0]; return i ? [S.c[0] + i.point.x / S.kx, S.c[1] - i.point.z / M] : null; },
-      finViser: () => { if (fond?.m) jeter(fond.m); fond = null; if (S) S.deco.visible = !leger; but.el = .7; gP.visible = true; pin.visible = !!posee; cadrer(R[sel] || null); },
+      finViser: () => { fond?.m.forEach(jeter); fond = null; surFond(''); if (S) S.deco.visible = !leger; but.el = .7; gP.visible = true; pin.visible = !!posee; cadrer(R[sel] || null); },
       nord: () => { if (vol) { vol = null; surVol(false); } but.az = Math.round(but.az / (2 * Math.PI)) * 2 * Math.PI; },
       secteur, contient, depart, recadrer: doux => { if (!doux || (!libre && !vol)) cadrer(R[sel] || null); }, parcours, choisir, tout: () => { but.el = .7; cadrer(null); }, dessus: o => { but.el = o ? 1.54 : .7; if (o) but.az = 0; cadrer(R[sel] || null); },
       survoler: f => { surVol = f; if (sel < 0) return; if (vol) return cadrer(R[sel]); vol = { d: 0 }; f(true); }, curseur: d => { av = d; fige = performance.now() + 4000; },
-      alleger: (o, info = () => {}) => { leger = o; if (!S) return; peau(); if (!o && !S.decore) decorer(jeton, S.b.map(x => x.toFixed(4)).join(), info).catch(() => info('')); }, get etat() { return S && { depart: posee, plan: !!fond?.m, large: Math.round(Math.max(S.W, S.H)), haut: R[sel] ? R[sel].pts.filter(k => { const q = k.clone().project(cam); return Math.abs(q.x) < 1 && q.y < 1 && (1 - q.y) / 2 * boite.clientHeight < boite.clientHeight - bas(); }).length / R[sel].pts.length : null, fleches: R[sel]?.fl ? (() => { const m = new T.Matrix4(), p = new T.Vector3(), r = R[sel]; let ok = 0; for (let j = 0; j < r.fl.n; j++) { r.fl.m[1].getMatrixAt(j, m); p.setFromMatrixPosition(m); const z = new T.Vector3().setFromMatrixColumn(m, 2), d = r.L * (j + .5) / r.fl.n; if (z.dot(place(r, Math.min(r.L, d + 25)).sub(place(r, d))) > 0) ok++; } return ok / r.fl.n; })() : null, vue: { az: but.az, el: but.el, d: but.d, x: but.t.x, z: but.t.z }, visible: R[sel] ? R[sel].pts.filter(k => { const q = k.clone().project(cam); return Math.abs(q.x) < 1 && Math.abs(q.y) < 1; }).length / R[sel].pts.length : null, decor: !!S.tex, betes: S.betes.length, parcours: R.length, etiquettes: etiq.length }; },
+      alleger: (o, info = () => {}) => { leger = o; if (!S) return; peau(); if (!o && !S.decore) decorer(jeton, S.b.map(x => x.toFixed(4)).join(), info).catch(() => info('')); }, get etat() { return S && { depart: posee, plan: fond?.pret || null, large: Math.round(Math.max(S.W, S.H)), haut: R[sel] ? R[sel].pts.filter(k => { const q = k.clone().project(cam); return Math.abs(q.x) < 1 && q.y < 1 && (1 - q.y) / 2 * boite.clientHeight < boite.clientHeight - bas(); }).length / R[sel].pts.length : null, fleches: R[sel]?.fl ? (() => { const m = new T.Matrix4(), p = new T.Vector3(), r = R[sel]; let ok = 0; for (let j = 0; j < r.fl.n; j++) { r.fl.m[1].getMatrixAt(j, m); p.setFromMatrixPosition(m); const z = new T.Vector3().setFromMatrixColumn(m, 2), d = r.L * (j + .5) / r.fl.n; if (z.dot(place(r, Math.min(r.L, d + 25)).sub(place(r, d))) > 0) ok++; } return ok / r.fl.n; })() : null, vue: { az: but.az, el: but.el, d: but.d, x: but.t.x, z: but.t.z }, visible: R[sel] ? R[sel].pts.filter(k => { const q = k.clone().project(cam); return Math.abs(q.x) < 1 && Math.abs(q.y) < 1; }).length / R[sel].pts.length : null, decor: !!S.tex, betes: S.betes.length, parcours: R.length, etiquettes: etiq.length }; },
     };
   }
   root.Scene3D = { creer };
