@@ -8,6 +8,6 @@ onmessage = async ({ data }) => {
   try {
     const c = await Parcours.charger(data.demande, suivi, moi.signal, { ign: Cache.ign, osm: Cache.osm, connu: data.connu });
     if (moi.signal.aborted) return;
-    postMessage({ id: data.id, type: 'fin', ...Parcours.calculer(c.graphe, data.demande, suivi), balisage: c.osm });
+    postMessage({ id: data.id, type: 'fin', ...Parcours.calculer(c.graphe, data.demande, suivi), balisage: c.osm, partiel: c.manquants > 0 });
   } catch (e) { if (e.name !== 'AbortError') postMessage({ id: data.id, type: 'erreur', message: /fetch|IGN|network/i.test(e.message) ? 'Impossible de charger les chemins de ce secteur. Vérifie le réseau et réessaie.' : e.message }); }
 };

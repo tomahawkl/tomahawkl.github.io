@@ -4,16 +4,16 @@
   const op = async (mode, f) => { const b = await base; if (!b) return null; return new Promise(ok => { try { const t = b.transaction('t', mode), q = f(t.objectStore('t')); q.onsuccess = () => ok(q.result); q.onerror = t.onabort = () => ok(null); } catch { ok(null); } }); };
   const AGE = 90 * 864e5;
   // Rend la donnée en cache si elle est récente, sinon la charge ; en cas de panne, une donnée ancienne vaut mieux que rien
-  async function garder(cle, charger) {
+  async function garder(cle, charger, neuf) {
     const c = await op('readonly', s => s.get(cle));
-    if (c && Date.now() - c.d < AGE) return c.v;
+    if (c && !neuf && Date.now() - c.d < AGE) return c.v;
     try { const v = await charger(); await op('readwrite', s => s.put({ v, d: Date.now() }, cle)); return v; }
     catch (e) { if (c && e.name !== 'AbortError') return c.v; throw e; }
   }
   root.Cache = {
     garder, lire: cle => op('readonly', s => s.get(cle)).then(c => c?.v ?? null), poser: (cle, v) => op('readwrite', s => s.put({ v, d: Date.now() }, cle)), oublier: cle => op('readwrite', s => s.delete(cle)),
     vider: () => op('readwrite', s => s.clear()),
-    ign: (t, signal) => garder('ign:' + t.cle, () => root.Parcours.lireIGN(t, signal)),
+    ign: (t, signal, neuf) => garder('ign:' + t.cle, () => root.Parcours.lireIGN(t, signal), neuf === true),
     osm: (b, signal) => garder('osm:' + b.join(), () => root.Parcours.lireOSM(b, signal)),
   };
 })(typeof self !== 'undefined' ? self : globalThis);

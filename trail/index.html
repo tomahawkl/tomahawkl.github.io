@@ -9,7 +9,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2315302a'/><path d='M4 25 13 9l5 8 3-4 7 12z' fill='%23e5481d'/></svg>">
 <link rel="preload" href="vendor/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css?v=1">
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
 <div id="vue">
@@ -25,6 +25,8 @@
   <button id="vol" hidden aria-pressed="false" aria-label="Survoler le parcours" title="Survoler le parcours"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path class="ag" d="M8 5.500v13l10.500-6.500z" fill="currentColor"/><path class="re" d="M8 6v12M16 6v12"/></svg></button>
   <svg id="viseur" hidden viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="15"/><path d="M24 2v14M24 32v14M2 24h14M32 24h14"/><circle class="c" cx="24" cy="24" r="2"/></svg>
   <div id="valider" hidden><p>Déplace la carte pour mettre le viseur sur ton départ. Deux doigts pour zoomer.</p><div class="s" id="fondPlan"><button data-v="plan">Plan</button><button data-v="photo">Photo</button></div><div class="deux"><button id="nonPoint" class="ch2">Annuler</button><button id="okPoint" class="go">Partir d'ici</button></div></div>
+  <div id="cadre" hidden aria-hidden="true"></div>
+  <div id="garder" hidden><p>Déplace et zoome la carte pour mettre ton secteur dans le cadre.</p><p id="gaPoids" role="status"></p><label class="f c"><span>Avec la photo aérienne<small>Pour le style Satellite</small></span><input type="checkbox" id="gaPhoto"></label><div class="deux"><button id="gaNon" class="ch2">Annuler</button><button id="gaOui" class="go">Enregistrer</button></div></div>
   <div id="etatCarte" role="status" hidden></div>
   <div id="fiche" hidden><button id="prec" aria-label="Parcours précédent">‹</button><button id="fiches"></button><button id="suiv" aria-label="Parcours suivant">›</button></div>
   <div id="src">IGN, © contributeurs OpenStreetMap, relief Mapzen</div>
@@ -74,6 +76,8 @@
         <label class="f c"><span>Mes carrés sur la carte</span><input type="checkbox" id="carres"></label>
         <div class="deux"><button type="button" class="ch2" id="hCopier">Copier la clé</button><button type="button" class="ch2" id="hRetirer">Retirer</button></div></div>
     </div>
+    <h2>Cartes hors réseau</h2>
+    <div class="g" id="hors"><p class="p" id="hoEtat" role="status"></p><div id="hoListe"></div><div class="deux"><button type="button" class="ch2" id="hoPlus">Enregistrer un secteur</button></div></div>
     <h2>Affichage</h2>
     <div class="g"><label class="f c"><span>Carte allégée<small>Moins de données et de batterie, sans décor</small></span><input type="checkbox" id="leger"></label></div>
     <div class="bas"><p id="err" role="alert" hidden></p><button class="go" id="go">Trouver des parcours</button></div>
@@ -88,10 +92,11 @@
 </main>
 </div>
 <script src="vendor/three.min.js"></script>
-<script src="parcours.js?v=17"></script>
-<script src="cache.js?v=17"></script>
-<script src="historique.js?v=17"></script>
-<script type="module" src="scene.js?v=17"></script>
-<script defer src="app.js?v=17"></script>
+<script src="parcours.js?v=18"></script>
+<script src="cache.js?v=18"></script>
+<script src="historique.js?v=18"></script>
+<script src="hors.js?v=18"></script>
+<script type="module" src="scene.js?v=18"></script>
+<script defer src="app.js?v=18"></script>
 </body>
 </html>

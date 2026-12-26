@@ -178,3 +178,25 @@ body:not(.grand)[data-p='2'] #vol{visibility:visible}
 .ici{padding:0 0 10px}
 .ici .ch2{min-height:42px;font-size:14px}
 .ici .part{background:var(--v);color:#fff}
+
+/* Cartes hors réseau */
+#cadre:not([hidden])~#src,.vise:has(#garder:not([hidden])) .outils{display:none}
+#hors .p{margin:12px 14px}
+#hors .ko{color:#9c4a12}
+.zo{padding:10px 14px;box-shadow:0 -1px var(--b)}
+.zo small{display:block;color:var(--d);font-size:12.5px}
+.zo progress{margin:8px 0 2px}
+.zn{width:100%;border:0;background:none;padding:2px 0;font-weight:650;text-overflow:ellipsis;border-radius:4px}
+.za{display:flex;gap:6px;margin:6px 0 0 -10px}
+.za button{padding:0 10px;font-size:14px;font-weight:600;color:var(--o)}
+.za .zx{margin-left:auto;margin-right:-10px;color:#9c3a1a}
+.hc{margin-top:8px;box-shadow:none;padding:6px 2px}
+#cadre{position:absolute;left:22px;right:22px;top:70px;bottom:260px;border:3px solid #24573f;border-radius:10px;box-shadow:0 0 0 2px #fff,0 0 0 200vmax #1d2b2547;pointer-events:none}
+#garder{position:absolute;left:10px;right:10px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:460px;margin:auto;background:#fff;border-radius:20px;box-shadow:0 2px 14px #0003;padding:12px 14px;z-index:1}
+#garder p{font-size:14px;margin:0 0 6px}
+#garder .f{padding:4px 0;box-shadow:none}
+#garder .deux{padding:4px 0 0}
+#garder .ch2{flex:none;width:auto;padding:0 20px;min-height:50px}
+#garder .go{flex:1}
+#garder .go:disabled{opacity:.5}
+@media (min-width:900px){#cadre{left:22%;right:22%}}

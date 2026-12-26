@@ -39,7 +39,7 @@
       let f;
       for (let essai = 0; ; essai++) {
         try { const x = await fetch(u, { signal }); if (!x.ok) throw new Error('IGN ' + x.status); f = (await x.json()).features; break; }
-        catch (e) { if (e.name === 'AbortError' || essai > 1) throw e; await new Promise(k => setTimeout(k, 800 * (essai + 1))); }
+        catch (e) { if (e.name === 'AbortError' || essai > 1 || root.navigator?.onLine === false) throw e; await new Promise(k => setTimeout(k, 800 * (essai + 1))); }
       }
       r = r.concat(alleger(f));
       if (f.length < 5000) break;
@@ -385,13 +385,17 @@
   const emprise = o => (o.rayon || 0) + o.km * 1000 / (o.km <= 25 ? 3 : o.km <= 50 ? 3.8 : 4.6) + 400;
 
   async function charger(o, suivi = () => {}, signal, sources = {}) {
-    const demi = emprise(o), l = tuiles(o.centre, demi), ign = sources.ign || lireIGN, osmF = sources.osm || lireOSM, res = []; let fait = 0, i = 0;
+    const demi = emprise(o), l = tuiles(o.centre, demi), ign = sources.ign || lireIGN, osmF = sources.osm || lireOSM, res = []; let fait = 0, i = 0, manquants = 0, panne = null;
     const dx = demi / (M * Math.cos(o.centre[1] * RAD)), dy = demi / M;
     const limite = signal && AbortSignal.any ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : signal, osmP = osmF([o.centre[0] - dx, o.centre[1] - dy, o.centre[0] + dx, o.centre[1] + dy].map(v => +v.toFixed(4)), limite).catch(e => { if (e.name === 'AbortError' && signal?.aborted) throw e; return null; });
     osmP.catch(() => {});
-    await Promise.all(Array.from({ length: 5 }, async () => { while (i < l.length) { const t = l[i++]; res.push(await ign(t, signal)); suivi('Chargement des chemins', ++fait / l.length); } }));
+    await Promise.all(Array.from({ length: 5 }, async () => { while (i < l.length) { const t = l[i++]; 
+      // Sans réseau, on cherche avec les chemins enregistrés, à condition d'avoir ceux du départ
+      try { res.push(await ign(t, signal)); } catch (e) { if (e.name === 'AbortError' || (o.centre[0] >= t.b[0] && o.centre[0] <= t.b[2] && o.centre[1] >= t.b[1] && o.centre[1] <= t.b[3])) throw e; manquants++; panne = e; }
+      suivi('Chargement des chemins', ++fait / l.length); } }));
+    if (manquants > l.length * .7) throw panne;
     const osm = await osmP, gps = sources.gps ? await sources.gps().catch(() => null) : null;
-    return { graphe: construire(res.flat(), osm, gps, o.centre, sources.connu), osm: !!osm, tuiles: l.length };
+    return { graphe: construire(res.flat(), osm, gps, o.centre, sources.connu), osm: !!osm, tuiles: l.length, manquants };
   }
   root.Parcours = { dejaCouru, carre, charger, calculer, construire, cotes, tuiles, emprise, lireIGN, lireOSM, voieOSM, alleger, dist, NIVEAUX };
 })(typeof self !== 'undefined' ? self : globalThis);

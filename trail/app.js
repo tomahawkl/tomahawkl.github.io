@@ -10,7 +10,7 @@
   const NIV = [['frequente', 'Fréquenté', '#0f7a4d'], ['balise', 'Balisé', '#4aa36b'], ['connu', 'Connu', '#d9b13b'], ['a_verifier', 'À vérifier', '#d4551f']];
 
   // ---------- Réglages, gardés sur l'appareil ----------
-  const DEFAUT = { nom: 'Saint-Dié-des-Vosges', centre: [6.9497, 48.2889], rayon: 3, autour: 3, sport: 'trail', km: 12, dmin: 200, dmax: 400, route: 10, tech: false, seance: false, ech: 20, nbc: 2, lmin: 300, lmax: 500, pmin: 10, pmax: 15, ret: 15, rep: true, allure: 6.5, style: 'nature', inedit: true, traces: false, carres: false, exig: { seance: 1, distance: 1, dplus: 1, route: 1 }, leger: navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '') };
+  const DEFAUT = { nom: 'Saint-Dié-des-Vosges', centre: [6.9497, 48.2889], rayon: 3, autour: 3, sport: 'trail', km: 12, dmin: 200, dmax: 400, route: 10, tech: false, seance: false, ech: 20, nbc: 2, lmin: 300, lmax: 500, pmin: 10, pmax: 15, ret: 15, rep: true, allure: 6.5, style: 'nature', inedit: true, traces: false, carres: false, exig: { seance: 1, distance: 1, dplus: 1, route: 1 }, garderCarte: false, leger: navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '') };
   let E = structuredClone(DEFAUT);
   try { const s = JSON.parse(localStorage.getItem('trail-reglages')); if (s) E = { ...E, ...s, exig: { ...E.exig, ...s.exig } }; } catch { /* réglages illisibles : valeurs par défaut */ }
   const garder = () => { try { localStorage.setItem('trail-reglages', JSON.stringify(E)); } catch { /* stockage refusé */ } };
@@ -42,8 +42,8 @@
   let vise = false, scene = null, res = [], sel = -1, tous = false;
   const info = t => { V('etatCarte').textContent = t; V('etatCarte').hidden = !t; };
   const boite = (c, m) => { const y = m / M, x = y / Math.cos(c[1] * Math.PI / 180); return [c[0] - x, c[1] - y, c[0] + x, c[1] + y]; };
-  try { scene = Scene3D.creer(V('vue'), { style: E.style, leger: E.leger, centre: E.centre, bas: () => cache(), surFond: t => info(t), surTrace: d => document.querySelector('#detail article')?.viser(d), surCap: a => { $('#nord svg').style.transform = `rotate(${a}rad)`; }, surChoix: i => choisir(i), surPoint: p => { if (vise) scene.viser(p); else if (document.body.dataset.o === 'r') poserPoint(p); } }); } catch (e) { console.warn(e); info('La carte 3D ne démarre pas sur ce navigateur. La recherche fonctionne quand même.'); }
-  const montrer = async b => { if (!scene) return; try { await scene.secteur(b, info); } catch (e) { info(/France/.test(e.message) ? e.message : 'Carte indisponible : vérifie le réseau.'); } };
+  try { scene = Scene3D.creer(V('vue'), { style: E.style, leger: E.leger, centre: E.centre, bas: () => cache(), surFond: t => info(t), surCadre: () => peser(), surTrace: d => document.querySelector('#detail article')?.viser(d), surCap: a => { $('#nord svg').style.transform = `rotate(${a}rad)`; }, surChoix: i => choisir(i), surPoint: p => { if (vise) scene.viser(p); else if (document.body.dataset.o === 'r') poserPoint(p); } }); } catch (e) { console.warn(e); info('La carte 3D ne démarre pas sur ce navigateur. La recherche fonctionne quand même.'); }
+  const montrer = async (b, entier) => { if (!scene) return; try { await scene.secteur(b, info, entier); } catch (e) { info(/France/.test(e.message) ? e.message : 'Carte indisponible : vérifie le réseau.'); } };
   // exact : une adresse numérotée, ma position ou un point posé à la main font partir le parcours de là, pas des environs
   async function partir(c, nom, precis, exact) {
     c = c.map(v => +v.toFixed(5)); change({ centre: c, nom, ...(exact ? { autour: E.rayon || E.autour, rayon: 0 } : { rayon: E.rayon || E.autour || 3 }) }); V('lieu').value = nom; scene?.depart(c); if (haut === 2) poser(1, false);
@@ -68,7 +68,7 @@
   V('grand').onclick = () => { if (document.body.classList.contains('grand')) history.back(); else { history.pushState({ grand: 1 }, ''); grand(true); } };
   addEventListener('popstate', e => grand(!!e.state?.grand)); // le bouton retour d'Android réduit la carte
   if (history.state?.grand) history.replaceState(null, '');
-  addEventListener('keydown', e => { if (e.key === 'Escape' && vise) return viser(false); if (e.key === 'Escape' && document.body.classList.contains('grand')) history.back(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && vise) return viser(false); if (e.key === 'Escape' && !V('garder').hidden) return cadrerZone(false); if (e.key === 'Escape' && document.body.classList.contains('grand')) history.back(); });
   const voisin = d => { const n = visibles().length, i = visibles().findIndex(p => p.n === sel); if (n) choisir(i < 0 ? (d > 0 ? 0 : n - 1) : (i + d + n) % n); };
   V('prec').onclick = () => voisin(-1); V('suiv').onclick = () => voisin(1); V('fiches').onclick = () => { onglet('p'); history.back(); };
   function vider() { V('versP').hidden = true; res = []; sel = -1; scene?.parcours([]); V('liste').replaceChildren(); V('detail').replaceChildren(); V('vol').hidden = true; V('entete').hidden = V('resume').hidden = false; V('titre').textContent = 'Parcours'; V('resume').textContent = 'Choisis tes réglages, puis lance la recherche.'; }
@@ -130,13 +130,13 @@
     e.preventDefault(); if (V('go').disabled) return; document.activeElement?.blur(); let d; try { d = demande(); erreur(''); } catch (t) { return erreur(String(t)); }
     vider(); V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=17'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=18'); }
     ouvrier.onerror = () => { ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return;
       if (data.type === 'suivi') { $('progress').value = data.texte.startsWith('Chargement') ? data.part * .5 : .5 + data.part * .5; V('etape').textContent = data.texte; return; }
       if (data.type === 'erreur') return rate(data.message);
-      attendre(false); res = data.parcours.map((p, i) => ({ ...p, n: i + 1, couleur: COULEURS[i % 15], balisage: data.balisage, d: d, nom: d.nom }));
+      attendre(false); res = data.parcours.map((p, i) => ({ ...p, n: i + 1, couleur: COULEURS[i % 15], balisage: data.balisage, partiel: data.partiel, d: d, nom: d.nom }));
       res.forEach(p => { p.hors = p.manque.some(m => E.exig[critere(m)] === 2); }); tous = res.every(p => p.hors);
       lister(); V('versP').hidden = false;
       const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const p of res) for (const q of p.pts) { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); }
@@ -153,7 +153,7 @@
   const duree = p => { const m = Math.round((p.km + p.plus / 100) * E.allure / 5) * 5; return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); };
   function lister() {
     const l = visibles(), c = res.length - res.filter(p => !p.hors).length, ok = l.filter(p => !p.manque.length).length;
-    V('entete').hidden = V('resume').hidden = false; V('titre').textContent = `${l.length} parcours`; V('resume').textContent = tous && c === res.length ? "Aucun ne respecte tout ce que tu exiges. Voici les plus proches." : `${!ok ? 'Aucun ne respecte' : ok > 1 ? ok + ' respectent' : '1 respecte'} toute ta demande. Appuie sur un parcours pour le voir.`;
+    V('entete').hidden = V('resume').hidden = false; V('titre').textContent = `${l.length} parcours`; V('resume').textContent = tous && c === res.length ? "Aucun ne respecte tout ce que tu exiges. Voici les plus proches." : `${!ok ? 'Aucun ne respecte' : ok > 1 ? ok + ' respectent' : '1 respecte'} toute ta demande. Appuie sur un parcours pour le voir.`; if (res[0]?.garde) V('resume').textContent = 'Parcours enregistré sur cet appareil.'; else if (res[0]?.partiel) V('resume').textContent += ' Réseau absent ou incomplet : recherche limitée aux chemins enregistrés.';
     const ampl = Math.max(120, ...l.map(p => { const r = p.relief ||= relief(p); return r.z - r.a; }));
     V('liste').replaceChildren(...l.map((p) => {
       const b = document.createElement('button'); b.className = 'k'; b.style.setProperty('--c', p.couleur); b.dataset.n = p.n;
@@ -217,13 +217,15 @@
       <div class="cadre"><svg class="profil" viewBox="0 0 360 146" role="img" aria-label="Profil, de ${fr(a)} à ${fr(z)} mètres d'altitude"><g class="gr">${grille}</g>${bandes(r, 150, X, Y, B)}${cotes.map((b, i) => `<rect x="${X(cum[b.debut])}" y="2" width="${Math.max(3, X(cum[b.fin]) - X(cum[b.debut]))}" height="4" rx="2" fill="#1d2b25"/>`).join('')}<g class="cur" visibility="hidden"><line y1="${HT - 6}" y2="${B}"/><circle r="4"/></g></svg>
       <p class="lu">De ${fr(a)} à ${fr(z)} m. Glisse sur le profil ou touche le tracé pour te repérer.</p><div class="deux ici"${p.decale ? '' : ' hidden'}><button class="ch2 orig"${p.decale ? '' : ' hidden'}>Départ d'origine</button><button class="ch2 part" hidden>Partir de ce point</button></div><ul class="leg">${PENTES.map(([, c, t]) => `<li><i style="background:${c}"></i>${t}</li>`).join('')}</ul></div>
       <div class="acts"><button class="inv"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h15M15 5l4 4-4 4M20 16H5M9 12.500l-4 3.500 4 4"/></svg>Inverser</button><a class="go gpx" ><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Télécharger le GPX</a></div>
+      ${Hors.possible() ? `<label class="f c hc"><span>Garder la carte hors réseau<small></small></span><input type="checkbox"${E.garderCarte ? ' checked' : ''}></label>` : ''}
       ${cotes.length ? `<h2>Déroulé</h2><ul class="blocs">${p.blocs.map(b => `<li><span>${b.nom === 'cote' ? (p.inverse ? 'Descente ' : 'Côte ') + ++nc : BLOC[b.nom]}</span><strong>${b.nom === 'cote' ? `${fr(b.l)} m à ${fr(b.p * 100)} %` : `${fr(b.long / 1000, 1)} km, ${fr(b.plus)} m D+`}</strong></li>`).join('')}</ul>` : ''}
       ${p.inedit == null ? '' : `<h2>Nouveauté</h2><div class="barre"><i style="background:#24573f;width:${p.inedit * 100}%"></i><i style="background:#b9a5e6;width:${100 - p.inedit * 100}%"></i></div><ul class="leg"><li><i style="background:#24573f"></i>Inédit ${fr(p.inedit * 100)} %</li><li><i style="background:#b9a5e6"></i>Déjà couru ${fr(100 - p.inedit * 100)} %</li><li>${p.carres || 'Aucun'} nouveau${p.carres > 1 ? 'x' : ''} carré${p.carres > 1 ? 's' : ''}</li></ul>`}
       <h2>Terrain</h2><div class="barre">${[['#8a5a2b', p.sentier], ['#d9bd86', p.chemin], ['#787068', p.route]].map(([c, v]) => `<i style="background:${c};width:${v * 100}%"></i>`).join('')}</div><ul class="leg"><li><i style="background:#8a5a2b"></i>Sentier ${fr(p.sentier * 100)} %</li><li><i style="background:#d9bd86"></i>Chemin ${fr(p.chemin * 100)} %</li><li><i style="background:#787068"></i>Route ${fr(p.route * 100)} %</li></ul>
       ${som > .02 ? `<h2>Confiance dans les sentiers et chemins</h2>${p.balisage ? `<div class="barre">${conf.map(([, c, v]) => `<i style="background:${c};width:${v / som * 100}%"></i>`).join('')}</div><ul class="leg">${conf.map(([n, c, v]) => `<li><i style="background:${c}"></i>${n} ${fr(v / som * 100)} %</li>`).join('')}</ul><p class="p">Indice d'après deux cartes et le balisage. Il ne garantit pas qu'un chemin est ouvert.</p>` : '<p class="p">Balisage indisponible pour cette recherche : confiance non évaluée.</p>'}` : ''}
       <h2>Les autres parcours</h2>`;
     V('detail').replaceChildren(e); $('main').scrollTop = 0; V('entete').hidden = V('resume').hidden = true;
-    const g = e.querySelector('.gpx'); g.href = URL.createObjectURL(new Blob([gpx(p)], { type: 'application/gpx+xml' })); g.download = `${E.nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').slice(0, 24).replace(/-$/, '')}-${Math.round(p.km)}km-${Math.round(p.plus)}m-${p.n}${p.inverse ? '-inverse' : ''}${p.decale ? '-depart' : ''}.gpx`;
+    const g = e.querySelector('.gpx'); g.href = URL.createObjectURL(new Blob([gpx(p)], { type: 'application/gpx+xml' })); g.download = `${p.nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').slice(0, 24).replace(/-$/, '')}-${Math.round(p.km)}km-${Math.round(p.plus)}m-${p.n}${p.inverse ? '-inverse' : ''}${p.decale ? '-depart' : ''}.gpx`;
+    lierCarte(e, p);
     e.querySelector('.av').onclick = () => voisin(-1); e.querySelector('.ap').onclick = () => voisin(1);
     e.querySelector('.inv').onclick = () => inverser(p);
     e.querySelector('.rt').onclick = () => { sel = -1; V('vol').hidden = true; V('detail').replaceChildren(); lister(); scene?.choisir(-1); };
@@ -235,9 +237,69 @@
   }
   const xml = s => s.replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]);
   function gpx(p) {
-    const n = xml(`${E.nom} ${fr(p.km, 1)} km ${Math.round(p.plus)} m`), pts = p.pts.filter((q, i, a) => !i || i === a.length - 1 || q[0] !== a[i - 1][0] || q[1] !== a[i - 1][1]);
+    const n = xml(`${p.nom} ${fr(p.km, 1)} km ${Math.round(p.plus)} m`), pts = p.pts.filter((q, i, a) => !i || i === a.length - 1 || q[0] !== a[i - 1][0] || q[1] !== a[i - 1][1]);
     return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Traces trail" xmlns="http://www.topografix.com/GPX/1/1">\n<metadata><name>${n}</name></metadata>\n<trk><name>${n}</name><trkseg>\n${pts.map(q => `<trkpt lat="${q[1]}" lon="${q[0]}"><ele>${q[2].toFixed(1)}</ele></trkpt>`).join('\n')}\n</trkseg></trk>\n</gpx>\n`;
   }
+
+  // ---------- Cartes hors réseau ----------
+  const mo = o => o < 1048576 * .95 ? Math.max(1, Math.round(o / 1024)) + ' Ko' : fr(o / 1048576, o < 10485760 ? 1 : 0) + ' Mo', LIMITE = 250 * 1048576;
+  const signe = p => [Math.round(p.km * 1000), ...p.pts[0].slice(0, 2), ...p.pts[p.pts.length >> 1].slice(0, 2)].join('_'), encours = new Map(); let zones = [], reveil = null;
+  const zoneDe = p => zones.find(z => z.type === 'parcours' && z.signe === signe(p));
+  async function telecharger(z, neuf) {
+    if (encours.has(z.id)) return; const ctrl = new AbortController(), t = { ctrl, part: 0 }; encours.set(z.id, t); erreurZone = ''; reveil ||= navigator.wakeLock?.request('screen').catch(() => null) || null;
+    try { const p = Hors.enregistrer(z, { signal: ctrl.signal, neuf, debut: relire, suivi: v => { t.part = v; avancer(z.id, v); } }); if (!await p && !ctrl.signal.aborted) erreurZone = neuf ? "Actualisation impossible pour l'instant : l'ancienne carte est gardée." : 'Téléchargement incomplet : touche Reprendre quand le réseau est bon.'; }
+    catch (e) { console.warn(e); erreurZone = e.message === 'place' ? "Plus assez de place sur l'appareil : supprime une carte ou libère de l'espace." : 'Téléchargement interrompu : touche Reprendre.'; }
+    encours.delete(z.id); if (!encours.size) { reveil?.then?.(r => r?.release()).catch(() => {}); reveil = null; } await relire();
+  }
+  let erreurZone = '';
+  async function relire() { zones = await Hors.lister(); peindreZones(); const e = $('#detail article'); e?.carte?.(); }
+  const avancer = (id, v) => { const l = $(`#hoListe [data-id="${id}"]`); if (l) { const b = l.querySelector('progress'); if (b) b.value = v; const s = l.querySelector('small'); if (s && encours.has(id)) s.textContent = `Téléchargement ${Math.floor(v * 100)} %`; } $('#detail article')?.carte?.(); };
+  function peindreZones() {
+    if (!Hors.possible()) { V('hoEtat').textContent = 'Ce navigateur ne permet pas de garder des cartes.'; V('hoPlus').hidden = true; return; }
+    const total = zones.reduce((s, z) => s + (z.octets || 0), 0); V('hoEtat').classList.toggle('ko', !!erreurZone);
+    V('hoEtat').textContent = erreurZone || (zones.length ? `${zones.length} carte${zones.length > 1 ? 's' : ''}, ${mo(total)} sur cet appareil.` : "Aucune carte gardée. Enregistre un secteur, ou coche l'option en téléchargeant un GPX : tout marchera sans réseau.");
+    V('hoListe').replaceChildren(...zones.map(z => {
+      const d = document.createElement('div'), t = encours.get(z.id); d.className = 'zo'; d.dataset.id = z.id;
+      d.innerHTML = `<input class="zn" value="${xml(z.nom)}" maxlength="60" aria-label="Nom de la carte"><small>${t ? `Téléchargement ${Math.floor(t.part * 100)} %` : `${z.fini ? '' : 'Incomplet, '}${mo(z.octets)}${z.type === 'parcours' ? ', avec le parcours' : ''}${z.photo ? ', avec la photo' : ''}, le ${new Date(z.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}`}</small>${t ? `<progress max="1" value="${t.part}"></progress>` : ''}<div class="za">${t ? '<button type="button" class="zs">Arrêter</button>' : `<button type="button" class="zv">Voir</button><button type="button" class="zm">${z.fini ? 'Actualiser' : 'Reprendre'}</button><button type="button" class="zx">Supprimer</button>`}</div>`;
+      const q = s => d.querySelector(s), n = q('.zn'); n.onchange = async () => { const v = n.value.trim() || z.nom; n.value = v; await Hors.renommer(z.id, v); z.nom = v; }; n.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); n.blur(); } };
+      if (t) { q('.zs').onclick = () => t.ctrl.abort(); return d; }
+      q('.zv').onclick = () => voirZone(z); q('.zm').onclick = () => telecharger(z, z.fini);
+      q('.zx').onclick = async e => { const b = e.currentTarget; if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Confirmer'; setTimeout(() => { delete b.dataset.s; b.textContent = 'Supprimer'; }, 4000); return; } erreurZone = ''; await Hors.supprimer(z.id); if (z.type === 'parcours') await Cache.oublier('zone-p:' + z.id); relire(); };
+      return d;
+    }));
+  }
+  async function voirZone(z) {
+    if (z.type === 'parcours') { const p = await Cache.lire('zone-p:' + z.id); if (p) { id++; vider(); res = [{ ...p, n: 1, garde: true, hors: false }]; tous = true; lister(); V('versP').hidden = false; dessiner(); choisir(0); return; } }
+    vider(); poser(0, false); await montrer(z.b, true);
+  }
+  // Option sous le bouton GPX
+  function lierCarte(e, p) {
+    const l = e.querySelector('.hc'); if (!l) return; const c = l.querySelector('input'), t = l.querySelector('small'), z = { b: Hors.autour(p.pts, 1200), pts: p.pts.map(q => [q[0], q[1]]), photo: E.style === 'satellite' }, poids = mo(Hors.estimer(z).octets);
+    e.carte = () => { const g = zoneDe(p), a = g && encours.get(g.id); c.disabled = !!g; if (g) c.checked = true; t.textContent = a ? `Téléchargement ${Math.floor(a.part * 100)} %` : g ? g.fini ? `Gardée, ${mo(g.octets)}. À gérer dans les réglages.` : 'Incomplète : à reprendre dans les réglages.' : `Au téléchargement du GPX, environ ${poids}${z.photo ? ' avec la photo' : ''}`; if (!g && !c.matches(':focus')) c.checked = E.garderCarte; }; e.carte();
+    c.onchange = () => { change({ garderCarte: c.checked }); };
+    e.querySelector('.gpx').addEventListener('click', async () => {
+      if (!c.checked || zoneDe(p)) return; const n = { ...z, id: 'p' + Date.now(), type: 'parcours', signe: signe(p), nom: `${p.nom.replace(/^Près de /, '').slice(0, 34)}, ${fr(p.km, 1)} km` };
+      const { ens, relief, ...copie } = p; await Cache.poser('zone-p:' + n.id, copie); telecharger(n);
+    });
+  }
+  // Secteur au choix : le cadre à l'écran délimite ce qui sera gardé
+  let pesee = 0, zoneVue = null;
+  function peser() {
+    clearTimeout(pesee); pesee = setTimeout(() => {
+      if (V('garder').hidden) return; const b = scene.zone(V('cadre').getBoundingClientRect()), km = (b[2] - b[0]) * 111.195 * Math.cos(b[1] * Math.PI / 180), kmH = (b[3] - b[1]) * 111.195, trop = km * kmH > 6000; zoneVue = { b, photo: V('gaPhoto').checked };
+      const o = trop ? Infinity : Hors.estimer(zoneVue).octets; V('gaOui').disabled = o > LIMITE; V('gaPoids').innerHTML = o > LIMITE ? `<b>${fr(km)} km sur ${fr(kmH)}</b> : trop grand, zoome un peu.` : `<b>${fr(km, km < 10 ? 1 : 0)} km sur ${fr(kmH, kmH < 10 ? 1 : 0)}</b>, environ <b>${mo(o)}</b>. Tu pourras y chercher des parcours sans réseau.`;
+    }, 120);
+  }
+  function cadrerZone(o) { document.body.classList.toggle('vise', o); V('cadre').hidden = V('garder').hidden = !o; if (o) { V('styles').hidden = true; V('dessus').setAttribute('aria-pressed', false); V('gaPoids').textContent = 'Calcul du poids'; V('gaOui').disabled = true; V('cadre').style.bottom = V('garder').offsetHeight + 40 + 'px'; } scene.cadrer(o, zones); if (o) peser(); }
+  V('hoPlus').onclick = () => { if (scene?.etat) cadrerZone(true); else erreur("La carte n'est pas encore prête."); };
+  V('gaNon').onclick = () => cadrerZone(false); V('gaPhoto').onchange = peser;
+  V('gaOui').onclick = async () => {
+    const z = { ...zoneVue, id: 's' + Date.now(), type: 'secteur', nom: 'Secteur' }, c = [(z.b[0] + z.b[2]) / 2, (z.b[1] + z.b[3]) / 2]; cadrerZone(false);
+    // La commune au centre donne son nom au secteur
+    try { const f = (await (await fetch(`https://data.geopf.fr/geocodage/reverse?index=address&limit=1&lon=${c[0]}&lat=${c[1]}`, { signal: AbortSignal.timeout(4000) })).json()).features?.[0]; if (f?.properties.city) z.nom = 'Secteur de ' + f.properties.city; } catch { /* nom par défaut */ }
+    telecharger(z);
+  };
+  navigator.serviceWorker?.register('sw.js').catch(e => console.warn(e));
 
   // ---------- Historique Statshunters ----------
   let histo = null, cle = null; try { cle = localStorage.getItem('trail-cle'); } catch { /* stockage refusé */ }
@@ -275,6 +337,6 @@
   V('dessus').onclick = e => { const o = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', o); scene?.dessus(o); };
   V('vol').onclick = () => scene?.survoler(o => V('vol').setAttribute('aria-pressed', o));
 
-  peindre(); onglet('r'); vider(); poser(1, false); scene?.style(E.style); scene?.alleger(E.leger); scene?.depart(E.centre); montrer(boite(E.centre, 5000)); lireH();
+  peindre(); onglet('r'); vider(); poser(1, false); scene?.style(E.style); scene?.alleger(E.leger); scene?.depart(E.centre); montrer(boite(E.centre, 5000)); lireH(); relire();
   self.__trail = { get etat() { return { scene: scene?.etat, n: res.length }; }, get parcours() { return res; }, get carte() { return scene; } };
 })();
