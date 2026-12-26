@@ -103,13 +103,24 @@ carte.addControl(new L.AttributionControl({ compact: true }), 'top-left');
 self.__essai = { carte, etat };
 const dire = t => { V('etat').innerHTML = t; };
 let histo = '';
-const resume = () => dire(`${etat.ips ? `Fluidité : <b>${etat.ips} images par seconde</b>. ` : ''}${carte.getZoom() < 13.2 ? 'Zoome pour voir les arbres et les maisons.' : 'Deux doigts pour zoomer, tourner et incliner.'}${histo}`);
+const resume = () => dire(`${carte.getZoom() < 13.2 ? 'Zoome pour voir les arbres et les maisons.' : 'Deux doigts pour zoomer, tourner et incliner.'}${histo}`);
 carte.on('error', e => { etat.erreurs++; console.warn(e.error?.message || e); });
 carte.once('load', resume);
 // Une couche dessinée par nos soins ne peut pas figurer dans le style : on l'ajoute une fois celui-ci chargé
 carte.on('style.load', () => { if (P[nom].arbres && !carte.getLayer('arbres')) carte.addLayer(arbres(P[nom]), 'n-rues'); });
-// Mesure de fluidité pendant les mouvements
-let t0 = 0, n = 0; carte.on('movestart', () => { t0 = performance.now(); n = 0; }); carte.on('render', () => n++); carte.on('moveend', () => { const d = performance.now() - t0; if (d > 600 && n > 5) etat.ips = Math.round(n * 1000 / d); resume(); });
+carte.on('moveend', () => { if (!mesure) resume(); });
+// Mesure de fluidité : la carte va au départ en 3D, attend d'être chargée, puis fait un tour complet
+let mesure = false;
+const calme = ms => new Promise(ok => { const f = setTimeout(ok, ms); carte.once('idle', () => { clearTimeout(f); ok(); }); carte.triggerRepaint(); });
+V('mesurer').onclick = async () => {
+  if (mesure) return; mesure = true; const b = V('mesurer'), r = V('resultat'); b.disabled = true; r.hidden = true; b.textContent = 'Chargement du décor'; dire('Ne touche pas à la carte pendant la mesure.');
+  carte.jumpTo({ center: depart, zoom: 14.3, pitch: 62, bearing: -25 }); await calme(20000); await new Promise(ok => setTimeout(ok, 1500));
+  b.textContent = 'Mesure en cours'; const D = []; let a = 0; const image = () => { const t = performance.now(); if (a) D.push(t - a); a = t; }; carte.on('render', image);
+  await new Promise(ok => { carte.once('moveend', ok); carte.easeTo({ bearing: 335, duration: 8000, easing: t => t, essential: true }); }); carte.off('render', image);
+  const total = D.reduce((x, y) => x + y, 0), lent = [...D].sort((x, y) => y - x)[Math.floor(D.length * .05)]; etat.ips = Math.round(D.length * 1000 / total);
+  r.innerHTML = `<b>${etat.ips}</b><span>images par seconde<br>${etat.ips >= 30 ? 'Fluide' : etat.ips >= 20 ? 'Correct, à alléger un peu' : 'Trop lent, à alléger'}. Dans les moments lents : ${Math.round(1000 / lent)}</span>`; r.hidden = false;
+  b.disabled = false; b.textContent = 'Mesurer à nouveau'; mesure = false; resume();
+};
 carte.on('rotate', () => { V('nord').firstElementChild.style.transform = `rotate(${-carte.getBearing()}deg)`; });
 carte.on('pitch', () => { V('incl').textContent = carte.getPitch() > 20 ? '2D' : '3D'; });
 V('nord').onclick = () => carte.easeTo({ bearing: 0 });
