@@ -26,7 +26,7 @@
     let d = null, max = 0, sur = false, t0 = 0, ancre = null, prem = null, marche = null, loin = 0, hors = false, envers = 0;
     return {
       L, plus, cap, point, virages,
-      reprendre: v => { d = max = v; sur = true; t0 = 0; },
+      reprendre: (v, t = 0) => { d = max = v; sur = true; t0 = t; }, // t : heure du dernier point connu, pour ne pas chercher trop loin
       avancer({ p, precision = 10, t = Date.now(), cap: capGps = null, vitesse = null }) {
         const q = xy(p); prem ||= q; ancre ||= q; const bouge = Math.hypot(q[0] - ancre[0], q[1] - ancre[1]); if (bouge > Math.max(18, precision)) { marche = (Math.atan2(q[0] - ancre[0], q[1] - ancre[1]) / RAD + 360) % 360; ancre = q; } if (vitesse > .8 && capGps != null && isFinite(capGps)) marche = capGps;
         const flou = precision > 80, seuil = Math.max(35, Math.min(60, precision) * 1.3), dt = t0 ? Math.max(0, (t - t0) / 1000) : sur ? 3600 : 0; t0 = t; let r;

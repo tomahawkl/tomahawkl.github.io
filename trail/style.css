@@ -217,3 +217,5 @@ body:not(.grand)[data-p='2'] #vol{visibility:visible}
 #suivi .deux{flex-wrap:wrap}
 #suivi #suStop{flex:0 1 110px}
 #suivi #suCentre{order:-1;flex:1 0 100%}
+#suivi.choix .alertes{display:none}
+.rs{margin-top:10px}
