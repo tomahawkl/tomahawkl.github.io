@@ -15,7 +15,7 @@
   const polys = g => !g ? [] : g.type === 'MultiPolygon' ? g.coordinates : g.type === 'Polygon' ? [g.coordinates] : [];
   const lignes = g => !g ? [] : g.type === 'MultiLineString' ? g.coordinates : g.type === 'LineString' ? [g.coordinates] : [];
 
-  function creer(boite, { surChoix, surPoint, surCap = () => {} }) {
+  function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26 }) {
     let ST = STYLES.nature;
     const cv = boite.querySelector('canvas'), noms = boite.querySelector('.noms');
     const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -23,7 +23,7 @@
     const sc = new T.Scene(); sc.background = new T.Color(ST.ciel); sc.fog = new T.Fog(ST.brume, 1, 2);
     const cam = new T.PerspectiveCamera(42, 1, 20, 90000);
     const hemi = new T.HemisphereLight('#ffffff', '#8c9a78', 2.1); sc.add(hemi); const so = new T.DirectionalLight('#fff1d6', 1.7); so.position.set(-3000, 4500, -2500); sc.add(so);
-    let cap = 99, S = null, leger = false, R = [], sel = -1, etiq = [], jeton = 0, vol = null, garde = false, posee = null, actif = true;
+    let libre = false, cap = 99, S = null, leger = false, R = [], sel = -1, etiq = [], jeton = 0, vol = null, garde = false, posee = null, actif = true;
     const O = new T.Object3D(), vent = { value: 0 };
     const v = { t: new T.Vector3(), az: -.5, el: .7, d: 9000 }, but = { t: new T.Vector3(), az: -.5, el: .7, d: 9000 };
     const gP = new T.Group(); sc.add(gP);
@@ -166,13 +166,13 @@
     // Recule jusqu'à ce que tout le tracé tienne à l'écran, hors bandeau du bas
     const essai = new T.PerspectiveCamera(42, 1, 20, 90000);
     function cadrer(r, tout) {
-      if (!S) return; vol = null; surVol(false);
-      const P = r ? r.pts : !tout && R.length ? R.flatMap(q => q.pts) : null, b = new T.Box3(), w = boite.clientWidth || 1, H = boite.clientHeight || 1, bas = document.body.classList.contains('grand') ? 110 : 26;
+      if (!S) return; vol = null; surVol(false); libre = false;
+      const P = r ? r.pts : !tout && R.length ? R.flatMap(q => q.pts) : null, b = new T.Box3(), w = boite.clientWidth || 1, H = boite.clientHeight || 1, cache = Math.min(H * .7, bas());
       if (P) b.setFromPoints(P); else b.set(new T.Vector3(-S.W * .32, 0, -S.H * .32), new T.Vector3(S.W * .32, (S.max - S.min) * EX * .5, S.H * .32));
       b.getCenter(but.t); const pts = P ? P.filter((_, i) => i % 6 === 0) : [0, 1, 2, 3].map(i => new T.Vector3(i & 1 ? b.max.x : b.min.x, b.min.y, i & 2 ? b.max.z : b.min.z)), q = new T.Vector3();
       essai.aspect = w / H; essai.updateProjectionMatrix();
       const mesure = d => { essai.position.set(but.t.x + Math.sin(but.az) * Math.cos(but.el) * d, but.t.y + Math.sin(but.el) * d, but.t.z + Math.cos(but.az) * Math.cos(but.el) * d); essai.lookAt(but.t); essai.updateMatrixWorld(); const m = [1, 1, -1, -1]; for (const k of pts) { q.copy(k).project(essai); if (q.z > 1) return null; m[0] = Math.min(m[0], q.x); m[1] = Math.min(m[1], q.y); m[2] = Math.max(m[2], q.x); m[3] = Math.max(m[3], q.y); } return m; };
-      const y0 = -1 + 2 * bas / H, y1 = 1 - 2 * 24 / H, x0 = -1 + 2 * 14 / w, x1 = 1 - 2 * 64 / w; let d = 1200;
+      const y0 = -1 + 2 * cache / H, y1 = 1 - 2 * 24 / H, x0 = -1 + 2 * 14 / w, x1 = 1 - 2 * 64 / w; let d = 1200;
       // Quelques passes : recentrer, puis ajuster la distance
       for (let k = 0; k < 4; k++) {
         for (d = 1200; d < lim(); d *= 1.06) { const m = mesure(d); if (m && m[2] - m[0] < x1 - x0 && m[3] - m[1] < y1 - y0) break; }
@@ -186,7 +186,7 @@
     const doigts = new Map(); let ec = 0, an = 0; // écart et angle entre les deux doigts
     const tourner = (a, e) => { but.az += a; but.el = Math.max(.16, Math.min(1.54, but.el + e)); };
     const glisse = (dx, dy) => { dy /= Math.max(.35, Math.sin(but.el)); const k = v.d / cv.clientHeight * .8, c = Math.cos(but.az), s = Math.sin(but.az); but.t.x = Math.max(-S.W / 2, Math.min(S.W / 2, but.t.x - (dx * c + dy * s) * k)); but.t.z = Math.max(-S.H / 2, Math.min(S.H / 2, but.t.z - (-dx * s + dy * c) * k)); };
-    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); doigts.set(e.pointerId, [e.clientX, e.clientY, e.clientX, e.clientY, doigts.size]); if (vol) { vol = null; surVol(false); } ec = 0; if (doigts.size === 2) { const [a, b] = [...doigts.values()]; ec = Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])); an = Math.atan2(b[1] - a[1], b[0] - a[0]); } });
+    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); libre = true; doigts.set(e.pointerId, [e.clientX, e.clientY, e.clientX, e.clientY, doigts.size]); if (vol) { vol = null; surVol(false); } ec = 0; if (doigts.size === 2) { const [a, b] = [...doigts.values()]; ec = Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])); an = Math.atan2(b[1] - a[1], b[0] - a[0]); } });
     cv.addEventListener('pointermove', e => { const p = doigts.get(e.pointerId); if (!p || !S) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; 
       if (doigts.size === 1) { if (e.buttons === 2 || e.shiftKey) tourner(-dx * .006, dy * .005); else glisse(dx, dy); return; }
       // Deux doigts : écarter pour zoomer, tourner pour pivoter, monter ou descendre ensemble pour incliner
@@ -216,6 +216,7 @@
         if (r) { if (vol) { vol.d += dt * Math.max(230, r.L / 90); if (vol.d >= r.L) cadrer(r); else { av = vol.d; const a = place(r, vol.d), b = place(r, Math.min(r.L, vol.d + 450)); but.t.copy(a); const c = Math.atan2(a.x - b.x, a.z - b.z); but.az += Math.atan2(Math.sin(c - but.az), Math.cos(c - but.az)) * Math.min(1, dt * .9); but.el = .5; but.d = 1500; } } else if (!calme && t > fige) av += dt * Math.max(170, r.L / 70); if (av > r.L) av = 0; boule.position.copy(place(r, av)); boule.scale.setScalar(Math.max(.6, v.d / 6000)); }
         pin.scale.setScalar(Math.max(.6, v.d / 7000));
         const f = 1 - Math.exp(-dt * (vol ? 3 : doigts.size ? 16 : 5)); v.t.lerp(but.t, f); for (const k of ['az', 'el', 'd']) v[k] += (but[k] - v[k]) * f; cam.position.set(v.t.x + Math.sin(v.az) * Math.cos(v.el) * v.d, v.t.y + Math.sin(v.el) * v.d, v.t.z + Math.cos(v.az) * Math.cos(v.el) * v.d);
+        { const L = Math.max(S.W, S.H); sc.fog.near = v.d + L * .25; sc.fog.far = v.d + L * 1.5; }
         pixel.value = 2 * Math.tan(21 * RAD) / H;
         const fl = R[sel]?.fl; if (fl) { for (let j = 0; j < fl.n; j++) { O.position.copy(fl.p[j]); O.quaternion.copy(fl.q[j]); O.scale.setScalar(cam.position.distanceTo(fl.p[j]) * 4.8 / H); O.updateMatrix(); for (const I of fl.m) I.setMatrixAt(j, O.matrix); } for (const I of fl.m) I.instanceMatrix.needsUpdate = true; O.rotation.set(0, 0, 0); O.scale.setScalar(1); }
         const sol = h(Math.max(-S.W / 2, Math.min(S.W / 2, cam.position.x)), Math.max(-S.H / 2, Math.min(S.H / 2, cam.position.z))) + 120; if (cam.position.y < sol) cam.position.y = sol; cam.lookAt(v.t);
@@ -229,9 +230,9 @@
         if (S) await secteur(S.b, info, true);
       },
       nord: () => { if (vol) { vol = null; surVol(false); } but.az = Math.round(but.az / (2 * Math.PI)) * 2 * Math.PI; },
-      secteur, contient, depart, recadrer: () => cadrer(R[sel] || null), parcours, choisir, tout: () => { but.el = .7; cadrer(null); }, dessus: o => { but.el = o ? 1.54 : .7; if (o) but.az = 0; cadrer(R[sel] || null); },
+      secteur, contient, depart, recadrer: doux => { if (!doux || (!libre && !vol)) cadrer(R[sel] || null); }, parcours, choisir, tout: () => { but.el = .7; cadrer(null); }, dessus: o => { but.el = o ? 1.54 : .7; if (o) but.az = 0; cadrer(R[sel] || null); },
       survoler: f => { surVol = f; if (sel < 0) return; if (vol) return cadrer(R[sel]); vol = { d: 0 }; f(true); }, curseur: d => { av = d; fige = performance.now() + 4000; },
-      alleger: (o, info = () => {}) => { leger = o; if (!S) return; peau(); if (!o && !S.decore) decorer(jeton, S.b.map(x => x.toFixed(4)).join(), info).catch(() => info('')); }, get etat() { return S && { fleches: R[sel]?.fl ? (() => { const m = new T.Matrix4(), p = new T.Vector3(), r = R[sel]; let ok = 0; for (let j = 0; j < r.fl.n; j++) { r.fl.m[1].getMatrixAt(j, m); p.setFromMatrixPosition(m); const z = new T.Vector3().setFromMatrixColumn(m, 2), d = r.L * (j + .5) / r.fl.n; if (z.dot(place(r, Math.min(r.L, d + 25)).sub(place(r, d))) > 0) ok++; } return ok / r.fl.n; })() : null, vue: { az: but.az, el: but.el, d: but.d, x: but.t.x, z: but.t.z }, visible: R[sel] ? R[sel].pts.filter(k => { const q = k.clone().project(cam); return Math.abs(q.x) < 1 && Math.abs(q.y) < 1; }).length / R[sel].pts.length : null, decor: !!S.tex, betes: S.betes.length, parcours: R.length, etiquettes: etiq.length }; },
+      alleger: (o, info = () => {}) => { leger = o; if (!S) return; peau(); if (!o && !S.decore) decorer(jeton, S.b.map(x => x.toFixed(4)).join(), info).catch(() => info('')); }, get etat() { return S && { haut: R[sel] ? R[sel].pts.filter(k => { const q = k.clone().project(cam); return Math.abs(q.x) < 1 && q.y < 1 && (1 - q.y) / 2 * boite.clientHeight < boite.clientHeight - bas(); }).length / R[sel].pts.length : null, fleches: R[sel]?.fl ? (() => { const m = new T.Matrix4(), p = new T.Vector3(), r = R[sel]; let ok = 0; for (let j = 0; j < r.fl.n; j++) { r.fl.m[1].getMatrixAt(j, m); p.setFromMatrixPosition(m); const z = new T.Vector3().setFromMatrixColumn(m, 2), d = r.L * (j + .5) / r.fl.n; if (z.dot(place(r, Math.min(r.L, d + 25)).sub(place(r, d))) > 0) ok++; } return ok / r.fl.n; })() : null, vue: { az: but.az, el: but.el, d: but.d, x: but.t.x, z: but.t.z }, visible: R[sel] ? R[sel].pts.filter(k => { const q = k.clone().project(cam); return Math.abs(q.x) < 1 && Math.abs(q.y) < 1; }).length / R[sel].pts.length : null, decor: !!S.tex, betes: S.betes.length, parcours: R.length, etiquettes: etiq.length }; },
     };
   }
   root.Scene3D = { creer };
