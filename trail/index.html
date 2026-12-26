@@ -8,7 +8,7 @@
 <title>Traces trail</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2315302a'/><path d='M4 25 13 9l5 8 3-4 7 12z' fill='%23e5481d'/></svg>">
 <link rel="preload" href="vendor/figtree.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
 <div id="vue">
@@ -23,6 +23,8 @@
   </div>
   <div id="styles" hidden role="group" aria-label="Style de carte"><button data-v="nature"><i></i>Nature</button><button data-v="topo"><i></i>Topo</button><button data-v="nuit"><i></i>Nuit</button><button data-v="satellite"><i></i>Satellite</button></div>
   <button id="vol" hidden aria-pressed="false" aria-label="Survoler le parcours" title="Survoler le parcours"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path class="ag" d="M8 5.500v13l10.500-6.500z" fill="currentColor"/><path class="re" d="M8 6v12M16 6v12"/></svg></button>
+  <svg id="viseur" hidden viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="15"/><path d="M24 2v14M24 32v14M2 24h14M32 24h14"/><circle class="c" cx="24" cy="24" r="2"/></svg>
+  <div id="valider" hidden><p>Déplace la carte pour mettre le viseur sur ton départ. Deux doigts pour zoomer.</p><div class="s" id="fondPlan"><button data-v="plan">Plan</button><button data-v="photo">Photo</button></div><div class="deux"><button id="nonPoint" class="ch2">Annuler</button><button id="okPoint" class="go">Partir d'ici</button></div></div>
   <div id="etatCarte" role="status" hidden></div>
   <div id="fiche" hidden><button id="prec" aria-label="Parcours précédent">‹</button><button id="fiches"></button><button id="suiv" aria-label="Parcours suivant">›</button></div>
   <div id="src">IGN, © contributeurs OpenStreetMap</div>
@@ -33,10 +35,11 @@
   <form id="reglages" data-o="r" novalidate>
     <div class="tete"><h1>Ma sortie</h1><button type="button" class="lien" data-n="p" id="versP" hidden>Parcours<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
     <h2><label for="lieu">Départ</label></h2>
-    <div class="cherche"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg><input id="lieu" type="search" autocomplete="off" enterkeyhint="search" placeholder="Ville, adresse ou lieu"><button type="button" id="ici" aria-label="Partir de ma position" title="Ma position"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.500" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div>
+    <div class="cherche"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg><input id="lieu" type="search" autocomplete="off" enterkeyhint="search" placeholder="Ville, lieu ou adresse avec numéro"><button type="button" id="ici" aria-label="Partir de ma position" title="Ma position"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.500" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div>
     <div id="props" hidden></div>
-    <p class="p">Tu peux aussi appuyer sur la carte. Un doigt la déplace ; deux doigts zooment, pivotent et inclinent.</p>
-    <div class="g"><label class="f"><span>Rayon autour du départ</span><output for="rayon"></output><input type="range" id="rayon" min="0" max="10" step=".5"></label></div>
+    <button type="button" class="ch2 pl" id="placer"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.500-6-6.500-11a6.500 6.500 0 0 1 13 0c0 5-6.500 11-6.500 11z"/><circle cx="12" cy="10" r="2.300"/></svg>Placer un point sur la carte</button>
+    <div class="s" id="exact"><button type="button" data-v="0">Partir d'ici exactement</button><button type="button" data-v="1">Dans les environs</button></div>
+    <div class="g"><label class="f"><span>Rayon autour du départ</span><output for="rayon"></output><input type="range" id="rayon" min=".5" max="10" step=".5"></label></div>
 
     <h2>Activité</h2>
     <div class="s" data-c="sport"><button type="button" data-v="trail">Trail</button><button type="button" data-v="course">Course à pied</button></div>
@@ -85,10 +88,10 @@
 </main>
 </div>
 <script src="vendor/three.min.js"></script>
-<script src="parcours.js?v=14"></script>
-<script src="cache.js?v=14"></script>
-<script src="historique.js?v=14"></script>
-<script src="scene.js?v=14"></script>
-<script src="app.js?v=14"></script>
+<script src="parcours.js?v=15"></script>
+<script src="cache.js?v=15"></script>
+<script src="historique.js?v=15"></script>
+<script src="scene.js?v=15"></script>
+<script src="app.js?v=15"></script>
 </body>
 </html>

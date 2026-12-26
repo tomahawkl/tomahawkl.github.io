@@ -167,3 +167,15 @@ body:not(.grand)[data-p='2'] #vol{visibility:visible}
 #hErr{margin:0 14px 12px;font-size:13.5px}
 .k .n{color:var(--v);font-weight:600}
 [hidden]{display:none!important}
+#exact{margin:10px 0 8px}
+.pl{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:8px;background:var(--ch);border:0;border-radius:18px}
+#viseur{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;pointer-events:none;fill:none;stroke:#e5481d;stroke-width:2.4;filter:drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff)}
+#viseur .c{fill:#e5481d;stroke:none}
+#valider{position:absolute;left:10px;right:10px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:460px;margin:auto;background:#fff;border-radius:20px;box-shadow:0 2px 14px #0003;padding:12px 14px;z-index:1}
+#valider p{font-size:14px;margin:0 0 10px}
+#valider .deux{padding:0}
+#valider .ch2{flex:none;width:auto;padding:0 20px;min-height:50px}
+#valider .go{flex:1}
+#fondPlan{margin-bottom:10px}
+.vise .noms,.vise #calques,.vise #panneau,.vise #grand,.vise #recad,.vise #vol,.vise #fiche{display:none}
+.vise #src{bottom:auto;top:6px}

@@ -111,7 +111,7 @@
         for (let n = 0, q = 0; n < bois.t.length; n++, q += 4) { const t = bois.t[n]; if (!t) continue; const c = cs[t - 1]; i.data[q] = c[0]; i.data[q + 1] = c[1]; i.data[q + 2] = c[2]; i.data[q + 3] = 184; k.data[q] = t * 60; k.data[q + 3] = 255; }
         const f = document.createElement('canvas'); f.width = bois.w; f.height = bois.h; const y = f.getContext('2d'); y.putImageData(i, 0, 0); x.drawImage(f, 0, 0, TW, TH); y.putImageData(k, 0, 0); mx.imageSmoothingEnabled = false; mx.drawImage(f, 0, 0, mw, mh);
       } else for (const [q, g] of veg) { const t = types.find(t => t[0].test(q.nature || '')); if (!t) continue; for (const p of polys(g)) { anneau(x, p); x.globalAlpha = .72; x.fillStyle = t[1]; x.fill('evenodd'); anneau(mx, p, mw / TW); mx.fillStyle = `rgb(${t[2] * 60},0,0)`; mx.fill('evenodd'); } }
-      x.globalAlpha = .26; x.fillStyle = ST.toit; for (const [, g] of bourgs) for (const p of polys(g)) { anneau(x, p); x.fill('evenodd'); }
+      x.globalAlpha = .16; x.fillStyle = ST.toit; for (const [, g] of bourgs) for (const p of polys(g)) { anneau(x, p); x.fill('evenodd'); }
       x.globalAlpha = 1; x.fillStyle = ST.eau; for (const [, g] of eau) for (const p of polys(g)) { anneau(x, p); x.fill('evenodd'); anneau(mx, p, mw / TW); mx.fillStyle = '#000'; mx.fill('evenodd'); }
       x.lineJoin = x.lineCap = 'round'; mx.strokeStyle = '#000'; mx.lineWidth = 1.3; const mpp = TW / W;
       const trait = (g, l, k = 1) => { g.beginPath(); l.forEach((q, i) => { const [a, e] = P(q); i ? g.lineTo(a * k, e * k) : g.moveTo(a * k, e * k); }); g.stroke(); };
@@ -174,6 +174,20 @@
     const pt = q => { const [x, y] = loc(q); return new T.Vector3(x, h(x, y) + 12 + ep() * .4, y); }, ep = () => Math.max(8, Math.max(S.W, S.H) / 900);
     const pin = new T.Group(); { const c = new T.Mesh(new T.ConeGeometry(34, 110, 12), new T.MeshBasicMaterial({ color: '#15302a' })); c.rotation.x = Math.PI; c.position.y = 55; const s = new T.Mesh(new T.SphereGeometry(40, 16, 12), new T.MeshBasicMaterial({ color: '#fff' })); s.position.y = 120; pin.add(c, s); pin.visible = false; sc.add(pin); }
     const boule = new T.Group(); { const a = new T.Mesh(new T.SphereGeometry(34, 16, 12), new T.MeshBasicMaterial({ color: '#fff' })), b = new T.Mesh(new T.SphereGeometry(24, 16, 12), new T.MeshBasicMaterial({ color: '#15302a', depthTest: false })); b.renderOrder = 7; boule.add(a, b); boule.visible = false; sc.add(boule); }
+    // Plan IGN détaillé (rues, maisons, chemins) posé autour du point visé ; il suit quand on se déplace
+    let fond = null;
+    async function detailler() {
+      const f = fond, x = but.t.x, y = but.t.z; if (f.charge || Date.now() < (f.attend || 0) || (f.c && Math.hypot(x - f.c[0], y - f.c[1]) < 550)) return;
+      f.charge = true; const s = S, D = 1100, g = p => [s.c[0] + p[0] / s.kx, s.c[1] - p[1] / M], [o0, a1] = g([x - D, y - D]), [o1, a0] = g([x + D, y + D]), photo = f.photo;
+      try {
+        const r = await fetch(`${WMS}&LAYERS=${photo ? 'ORTHOIMAGERY.ORTHOPHOTOS' : 'GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2'}&FORMAT=image/jpeg&WIDTH=1760&HEIGHT=1760&BBOX=${[o0, a0, o1, a1].map(q => q.toFixed(6))}`); if (!r.ok) throw 0;
+        const c = document.createElement('canvas'), i = await createImageBitmap(await r.blob()); c.width = i.width; c.height = i.height; c.getContext('2d').drawImage(i, 0, 0);
+        if (fond !== f || S !== s) return; if (f.photo !== photo) { f.charge = false; return; }
+        const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; const e = new T.PlaneGeometry(2 * D, 2 * D, 60, 60); e.rotateX(-Math.PI / 2); const p = e.attributes.position; for (let k = 0; k < p.count; k++) p.setY(k, h(x + p.getX(k), y + p.getZ(k)));
+        const m = new T.Mesh(e, new T.MeshBasicMaterial({ map: t, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 })); m.position.set(x, 2, y); m.renderOrder = 2; if (f.m) jeter(f.m); f.m = m; sc.add(m); f.c = [x, y];
+      } catch { f.attend = Date.now() + 4000; }
+      f.charge = false;
+    }
     function depart(p) { posee = p; if (!S) return; const [x, y] = loc(p); pin.position.set(x, h(x, y), y); pin.visible = true; }
     // Tracé d'épaisseur constante à l'écran, quel que soit le zoom
     const pixel = { value: .002 };
@@ -252,6 +266,7 @@
         const f = 1 - Math.exp(-dt * (vol ? 3 : doigts.size ? 16 : 5)); v.t.lerp(but.t, f); for (const k of ['az', 'el', 'd']) v[k] += (but[k] - v[k]) * f; cam.position.set(v.t.x + Math.sin(v.az) * Math.cos(v.el) * v.d, v.t.y + Math.sin(v.el) * v.d, v.t.z + Math.cos(v.az) * Math.cos(v.el) * v.d);
         { const L = Math.max(S.W, S.H); sc.fog.near = v.d + L * .25; sc.fog.far = v.d + L * 1.5; }
         pixel.value = 2 * Math.tan(21 * RAD) / H;
+        if (fond) detailler();
         const fl = R[sel]?.fl; if (fl) { for (let j = 0; j < fl.n; j++) { O.position.copy(fl.p[j]); O.quaternion.copy(fl.q[j]); O.scale.setScalar(cam.position.distanceTo(fl.p[j]) * 4.8 / H); O.updateMatrix(); for (const I of fl.m) I.setMatrixAt(j, O.matrix); } for (const I of fl.m) I.instanceMatrix.needsUpdate = true; O.rotation.set(0, 0, 0); O.scale.setScalar(1); }
         const sol = h(Math.max(-S.W / 2, Math.min(S.W / 2, cam.position.x)), Math.max(-S.H / 2, Math.min(S.H / 2, cam.position.z))) + 120; if (cam.position.y < sol) cam.position.y = sol; cam.lookAt(v.t);
       }
@@ -264,10 +279,15 @@
         ST = STYLES[n] || STYLES.nature; sc.background.set(ST.ciel); sc.fog.color.set(ST.brume); hemi.intensity = ST.jour ? 2.1 : 1.9; so.intensity = ST.jour ? 1.7 : 1.1;
         if (S) await secteur(S.b, info, true);
       },
+      plan: photo => { if (fond) { fond.photo = photo; fond.c = null; } },
+      // Placement précis : vue du dessus rapprochée, le point visé est au centre de l'écran
+      viser: p => { if (!S) return; vol = null; surVol(false); libre = true; const [x, y] = loc(p); but.t.set(Math.max(-S.W / 2, Math.min(S.W / 2, x)), h(x, y), Math.max(-S.H / 2, Math.min(S.H / 2, y))); but.az = 0; but.el = 1.54; but.d = Math.min(but.d, 1500); pin.visible = gP.visible = false; S.deco.visible = false; fond ||= { photo: false, c: null }; },
+      milieu: () => { if (!S) return null; const ra = new T.Raycaster(); ra.setFromCamera(new T.Vector2(0, 0), cam); const i = ra.intersectObject(S.sol)[0]; return i ? [S.c[0] + i.point.x / S.kx, S.c[1] - i.point.z / M] : null; },
+      finViser: () => { if (fond?.m) jeter(fond.m); fond = null; if (S) S.deco.visible = !leger; but.el = .7; gP.visible = true; pin.visible = !!posee; cadrer(R[sel] || null); },
       nord: () => { if (vol) { vol = null; surVol(false); } but.az = Math.round(but.az / (2 * Math.PI)) * 2 * Math.PI; },
       secteur, contient, depart, recadrer: doux => { if (!doux || (!libre && !vol)) cadrer(R[sel] || null); }, parcours, choisir, tout: () => { but.el = .7; cadrer(null); }, dessus: o => { but.el = o ? 1.54 : .7; if (o) but.az = 0; cadrer(R[sel] || null); },
       survoler: f => { surVol = f; if (sel < 0) return; if (vol) return cadrer(R[sel]); vol = { d: 0 }; f(true); }, curseur: d => { av = d; fige = performance.now() + 4000; },
-      alleger: (o, info = () => {}) => { leger = o; if (!S) return; peau(); if (!o && !S.decore) decorer(jeton, S.b.map(x => x.toFixed(4)).join(), info).catch(() => info('')); }, get etat() { return S && { large: Math.round(Math.max(S.W, S.H)), haut: R[sel] ? R[sel].pts.filter(k => { const q = k.clone().project(cam); return Math.abs(q.x) < 1 && q.y < 1 && (1 - q.y) / 2 * boite.clientHeight < boite.clientHeight - bas(); }).length / R[sel].pts.length : null, fleches: R[sel]?.fl ? (() => { const m = new T.Matrix4(), p = new T.Vector3(), r = R[sel]; let ok = 0; for (let j = 0; j < r.fl.n; j++) { r.fl.m[1].getMatrixAt(j, m); p.setFromMatrixPosition(m); const z = new T.Vector3().setFromMatrixColumn(m, 2), d = r.L * (j + .5) / r.fl.n; if (z.dot(place(r, Math.min(r.L, d + 25)).sub(place(r, d))) > 0) ok++; } return ok / r.fl.n; })() : null, vue: { az: but.az, el: but.el, d: but.d, x: but.t.x, z: but.t.z }, visible: R[sel] ? R[sel].pts.filter(k => { const q = k.clone().project(cam); return Math.abs(q.x) < 1 && Math.abs(q.y) < 1; }).length / R[sel].pts.length : null, decor: !!S.tex, betes: S.betes.length, parcours: R.length, etiquettes: etiq.length }; },
+      alleger: (o, info = () => {}) => { leger = o; if (!S) return; peau(); if (!o && !S.decore) decorer(jeton, S.b.map(x => x.toFixed(4)).join(), info).catch(() => info('')); }, get etat() { return S && { depart: posee, plan: !!fond?.m, large: Math.round(Math.max(S.W, S.H)), haut: R[sel] ? R[sel].pts.filter(k => { const q = k.clone().project(cam); return Math.abs(q.x) < 1 && q.y < 1 && (1 - q.y) / 2 * boite.clientHeight < boite.clientHeight - bas(); }).length / R[sel].pts.length : null, fleches: R[sel]?.fl ? (() => { const m = new T.Matrix4(), p = new T.Vector3(), r = R[sel]; let ok = 0; for (let j = 0; j < r.fl.n; j++) { r.fl.m[1].getMatrixAt(j, m); p.setFromMatrixPosition(m); const z = new T.Vector3().setFromMatrixColumn(m, 2), d = r.L * (j + .5) / r.fl.n; if (z.dot(place(r, Math.min(r.L, d + 25)).sub(place(r, d))) > 0) ok++; } return ok / r.fl.n; })() : null, vue: { az: but.az, el: but.el, d: but.d, x: but.t.x, z: but.t.z }, visible: R[sel] ? R[sel].pts.filter(k => { const q = k.clone().project(cam); return Math.abs(q.x) < 1 && Math.abs(q.y) < 1; }).length / R[sel].pts.length : null, decor: !!S.tex, betes: S.betes.length, parcours: R.length, etiquettes: etiq.length }; },
     };
   }
   root.Scene3D = { creer };
