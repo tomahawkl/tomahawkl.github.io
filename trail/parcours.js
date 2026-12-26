@@ -134,7 +134,7 @@
       const deja = dejaCouru(connu.lignes, centre), pris = new Set(connu.carres);
       for (const e of E) { const m = e.geo[e.geo.length >> 1], q = e.geo[0], p = [(m[0] + q[0]) / 2, (m[1] + q[1]) / 2], c = carre(p[0], p[1]); e.vu = deja(p) ? 1 : 0; e.neuf = pris.has(c) ? '' : c; }
     }
-    return { X, Y, Z, E, adj, interdits, connu: !!connu };
+    return { X, Y, Z, E, adj, interdits, connu: !!connu, trouver: p => id.get(p[0] + ',' + p[1]) };
   }
 
   // Direction de chaque chemin partant d'un carrefour, en degrés : sert aux annonces de virage, dans les deux sens
@@ -345,8 +345,18 @@
     // Coupe les impasses (aller puis retour immédiat sur le même tronçon), hors séance imposée
     const der = blocs[blocs.length - 1], p = []; for (const x of der.es) p.length && p[p.length - 1] === x ? p.pop() : p.push(x); der.es = p;
     if (!p.length && !b.cotes.length) return null;
-    // Mesures
-    const pts = [], vu = new Set(), niv = [0, 0, 0, 0], par = [0, 0, 0]; const neufs = new Set(); let n = b.dep, L = 0, W = 0, rep = 0, z = g.Z[n], ref = z, up = 0, dn = 0; pts.push([g.X[n], g.Y[n], z, ROUTE, 1]);
+    const double = b.cotes.some((c, i) => b.cotes.indexOf(c) !== i), m = mesurer(g, b.dep, blocs, o, b.cotes, double); if (!m || m._.L < o.km * 700) return null;
+    const { _, ...r } = m, { L, up, rep, re, rli, rf, rl, extra } = _, manque = r.manque, q = b.cotes.reduce((s, c) => s + c.q, 0) / Math.max(1, b.cotes.length);
+    let note = noter({ l: L, u: up, r: _.route, v: _.douteux, k: 0 }) + rep / L * (double ? 1.5 : 4) + (b.cotes.length ? X.seance * (re + rli * 4 + rf * 3 + Math.min(1.5, Math.max(0, extra)) + rl + q * .5 + (double ? .5 : 0)) : 0);
+    // Un parcours qui tient toute la demande passe devant un compromis
+    // L'échauffement vallonné est le premier compromis accepté
+    const graves = manque.filter(m => m !== 'echauffement').length; note += graves * .6 + (manque.length - graves) * .1;
+    return { ...r, note, graves };
+  }
+
+  // Mesure un tracé donné par ses morceaux de réseau. dep : carrefour de départ ; blocs : [{ nom, es }] ; double : une côte est répétée
+  function mesurer(g, dep, blocs, o, cotes, double) {
+    const pts = [], vu = new Set(), niv = [0, 0, 0, 0], par = [0, 0, 0]; const neufs = new Set(); let n = dep, L = 0, W = 0, rep = 0, z = g.Z[n], ref = z, up = 0, dn = 0; pts.push([g.X[n], g.Y[n], z, ROUTE, 1]);
     const alt = v => { if (v - ref >= 4) { up += v - ref; ref = v; } else if (ref - v >= 4) { dn += ref - v; ref = v; } };
     const rk = (o.seance?.retour || 0) * 1000;
     for (const bl of blocs) {
@@ -362,26 +372,21 @@
       bl.montee = 0; if (bl.nom !== 'cote') { let b = 0, h = 0; for (let i = 1; i < prof.length; i++) { if (prof[i][1] > prof[h][1]) { h = i; const u = prof[h][1] - prof[b][1]; if (u > bl.montee && u / Math.max(1, prof[h][0] - prof[b][0]) > .05) bl.montee = u; } if (prof[i][1] < prof[b][1] || prof[h][1] - prof[i][1] > 8) b = h = i; } }
       bl.fin = pts.length - 1; bl.long = L - l0; bl.plus = up - u0; bl.moins = dn - d0; bl.raide = bl.nom === 'cote' ? 0 : raide; bl.finRaide = fin3 / Math.max(1, Math.min(rk, bl.long)); delete bl.es;
     }
-    if (n !== b.dep || L < o.km * 700) return null;
+    if (n !== dep) return null;
     const hc = blocs.filter(x => x.nom !== 'cote'), li = blocs.filter(x => x.nom === 'liaison'), lil = li.reduce((s, x) => s + x.long, 0) || 1;
     const rl = hc.reduce((s, x) => s + x.raide, 0) / L, rli = li.reduce((s, x) => s + x.raide, 0) / lil, re = blocs[0].raide / Math.max(1, blocs[0].long), rf = blocs[blocs.length - 1].finRaide;
-    const q = b.cotes.reduce((s, c) => s + c.q, 0) / Math.max(1, b.cotes.length), double = b.cotes.some((c, i) => b.cotes.indexOf(c) !== i);
-    const extra = b.cotes.length ? Math.max(...hc.map(x => x.montee)) / Math.max(...b.cotes.map(c => c.u)) - 1 : 0;
-    let note = noter({ l: L, u: up, r: par[ROUTE], v: niv[3], k: 0 }) + rep / L * (double ? 1.5 : 4) + (b.cotes.length ? X.seance * (re + rli * 4 + rf * 3 + Math.min(1.5, Math.max(0, extra)) + rl + q * .5 + (double ? .5 : 0)) : 0);
+    const extra = cotes.length ? Math.max(...hc.map(x => x.montee)) / Math.max(...cotes.map(c => c.u)) - 1 : 0;
     // Ce qui n'est pas tenu, à afficher tel quel
     const manque = [], rm = o.sport === 'course' ? null : o.routeMax ?? .1;
     if (Math.abs(L / 1000 / o.km - 1) > .08) manque.push('distance');
     if (up < o.dplus[0] - 20 || up > o.dplus[1] + 20) manque.push('dplus');
     if (rm === null ? par[ROUTE] / L < .945 : par[ROUTE] / L > rm + .005) manque.push('route');
-    if (b.cotes.length && re > .2) manque.push('echauffement');
-    if (b.cotes.length > 1 && rli > .15) manque.push('liaison');
-    if (b.cotes.length && rk && rf > .15) manque.push('retour');
+    if (cotes.length && re > .2) manque.push('echauffement');
+    if (cotes.length > 1 && rli > .15) manque.push('liaison');
+    if (cotes.length && rk && rf > .15) manque.push('retour');
     if (extra > .25) manque.push('montee');
-    // Un parcours qui tient toute la demande passe devant un compromis
-    // L'échauffement vallonné est le premier compromis accepté
-    const graves = manque.filter(m => m !== 'echauffement').length; note += graves * .6 + (manque.length - graves) * .1;
-    return { note, manque, graves, inedit: g.connu ? 1 - W / L : null, carres: neufs.size, km: L / 1000, plus: up, moins: dn, route: par[ROUTE] / L, sentier: par[SENTIER] / L, chemin: par[CHEMIN] / L, repete: rep / L, confiance: Object.fromEntries(NIVEAUX.map((k, i) => [k, niv[i] / L])),
-      cotes: b.cotes.map(c => ({ l: c.l, p: c.p })), coteRepetee: double, liaisonRaide: b.cotes.length > 1 ? rli : null, blocs, pts, ens: vu };
+    return { manque, inedit: g.connu ? 1 - W / L : null, carres: neufs.size, km: L / 1000, plus: up, moins: dn, route: par[ROUTE] / L, sentier: par[SENTIER] / L, chemin: par[CHEMIN] / L, repete: rep / L, confiance: Object.fromEntries(NIVEAUX.map((k, i) => [k, niv[i] / L])),
+      cotes: cotes.map(c => ({ l: c.l, p: c.p })), coteRepetee: double, liaisonRaide: cotes.length > 1 ? rli : null, blocs, pts, ens: vu, _: { L, up, route: par[ROUTE], douteux: niv[3], rep, re, rli, rf, rl, extra } };
   }
 
   // Emprise à charger : assez large pour la boucle, sans exploser sur les longues distances
@@ -400,5 +405,5 @@
     const osm = await osmP, gps = sources.gps ? await sources.gps().catch(() => null) : null;
     return { graphe: construire(res.flat(), osm, gps, o.centre, sources.connu), osm: !!osm, tuiles: l.length, manquants };
   }
-  root.Parcours = { dejaCouru, carre, charger, calculer, construire, cotes, tuiles, emprise, lireIGN, lireOSM, voieOSM, alleger, dist, NIVEAUX };
+  root.Parcours = { mesurer, dejaCouru, carre, charger, calculer, construire, cotes, tuiles, emprise, lireIGN, lireOSM, voieOSM, alleger, dist, NIVEAUX };
 })(typeof self !== 'undefined' ? self : globalThis);

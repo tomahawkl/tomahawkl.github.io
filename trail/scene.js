@@ -80,7 +80,7 @@ function style(nom, D, o) {
 }
 
 function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, surFond = () => {}, surTrace = () => {}, surCadre = () => {}, surSuivi = () => {}, style: nom0 = 'nature', leger: leger0 = false, centre = [2.6, 46.6] }) {
-  let nom = P[nom0] ? nom0 : 'nature', leger = leger0, R = [], sel = -1, vol = null, posee = null, vise = null, cadre = false, suivi = null, libre = false, pret = false, premier = true, base = null, cible = null, avant = null, aVerifier = 0, recues = 0;
+  let nom = P[nom0] ? nom0 : 'nature', leger = leger0, R = [], sel = -1, vol = null, posee = null, vise = null, cadre = false, suivi = null, edition = null, libre = false, pret = false, premier = true, base = null, cible = null, avant = null, aVerifier = 0, recues = 0;
   const D = { hist: vide(), carres: vide(), grille: vide(), tr: vide(), sens: vide(), zones: vide(), lien: vide() }, opt = { traces: false, carres: false }, calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const etatStyle = () => ({ ...opt, leger });
   const carte = new L.Map({ container: boite.querySelector('#carte'), style: style(nom, D, etatStyle()), center: centre, zoom: 12.4, pitch: 50, bearing: 28.6, maxPitch: 78, minZoom: 3, maxZoom: 18.5, attributionControl: false, clickTolerance: 7, boxZoom: false, canvasContextAttributes: { antialias: true }, pixelRatio: leger ? 1 : Math.min(2, devicePixelRatio) });
@@ -103,7 +103,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, s
   const pin = repere('<svg width="30" height="38" viewBox="0 0 30 38" style="display:block;filter:drop-shadow(0 1px 2px #0006)"><path d="M15 37S2 24.500 2 14.500a13 13 0 0 1 26 0C28 24.500 15 37 15 37z" fill="#15302a" stroke="#fff" stroke-width="2"/><circle cx="15" cy="14.500" r="5" fill="#fff"/></svg>', { anchor: 'bottom', opacityWhenCovered: '0.45' });
   const boule = repere('<div style="width:18px;height:18px;border-radius:50%;background:#15302a;border:3.500px solid #fff;box-shadow:0 1px 4px #0007"></div>', { opacityWhenCovered: '0.35' });
   const moi = repere('<svg width="44" height="44" viewBox="0 0 44 44" style="display:block"><path class="cap" d="M22 2 30 15H14z" fill="#1668d6" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><circle cx="22" cy="22" r="9" fill="#1668d6" stroke="#fff" stroke-width="3.500"/></svg>', { rotationAlignment: 'map', pitchAlignment: 'map' });
-  const montrerPin = () => { if (posee && !vise && !cadre && !suivi) pin.setLngLat(posee).addTo(carte); else pin.remove(); };
+  const montrerPin = () => { if (posee && !vise && !cadre && !suivi && !edition) pin.setLngLat(posee).addTo(carte); else pin.remove(); };
 
   // ---------- Parcours ----------
   // Tous les tracés restent chargés : choisir un parcours ne change que leur apparence, c'est immédiat
@@ -120,7 +120,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, s
   const troncon = (r, d) => { const l = r.p.pts.filter((_, i) => r.cum[i] > d && r.cum[i] < d + 1200); return [place(r, d), ...l, place(r, Math.min(r.L, d + 1200))]; };
   const place = (r, d) => { let a = 0, b = r.cum.length - 1; while (a < b) { const m = (a + b) >> 1; r.cum[m] < d ? a = m + 1 : b = m; } const i = Math.max(1, a), u = Math.min(1, Math.max(0, (d - r.cum[i - 1]) / ((r.cum[i] - r.cum[i - 1]) || 1))), p = r.p.pts[i - 1], q = r.p.pts[i]; return [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u]; };
   function parcours(l) { vol = null; surVol(false); R = l.map(p => { const cum = [0]; for (let i = 1; i < p.pts.length; i++) cum.push(cum[i - 1] + Parcours.dist(p.pts[i - 1], p.pts[i])); return { p, cum, L: cum[cum.length - 1] }; }); sel = -1; boule.remove(); deposer(); }
-  function choisir(i, cadre = true) { sel = i; vol = null; surVol(false); av = 0; if (R[i]) boule.setLngLat(place(R[i], 0)).addTo(carte); else boule.remove(); tracer(); if (cadre) cadrer(R[i] || null); }
+  function choisir(i, cadre = true) { sel = i; vol = null; surVol(false); av = 0; if (R[i] && !edition) boule.setLngLat(place(R[i], 0)).addTo(carte); else boule.remove(); tracer(); if (cadre) cadrer(R[i] || null); }
 
   // ---------- Caméra. az, el, d : angle, hauteur et distance de l'œil au point regardé, en mètres ----------
   let surVol = () => {}, av = 0, fige = 0, elV = .7, azV = -.5;
@@ -168,11 +168,11 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, s
 
   carte.on('move', () => { if (cadre) surCadre(); });
   carte.on('click', e => {
-    if (cadre || suivi) return;
+    if (cadre || suivi || e.originalEvent?.target.closest?.('.poi')) return;
     if (vise) return surPoint([e.lngLat.lng, e.lngLat.lat]);
     const { x, y } = e.point, pres = (r, pas) => { let m = Infinity, k = -1; for (let i = 0; i < r.p.pts.length; i += pas) { const q = carte.project([r.p.pts[i][0], r.p.pts[i][1]]), d = Math.hypot(q.x - x, q.y - y); if (d < m) { m = d; k = i; } } return [m, k]; };
     if (sel < 0) { let m = 24, j = -1; R.forEach((r, i) => { const [d] = pres(r, 2); if (d < m) { m = d; j = i; } }); if (j >= 0) return surChoix(j); }
-    else { const [d, k] = pres(R[sel], 1); if (d < 26) return surTrace(R[sel].cum[k]); }
+    else { const [d, k] = pres(R[sel], 1); if (d < 26) return surTrace(R[sel].cum[k]); if (edition) return; }
     surPoint([e.lngLat.lng, e.lngLat.lat]);
   });
 
@@ -212,7 +212,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, s
   let pr = 0, dessin = 0, trous = false; carte.on('error', () => { trous = true; }); addEventListener('online', () => { if (trous) { trous = false; for (const k of ['ign', 'mnt', 'pente', ...(P[nom].photo ? ['photo'] : [])]) try { carte.refreshTiles(k); } catch { /* source absente du style */ } } });
   function tour(t) {
     requestAnimationFrame(tour); const dt = Math.min(.05, (t - pr) / 1000 || 0); pr = t; if (document.hidden) return; const r = R[sel];
-    if (r && !vise && !cadre && !suivi) {
+    if (r && !vise && !cadre && !suivi && !edition) {
       if (vol) {
         vol.d += dt * Math.max(230, r.L / 90); if (vol.d >= r.L) cadrer(r); else {
           av = vol.d; const a = place(r, vol.d), b = place(r, Math.min(r.L, vol.d + 450)), c = Math.atan2(-(b[0] - a[0]) * Math.cos(a[1] * RAD), -(b[1] - a[1])), v = vol.v, f = 1 - Math.exp(-dt * 3), va = Math.atan2(-Math.sin(c), -Math.cos(c));
@@ -228,8 +228,22 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, s
   }
   requestAnimationFrame(tour); occuper('Chargement de la carte');
 
+  // ---------- Éditeur : une poignée par point, à tirer du doigt ----------
+  function editer(l, choisi, coul, { tirer, toucher } = {}) {
+    const neuf = !edition; edition?.forEach(m => m.remove()); edition = null; D.lien = vide(); carte.getSource('lien')?.setData(D.lien);
+    if (!l) { montrerPin(); if (R[sel]) boule.addTo(carte); return; } boule.remove();
+    edition = l.map((h, k) => {
+      const e = document.createElement('div'); e.className = 'poi' + (k ? '' : ' dep') + (k === choisi ? ' choisi' : ''); e.style.setProperty('--c', coul); e.innerHTML = '<i></i>'; e.setAttribute('role', 'button'); e.ariaLabel = k ? 'Point ' + k : 'Départ';
+      const m = new L.Marker({ element: e, draggable: true, clickTolerance: 6, opacityWhenCovered: '0.6' }).setLngLat(h.p).addTo(carte); let fin = 0;
+      const a = l[(k + l.length - 1) % l.length].p, b = l[(k + 1) % l.length].p;
+      m.on('dragstart', () => { e.classList.add('tire'); }); m.on('drag', () => { const q = m.getLngLat(); D.lien = trait(1, [a, [q.lng, q.lat], b], {}); carte.getSource('lien')?.setData(D.lien); });
+      m.on('dragend', () => { fin = performance.now(); const q = m.getLngLat(); tirer(k, [q.lng, q.lat]); }); e.addEventListener('click', () => { if (performance.now() - fin > 300) toucher(k); }); return m;
+    });
+    if (neuf) { vol = null; surVol(false); montrerPin(); }
+  }
+
   return {
-    historique,
+    historique, editer,
     style: async (n, info = dire) => { if (!P[n] || n === nom) return; dire = info; nom = n; habiller(); occuper('Chargement de la carte'); },
     plan: photo => { if (vise) { vise.photo = photo; fondVise(); } },
     viser: p => { const deja = !!vise; if (!deja) avant = cible || vue(); vol = null; surVol(false); libre = true; vise ||= { photo: false }; if (!deja) { tracer(); boule.remove(); } montrerPin(); if (!deja) fondVise(); aller({ c: p, az: 0, el: Math.PI / 2, d: deja ? vue().d : Math.min(vue().d, 1500) }); },
