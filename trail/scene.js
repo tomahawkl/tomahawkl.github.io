@@ -47,7 +47,7 @@ function style(nom, D, o) {
   C.push({ id: 'tr-bord', type: 'line', source: 'tr', filter: ['!', ['has', 'cote']], ...rond, paint: { 'line-color': '#fff', 'line-width': ['case', etat('fort'), 8, 6], 'line-opacity': op } });
   C.push({ id: 'tr', type: 'line', source: 'tr', filter: ['!', ['has', 'cote']], ...rond, paint: { 'line-color': ['get', 'couleur'], 'line-width': ['case', etat('fort'), 5, 3.6], 'line-opacity': op } });
   C.push({ id: 'tr-cote', type: 'line', source: 'tr', filter: ['has', 'cote'], ...rond, paint: { 'line-color': '#ffc21a', 'line-width': 5.5, 'line-opacity': ['case', etat('fort'), 1, 0] } });
-  C.push({ id: 'zones-f', type: 'fill', source: 'zones', paint: { 'fill-color': '#24573f', 'fill-opacity': .16 } }, { id: 'zones', type: 'line', source: 'zones', paint: { 'line-color': c.jour && !c.photo ? '#24573f' : '#9fe0bd', 'line-width': 2, 'line-dasharray': [3, 2] } });
+  C.push({ id: 'zones-f', type: 'fill', source: 'zones', paint: { 'fill-color': '#24573f', 'fill-opacity': .16 } }, { id: 'lien', type: 'line', source: 'lien', paint: { 'line-color': '#1668d6', 'line-width': 4, 'line-dasharray': [1.5, 1.5] } }, { id: 'zones', type: 'line', source: 'zones', paint: { 'line-color': c.jour && !c.photo ? '#24573f' : '#9fe0bd', 'line-width': 2, 'line-dasharray': [3, 2] } });
   if (!c.photo) C.push({ id: 'maisons', source: 'ign', 'source-layer': 'bati_surf', type: 'fill-extrusion', minzoom: 14, layout: { visibility: vis(!o.leger) }, filter: ['match', s, ['CIMETIERE_SURF', 'CIMETIERE_MILI_SURF', 'NECROPOLE_NATIONALE', 'BARRAGE_SURF', 'ECLUSE_SURF', 'RESERVOIR_EAU_SURF', 'PECHERIE_SURF'], false, true], paint: { 'fill-extrusion-color': c.mur, 'fill-extrusion-height': ['*', EX, ['match', ['slice', s, 0, 6], ['EGLISE', 'CHATEA', 'FORTIF'], 16, ['BATI_P', 'MAIRIE'], 10, ['BATI_C', 'BATI_I', 'HANGAR'], 8, 6.5]], 'fill-extrusion-opacity': .95 } });
   // Noms
   const nom2 = (id, couche, types, taille, o = {}) => ajout('n-' + id, couche, 'symbol', { 'text-color': o.coul || c.txt, 'text-halo-color': c.halo, 'text-halo-width': 1.5 }, { minzoom: o.min || 0, ...(types ? { filter: ['match', ['get', 'txt_typo'], types, true, false] } : {}), layout: { 'text-field': ['get', 'texte'], 'text-font': [o.police || 'Source Sans Pro Semibold'], 'text-size': taille, 'text-max-width': 8, ...(o.ligne ? { 'symbol-placement': 'line' } : {}) } });
@@ -72,16 +72,16 @@ function style(nom, D, o) {
       ign: { type: 'vector', tiles: ['https://data.geopf.fr/tms/1.0.0/PLAN.IGN/{z}/{x}/{y}.pbf'], maxzoom: 18 },
       photo: { type: 'raster', tiles: [WMTS('ORTHOIMAGERY.ORTHOPHOTOS') + '&FORMAT=image/jpeg'], tileSize: 256, maxzoom: 19 },
       plan: { type: 'raster', tiles: [WMTS('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2') + '&FORMAT=image/png'], tileSize: 256, maxzoom: 18 },
-      mnt, pente: mnt, hist: { type: 'geojson', data: D.hist, tolerance: .5 }, carres: { type: 'geojson', data: D.carres }, grille: { type: 'geojson', data: D.grille }, tr: { type: 'geojson', data: D.tr, tolerance: .2 }, sens: { type: 'geojson', data: D.sens, tolerance: .2 }, zones: { type: 'geojson', data: D.zones },
+      mnt, pente: mnt, hist: { type: 'geojson', data: D.hist, tolerance: .5 }, carres: { type: 'geojson', data: D.carres }, grille: { type: 'geojson', data: D.grille }, tr: { type: 'geojson', data: D.tr, tolerance: .2 }, sens: { type: 'geojson', data: D.sens, tolerance: .2 }, zones: { type: 'geojson', data: D.zones }, lien: { type: 'geojson', data: D.lien },
     },
     terrain: { source: 'mnt', exaggeration: EX }, sky: { 'sky-color': c.ciel, 'horizon-color': c.brume, 'fog-color': c.brume, 'fog-ground-blend': .7, 'horizon-fog-blend': .6, 'sky-horizon-blend': .7 },
     light: { anchor: 'map', position: [1.2, 315, 45], intensity: .35 }, layers: C,
   };
 }
 
-function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, surFond = () => {}, surTrace = () => {}, surCadre = () => {}, style: nom0 = 'nature', leger: leger0 = false, centre = [2.6, 46.6] }) {
-  let nom = P[nom0] ? nom0 : 'nature', leger = leger0, R = [], sel = -1, vol = null, posee = null, vise = null, cadre = false, libre = false, pret = false, premier = true, base = null, cible = null, avant = null, aVerifier = 0, recues = 0;
-  const D = { hist: vide(), carres: vide(), grille: vide(), tr: vide(), sens: vide(), zones: vide() }, opt = { traces: false, carres: false }, calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, surFond = () => {}, surTrace = () => {}, surCadre = () => {}, surSuivi = () => {}, style: nom0 = 'nature', leger: leger0 = false, centre = [2.6, 46.6] }) {
+  let nom = P[nom0] ? nom0 : 'nature', leger = leger0, R = [], sel = -1, vol = null, posee = null, vise = null, cadre = false, suivi = null, libre = false, pret = false, premier = true, base = null, cible = null, avant = null, aVerifier = 0, recues = 0;
+  const D = { hist: vide(), carres: vide(), grille: vide(), tr: vide(), sens: vide(), zones: vide(), lien: vide() }, opt = { traces: false, carres: false }, calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const etatStyle = () => ({ ...opt, leger });
   const carte = new L.Map({ container: boite.querySelector('#carte'), style: style(nom, D, etatStyle()), center: centre, zoom: 12.4, pitch: 50, bearing: 28.6, maxPitch: 78, minZoom: 3, maxZoom: 18.5, attributionControl: false, clickTolerance: 7, boxZoom: false, canvasContextAttributes: { antialias: true }, pixelRatio: leger ? 1 : Math.min(2, devicePixelRatio) });
   const cv = carte.getCanvas(); cv.setAttribute('aria-label', "Carte 3D. Un appui place le départ ou choisit un parcours.");
@@ -102,7 +102,8 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, s
   const repere = (html, o) => { const e = document.createElement('div'); e.innerHTML = html; e.style.pointerEvents = 'none'; return new L.Marker({ element: e, ...o }); };
   const pin = repere('<svg width="30" height="38" viewBox="0 0 30 38" style="display:block;filter:drop-shadow(0 1px 2px #0006)"><path d="M15 37S2 24.500 2 14.500a13 13 0 0 1 26 0C28 24.500 15 37 15 37z" fill="#15302a" stroke="#fff" stroke-width="2"/><circle cx="15" cy="14.500" r="5" fill="#fff"/></svg>', { anchor: 'bottom', opacityWhenCovered: '0.45' });
   const boule = repere('<div style="width:18px;height:18px;border-radius:50%;background:#15302a;border:3.500px solid #fff;box-shadow:0 1px 4px #0007"></div>', { opacityWhenCovered: '0.35' });
-  const montrerPin = () => { if (posee && !vise && !cadre) pin.setLngLat(posee).addTo(carte); else pin.remove(); };
+  const moi = repere('<svg width="44" height="44" viewBox="0 0 44 44" style="display:block"><path class="cap" d="M22 2 30 15H14z" fill="#1668d6" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><circle cx="22" cy="22" r="9" fill="#1668d6" stroke="#fff" stroke-width="3.500"/></svg>', { rotationAlignment: 'map', pitchAlignment: 'map' });
+  const montrerPin = () => { if (posee && !vise && !cadre && !suivi) pin.setLngLat(posee).addTo(carte); else pin.remove(); };
 
   // ---------- Parcours ----------
   // Tous les tracés restent chargés : choisir un parcours ne change que leur apparence, c'est immédiat
@@ -113,8 +114,10 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, s
   }
   function tracer() {
     if (carte.getSource('tr')) for (const f of D.tr.features) { const a = Math.floor(f.id / 100) === sel; carte.setFeatureState({ source: 'tr', id: f.id }, { fort: a && !vise && !cadre, cache: !!vise || cadre || (sel >= 0 && !a) }); }
-    const r = vise || cadre ? null : R[sel]; D.sens = r ? trait(1, r.p.pts, { couleur: r.p.couleur }) : vide(); if (r) fleche(r.p.couleur); carte.getSource('sens')?.setData(D.sens); decor.refaire();
+    const r = vise || cadre ? null : R[sel]; D.sens = r ? trait(1, suivi ? troncon(r, suivi.d) : r.p.pts, { couleur: r.p.couleur }) : vide(); if (r) fleche(r.p.couleur); carte.getSource('sens')?.setData(D.sens); decor.refaire();
   }
+  // En suivi, les flèches ne montrent que la suite proche : pas d'hésitation là où le parcours repasse
+  const troncon = (r, d) => { const l = r.p.pts.filter((_, i) => r.cum[i] > d && r.cum[i] < d + 1200); return [place(r, d), ...l, place(r, Math.min(r.L, d + 1200))]; };
   const place = (r, d) => { let a = 0, b = r.cum.length - 1; while (a < b) { const m = (a + b) >> 1; r.cum[m] < d ? a = m + 1 : b = m; } const i = Math.max(1, a), u = Math.min(1, Math.max(0, (d - r.cum[i - 1]) / ((r.cum[i] - r.cum[i - 1]) || 1))), p = r.p.pts[i - 1], q = r.p.pts[i]; return [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u]; };
   function parcours(l) { vol = null; surVol(false); R = l.map(p => { const cum = [0]; for (let i = 1; i < p.pts.length; i++) cum.push(cum[i - 1] + Parcours.dist(p.pts[i - 1], p.pts[i])); return { p, cum, L: cum[cum.length - 1] }; }); sel = -1; boule.remove(); deposer(); }
   function choisir(i, cadre = true) { sel = i; vol = null; surVol(false); av = 0; if (R[i]) boule.setLngLat(place(R[i], 0)).addTo(carte); else boule.remove(); tracer(); if (cadre) cadrer(R[i] || null); }
@@ -133,7 +136,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, s
   const oeil = new T.PerspectiveCamera(37, 1, 20, 900000);
   // Recule jusqu'à ce que tout le tracé tienne à l'écran, hors panneau du bas et boutons
   function cadrer(r, marge = 1.04, k = .36) {
-    if (vise || cadre) return; vol = null; surVol(false); libre = false; const w = boite.clientWidth || 1, H = boite.clientHeight || 1, cache = Math.min(H * .7, bas() + 14), v = { az: azV, el: elV };
+    if (suivi) return centrer(); if (vise || cadre) return; vol = null; surVol(false); libre = false; const w = boite.clientWidth || 1, H = boite.clientHeight || 1, cache = Math.min(H * .7, bas() + 14), v = { az: azV, el: elV };
     const l = r ? r.p.pts : R.length ? R.flatMap(q => q.p.pts.filter((_, i) => i % 3 === 0)) : null, b = [Infinity, Infinity, -Infinity, -Infinity], ga = (a, e) => { b[0] = Math.min(b[0], a); b[1] = Math.min(b[1], e); b[2] = Math.max(b[2], a); b[3] = Math.max(b[3], e); };
     if (l) for (const p of l) ga(p[0], p[1]); else if (base) { ga(base[0] + (base[2] - base[0]) * k, base[1] + (base[3] - base[1]) * k); ga(base[2] - (base[2] - base[0]) * k, base[3] - (base[3] - base[1]) * k); } else return;
     const c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], kx = M * Math.cos(c[1] * RAD), pts = (l || [[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]]).map(p => new T.Vector3((p[0] - c[0]) * kx, (p[2] || 0) * EX, (c[1] - p[1]) * M)), t = new T.Vector3(), q = new T.Vector3();
@@ -147,17 +150,25 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, s
     }
     aller({ c: [c[0] + t.x / kx, c[1] - t.z / M], az: v.az, el: v.el, d: d * marge }); aVerifier = r && marge < 1.3 ? marge : 0;
   }
+  // Suivi : la position reste au bas de l'écran, la suite du parcours devant
+  function centrer() {
+    if (!suivi?.p) return; const H = boite.clientHeight || 1; libre = false; aVerifier = 0; premier = false; if (cv.clientHeight !== H || cv.clientWidth !== boite.clientWidth) carte.resize();
+    const bearing = suivi.nord ? 0 : suivi.cap ?? carte.getBearing(), el = Math.max(.6, elV); cible = { c: suivi.p, az: -bearing * RAD, el, d: suivi.large }; surSuivi(true);
+    carte.easeTo({ center: suivi.p, zoom: zoomDe(suivi.large, suivi.p[1]), bearing, pitch: Math.max(0, 90 - el / RAD), offset: [0, (H - bas()) * (suivi.nord ? .5 : .66) - H / 2], duration: 900, easing: t => t, essential: true });
+  }
+  for (const e of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart']) carte.on(e, q => { if (suivi && q.originalEvent) { libre = true; surSuivi(false); } });
+  carte.on('zoomend', () => { if (suivi && libre) suivi.large = Math.max(250, Math.min(6000, vue().d)); });
   // Le relief réel peut décaler un peu le tracé : contrôle une fois la carte chargée, puis recule si un bout dépasse
   function verifier() { const m = aVerifier; aVerifier = 0; const r = R[sel]; if (libre || vol || !r) return; const e = part(r, true); if (e < 1) cadrer(r, m + .07); }
   const part = (r, haut) => { const w = boite.clientWidth, H = boite.clientHeight, b = haut ? H - bas() : H; let n = 0; for (const p of r.p.pts) { const q = carte.project([p[0], p[1]]); if (q.x > 0 && q.x < w && q.y > 0 && q.y < b) n++; } return n / r.p.pts.length; };
-  const stop = () => { libre = true; aVerifier = 0; if (vol) { vol = null; surVol(false); } };
+  const stop = () => { if (suivi) return; libre = true; aVerifier = 0; if (vol) { vol = null; surVol(false); } };
   cv.addEventListener('pointerdown', stop); cv.addEventListener('wheel', stop, { passive: true });
   carte.on('moveend', () => { if (libre && !vol) { cible = vue(); azV = cible.az; elV = Math.max(.35, cible.el); } griller(); });
   carte.on('rotate', () => surCap(-carte.getBearing() * RAD));
 
   carte.on('move', () => { if (cadre) surCadre(); });
   carte.on('click', e => {
-    if (cadre) return;
+    if (cadre || suivi) return;
     if (vise) return surPoint([e.lngLat.lng, e.lngLat.lat]);
     const { x, y } = e.point, pres = (r, pas) => { let m = Infinity, k = -1; for (let i = 0; i < r.p.pts.length; i += pas) { const q = carte.project([r.p.pts[i][0], r.p.pts[i][1]]), d = Math.hypot(q.x - x, q.y - y); if (d < m) { m = d; k = i; } } return [m, k]; };
     if (sel < 0) { let m = 24, j = -1; R.forEach((r, i) => { const [d] = pres(r, 2); if (d < m) { m = d; j = i; } }); if (j >= 0) return surChoix(j); }
@@ -201,7 +212,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, s
   let pr = 0, dessin = 0, trous = false; carte.on('error', () => { trous = true; }); addEventListener('online', () => { if (trous) { trous = false; for (const k of ['ign', 'mnt', 'pente', ...(P[nom].photo ? ['photo'] : [])]) try { carte.refreshTiles(k); } catch { /* source absente du style */ } } });
   function tour(t) {
     requestAnimationFrame(tour); const dt = Math.min(.05, (t - pr) / 1000 || 0); pr = t; if (document.hidden) return; const r = R[sel];
-    if (r && !vise && !cadre) {
+    if (r && !vise && !cadre && !suivi) {
       if (vol) {
         vol.d += dt * Math.max(230, r.L / 90); if (vol.d >= r.L) cadrer(r); else {
           av = vol.d; const a = place(r, vol.d), b = place(r, Math.min(r.L, vol.d + 450)), c = Math.atan2(-(b[0] - a[0]) * Math.cos(a[1] * RAD), -(b[1] - a[1])), v = vol.v, f = 1 - Math.exp(-dt * 3), va = Math.atan2(-Math.sin(c), -Math.cos(c));
@@ -213,7 +224,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, s
     }
     if (aVerifier && !carte.isMoving() && carte.loaded()) verifier();
     // Le décor bouge à 30 images par seconde : assez fluide, moitié moins de batterie
-    if (decor.animer(t, dt) && t - dessin > 32) { dessin = t; carte.triggerRepaint(); }
+    if (decor.animer(t, dt, !!suivi) && t - dessin > 32) { dessin = t; carte.triggerRepaint(); }
   }
   requestAnimationFrame(tour); occuper('Chargement de la carte');
 
@@ -224,7 +235,20 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, s
     viser: p => { const deja = !!vise; if (!deja) avant = cible || vue(); vol = null; surVol(false); libre = true; vise ||= { photo: false }; if (!deja) { tracer(); boule.remove(); } montrerPin(); if (!deja) fondVise(); aller({ c: p, az: 0, el: Math.PI / 2, d: deja ? vue().d : Math.min(vue().d, 1500) }); },
     milieu: () => { const c = carte.getCenter(); return [c.lng, c.lat]; },
     finViser: () => { if (!vise) return; vise = null; carte.stop(); fondVise(); occuper('Chargement de la carte'); tracer(); montrerPin(); if (R[sel]) boule.addTo(carte); if (avant) aller(avant); libre = false; },
-    nord: () => { if (vol) { vol = null; surVol(false); } azV = 0; carte.easeTo({ bearing: 0, duration: 700 }); },
+    // Suivi en direct. Décor figé pendant ce temps : moins de batterie
+    suivre: o => {
+      if (o === !!suivi) return; vol = null; surVol(false); aVerifier = 0; carte.stop();
+      if (o) { suivi = { d: 0, large: 900, nord: false }; elV = .95; boule.remove(); } else { suivi = null; elV = .7; azV = -carte.getBearing() * RAD; moi.remove(); D.lien = vide(); carte.getSource('lien')?.setData(D.lien); if (R[sel]) boule.addTo(carte); }
+      tracer(); montrerPin(); if (!o) cadrer(R[sel] || null);
+    },
+    position: ({ p, d, cap, marche, hors, pres }) => {
+      if (!suivi) return; const neuf = !suivi.p, bouge = neuf || Parcours.dist(suivi.p, p) > 3 || Math.abs((((cap ?? 0) - (suivi.cap ?? 0)) % 360 + 540) % 360 - 180) > 8;
+      if (bouge) { suivi.p = p; suivi.cap = cap ?? suivi.cap; } moi.setLngLat(p).setRotation(marche ?? 0).addTo(carte); moi.getElement().querySelector('.cap').style.display = marche == null ? 'none' : '';
+      if (Math.abs(d - suivi.d) > 40) { suivi.d = d; const r = R[sel]; if (r) { D.sens = trait(1, troncon(r, d), { couleur: r.p.couleur }); carte.getSource('sens')?.setData(D.sens); } }
+      if (hors || D.lien.properties) { D.lien = hors ? trait(1, [p, pres], {}) : vide(); carte.getSource('lien')?.setData(D.lien); }
+      if (bouge && !libre) centrer();
+    },
+    nord: () => { if (suivi) { suivi.nord = !suivi.nord; return centrer(); } if (vol) { vol = null; surVol(false); } azV = 0; carte.easeTo({ bearing: 0, duration: 700 }); },
     // Cadre une zone. La carte étant continue, rien n'est rechargé
     secteur: async (b, info = dire, entier) => { dire = info; base = b; occuper('Chargement de la carte'); if (entier) elV = Math.PI / 2, azV = 0; cadrer(null, 1.04, entier ? 0 : undefined); return true; },
     // Choix d'un secteur à garder : vue du dessus, nord en haut ; zones = contours déjà gardés
@@ -321,9 +345,9 @@ function creerDecor(carte, { palette, actif, tracés, nuages: ciel, calme }) {
     get betes() { return betes.length; }, get arbres() { return arbres; }, get courant() { return fixe.eau?.userData.courant || null; },
     refaire: () => { travail++; cle = ''; essais = 0; if (!actif()) vider(); else if (fixe.g) attend = 0; },
     // Avance le mouvement ; rend vrai s'il faut redessiner
-    animer(t, dt) {
+    animer(t, dt, fige) {
       if (!occupe && t - dernier > 300 && t > attend) { dernier = t; occupe = true; semer().catch(e => console.warn(e)).finally(() => { occupe = false; }); }
-      if (!fixe.g || !og || calme) return false;
+      if (!fixe.g || !og || calme || fige) return false;
       vent.value += dt * 1.6; if (fixe.eau) { const m = fixe.eau.material.map; m.offset.y = (m.offset.y + dt * .28) % 1; } const rel = (g, x, y, z) => g.position.set((x - og.x) / u, z, (y - og.y) / u), loin = carte.getZoom() < 12.6;
       for (const b of betes) { b.g.visible = !loin; b.p -= dt; if (b.p < -4) { b.p = 3 + Math.random() * 7; b.a = Math.hypot(b.x - b.x0, b.y - b.y0) > 60 * u ? Math.atan2(b.y0 - b.y, b.x0 - b.x) : Math.random() * 6.3; } if (b.p < 0) { b.x += Math.cos(b.a) * b.v * dt * u; b.y += Math.sin(b.a) * b.v * dt * u; } b.z = alt(new L.MercatorCoordinate(b.x, b.y)) ?? b.z ?? 0; rel(b.g, b.x, b.y, b.z + (b.p < 0 ? Math.abs(Math.sin(t / 160)) * 1.5 : 0)); b.g.rotation.y = -b.a; }
       for (const o of ois) { const a = t / 1000 * o.v - o.d; rel(o.g, o.x + Math.cos(a) * o.ra * u, o.y + Math.sin(a) * o.ra * u, o.z + Math.sin(a * 3) * 25); o.g.rotation.y = -a - Math.PI / 2; const k = Math.sin(t / 1000 * o.s + o.d * 9) * .5 + .12; o.al[0].rotation.x = k; o.al[1].rotation.x = -k; }

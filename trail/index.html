@@ -9,7 +9,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2315302a'/><path d='M4 25 13 9l5 8 3-4 7 12z' fill='%23e5481d'/></svg>">
 <link rel="preload" href="vendor/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css?v=1">
-<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="style.css?v=19">
 </head>
 <body>
 <div id="vue">
@@ -27,6 +27,7 @@
   <div id="valider" hidden><p>Déplace la carte pour mettre le viseur sur ton départ. Deux doigts pour zoomer.</p><div class="s" id="fondPlan"><button data-v="plan">Plan</button><button data-v="photo">Photo</button></div><div class="deux"><button id="nonPoint" class="ch2">Annuler</button><button id="okPoint" class="go">Partir d'ici</button></div></div>
   <div id="cadre" hidden aria-hidden="true"></div>
   <div id="garder" hidden><p>Déplace et zoome la carte pour mettre ton secteur dans le cadre.</p><p id="gaPoids" role="status"></p><label class="f c"><span>Avec la photo aérienne<small>Pour le style Satellite</small></span><input type="checkbox" id="gaPhoto"></label><div class="deux"><button id="gaNon" class="ch2">Annuler</button><button id="gaOui" class="go">Enregistrer</button></div></div>
+  <div id="suivi" hidden><p id="suMsg" role="status"></p><div class="gros"><span><b id="suReste"></b>km restants</span><span><b id="suPlus"></b>m D+ restants</span><span><b id="suTemps"></b>environ</span></div><progress id="suPart" max="1" value="0" aria-label="Avancement"></progress><div class="deux"><button id="suStop" class="ch2">Arrêter</button><button id="suCentre" class="go" hidden>Me recentrer</button></div></div>
   <div id="etatCarte" role="status" hidden></div>
   <div id="fiche" hidden><button id="prec" aria-label="Parcours précédent">‹</button><button id="fiches"></button><button id="suiv" aria-label="Parcours suivant">›</button></div>
   <div id="src">IGN, © contributeurs OpenStreetMap, relief Mapzen</div>
@@ -36,6 +37,7 @@
 <main>
   <form id="reglages" data-o="r" novalidate>
     <div class="tete"><h1>Ma sortie</h1><button type="button" class="lien" data-n="p" id="versP" hidden>Parcours<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
+    <button type="button" class="ch2 pl" id="reprise" hidden></button>
     <h2><label for="lieu">Départ</label></h2>
     <div class="cherche"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg><input id="lieu" type="search" autocomplete="off" enterkeyhint="search" placeholder="Ville, lieu ou adresse avec numéro"><button type="button" id="ici" aria-label="Partir de ma position" title="Ma position"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.500" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div>
     <div id="props" hidden></div>
@@ -92,11 +94,12 @@
 </main>
 </div>
 <script src="vendor/three.min.js"></script>
-<script src="parcours.js?v=18"></script>
-<script src="cache.js?v=18"></script>
-<script src="historique.js?v=18"></script>
-<script src="hors.js?v=18"></script>
-<script type="module" src="scene.js?v=18"></script>
-<script defer src="app.js?v=18"></script>
+<script src="parcours.js?v=19"></script>
+<script src="cache.js?v=19"></script>
+<script src="historique.js?v=19"></script>
+<script src="hors.js?v=19"></script>
+<script src="suivi.js?v=19"></script>
+<script type="module" src="scene.js?v=19"></script>
+<script defer src="app.js?v=19"></script>
 </body>
 </html>

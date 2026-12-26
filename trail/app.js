@@ -39,10 +39,10 @@
   $$('[data-e] button').forEach(b => b.onclick = () => change({ exig: { ...E.exig, [b.parentNode.dataset.e]: +b.dataset.v } }));
 
   // ---------- Carte ----------
-  let vise = false, scene = null, res = [], sel = -1, tous = false;
+  let enSuivi = null, vise = false, scene = null, res = [], sel = -1, tous = false;
   const info = t => { V('etatCarte').textContent = t; V('etatCarte').hidden = !t; };
   const boite = (c, m) => { const y = m / M, x = y / Math.cos(c[1] * Math.PI / 180); return [c[0] - x, c[1] - y, c[0] + x, c[1] + y]; };
-  try { scene = Scene3D.creer(V('vue'), { style: E.style, leger: E.leger, centre: E.centre, bas: () => cache(), surFond: t => info(t), surCadre: () => peser(), surTrace: d => document.querySelector('#detail article')?.viser(d), surCap: a => { $('#nord svg').style.transform = `rotate(${a}rad)`; }, surChoix: i => choisir(i), surPoint: p => { if (vise) scene.viser(p); else if (document.body.dataset.o === 'r') poserPoint(p); } }); } catch (e) { console.warn(e); info('La carte 3D ne démarre pas sur ce navigateur. La recherche fonctionne quand même.'); }
+  try { scene = Scene3D.creer(V('vue'), { style: E.style, leger: E.leger, centre: E.centre, bas: () => cache(), surFond: t => info(t), surCadre: () => peser(), surSuivi: o => { V('suCentre').hidden = o; }, surTrace: d => document.querySelector('#detail article')?.viser(d), surCap: a => { $('#nord svg').style.transform = `rotate(${a}rad)`; }, surChoix: i => choisir(i), surPoint: p => { if (vise) scene.viser(p); else if (document.body.dataset.o === 'r') poserPoint(p); } }); } catch (e) { console.warn(e); info('La carte 3D ne démarre pas sur ce navigateur. La recherche fonctionne quand même.'); }
   const montrer = async (b, entier) => { if (!scene) return; try { await scene.secteur(b, info, entier); } catch (e) { info(/France/.test(e.message) ? e.message : 'Carte indisponible : vérifie le réseau.'); } };
   // exact : une adresse numérotée, ma position ou un point posé à la main font partir le parcours de là, pas des environs
   async function partir(c, nom, precis, exact) {
@@ -66,7 +66,7 @@
   }
   const grand = o => { document.body.classList.toggle('grand', o); V('grand').setAttribute('aria-pressed', o); V('grand').ariaLabel = V('grand').title = o ? 'Réduire la carte' : 'Carte en grand'; if (o) fiche(); requestAnimationFrame(() => scene?.recadrer()); };
   V('grand').onclick = () => { if (document.body.classList.contains('grand')) history.back(); else { history.pushState({ grand: 1 }, ''); grand(true); } };
-  addEventListener('popstate', e => grand(!!e.state?.grand)); // le bouton retour d'Android réduit la carte
+  addEventListener('popstate', e => { if (enSuivi) { history.pushState({ grand: 1 }, ''); return demanderArret(); } grand(!!e.state?.grand); }); // le bouton retour d'Android réduit la carte
   if (history.state?.grand) history.replaceState(null, '');
   addEventListener('keydown', e => { if (e.key === 'Escape' && vise) return viser(false); if (e.key === 'Escape' && !V('garder').hidden) return cadrerZone(false); if (e.key === 'Escape' && document.body.classList.contains('grand')) history.back(); });
   const voisin = d => { const n = visibles().length, i = visibles().findIndex(p => p.n === sel); if (n) choisir(i < 0 ? (d > 0 ? 0 : n - 1) : (i + d + n) % n); };
@@ -95,7 +95,7 @@
   const mettre = y => { ypos = y; document.body.style.setProperty('--y', y + 'px'); };
   function poser(i, cadre = true) { haut = i; document.body.dataset.p = i; V('poignee').ariaLabel = i === 2 ? 'Réduire le panneau' : 'Agrandir le panneau'; mettre(cran(i)); if (i < 2) corps.scrollTop = 0; if (cadre && i < 2) scene?.recadrer(true); }
   // Hauteur de carte cachée par le panneau, pour cadrer dans la partie visible
-  function cache() { return vise ? 40 : document.body.classList.contains('grand') ? 100 : large.matches ? 20 : innerHeight - cran(Math.min(haut, 1)) + 8; }
+  function cache() { return vise ? 40 : enSuivi ? V('suivi').offsetHeight + 20 : document.body.classList.contains('grand') ? 100 : large.matches ? 20 : innerHeight - cran(Math.min(haut, 1)) + 8; }
   V('poignee').onclick = () => poser(haut === 2 ? 1 : haut + 1);
   addEventListener('resize', () => poser(haut)); large.addEventListener('change', () => poser(haut));
   {
@@ -130,7 +130,7 @@
     e.preventDefault(); if (V('go').disabled) return; document.activeElement?.blur(); let d; try { d = demande(); erreur(''); } catch (t) { return erreur(String(t)); }
     vider(); V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=18'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=19'); }
     ouvrier.onerror = () => { ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return;
@@ -217,6 +217,7 @@
       <div class="cadre"><svg class="profil" viewBox="0 0 360 146" role="img" aria-label="Profil, de ${fr(a)} à ${fr(z)} mètres d'altitude"><g class="gr">${grille}</g>${bandes(r, 150, X, Y, B)}${cotes.map((b, i) => `<rect x="${X(cum[b.debut])}" y="2" width="${Math.max(3, X(cum[b.fin]) - X(cum[b.debut]))}" height="4" rx="2" fill="#1d2b25"/>`).join('')}<g class="cur" visibility="hidden"><line y1="${HT - 6}" y2="${B}"/><circle r="4"/></g></svg>
       <p class="lu">De ${fr(a)} à ${fr(z)} m. Glisse sur le profil ou touche le tracé pour te repérer.</p><div class="deux ici"${p.decale ? '' : ' hidden'}><button class="ch2 orig"${p.decale ? '' : ' hidden'}>Départ d'origine</button><button class="ch2 part" hidden>Partir de ce point</button></div><ul class="leg">${PENTES.map(([, c, t]) => `<li><i style="background:${c}"></i>${t}</li>`).join('')}</ul></div>
       <div class="acts"><button class="inv"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h15M15 5l4 4-4 4M20 16H5M9 12.500l-4 3.500 4 4"/></svg>Inverser</button><a class="go gpx" ><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Télécharger le GPX</a></div>
+      ${scene && navigator.geolocation ? `<button class="ch2 su">${FL('M20 4 4 11l7 2 2 7z')}Suivre ma position</button>` : ''}
       ${Hors.possible() ? `<label class="f c hc"><span>Garder la carte hors réseau<small></small></span><input type="checkbox"${E.garderCarte ? ' checked' : ''}></label>` : ''}
       ${cotes.length ? `<h2>Déroulé</h2><ul class="blocs">${p.blocs.map(b => `<li><span>${b.nom === 'cote' ? (p.inverse ? 'Descente ' : 'Côte ') + ++nc : BLOC[b.nom]}</span><strong>${b.nom === 'cote' ? `${fr(b.l)} m à ${fr(b.p * 100)} %` : `${fr(b.long / 1000, 1)} km, ${fr(b.plus)} m D+`}</strong></li>`).join('')}</ul>` : ''}
       ${p.inedit == null ? '' : `<h2>Nouveauté</h2><div class="barre"><i style="background:#24573f;width:${p.inedit * 100}%"></i><i style="background:#b9a5e6;width:${100 - p.inedit * 100}%"></i></div><ul class="leg"><li><i style="background:#24573f"></i>Inédit ${fr(p.inedit * 100)} %</li><li><i style="background:#b9a5e6"></i>Déjà couru ${fr(100 - p.inedit * 100)} %</li><li>${p.carres || 'Aucun'} nouveau${p.carres > 1 ? 'x' : ''} carré${p.carres > 1 ? 's' : ''}</li></ul>`}
@@ -225,7 +226,7 @@
       <h2>Les autres parcours</h2>`;
     V('detail').replaceChildren(e); $('main').scrollTop = 0; V('entete').hidden = V('resume').hidden = true;
     const g = e.querySelector('.gpx'); g.href = URL.createObjectURL(new Blob([gpx(p)], { type: 'application/gpx+xml' })); g.download = `${p.nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').slice(0, 24).replace(/-$/, '')}-${Math.round(p.km)}km-${Math.round(p.plus)}m-${p.n}${p.inverse ? '-inverse' : ''}${p.decale ? '-depart' : ''}.gpx`;
-    lierCarte(e, p);
+    lierCarte(e, p); const su = e.querySelector('.su'); if (su) su.onclick = () => suivre(p);
     e.querySelector('.av').onclick = () => voisin(-1); e.querySelector('.ap').onclick = () => voisin(1);
     e.querySelector('.inv').onclick = () => inverser(p);
     e.querySelector('.rt').onclick = () => { sel = -1; V('vol').hidden = true; V('detail').replaceChildren(); lister(); scene?.choisir(-1); };
@@ -268,8 +269,9 @@
       return d;
     }));
   }
+  function ouvrir(p) { id++; vider(); res = [{ ...p, n: 1, garde: true, hors: false }]; tous = true; lister(); V('versP').hidden = false; dessiner(); choisir(0); return res[0]; }
   async function voirZone(z) {
-    if (z.type === 'parcours') { const p = await Cache.lire('zone-p:' + z.id); if (p) { id++; vider(); res = [{ ...p, n: 1, garde: true, hors: false }]; tous = true; lister(); V('versP').hidden = false; dessiner(); choisir(0); return; } }
+    if (z.type === 'parcours') { const p = await Cache.lire('zone-p:' + z.id); if (p) return ouvrir(p); }
     vider(); poser(0, false); await montrer(z.b, true);
   }
   // Option sous le bouton GPX
@@ -299,6 +301,41 @@
     try { const f = (await (await fetch(`https://data.geopf.fr/geocodage/reverse?index=address&limit=1&lon=${c[0]}&lat=${c[1]}`, { signal: AbortSignal.timeout(4000) })).json()).features?.[0]; if (f?.properties.city) z.nom = 'Secteur de ' + f.properties.city; } catch { /* nom par défaut */ }
     telecharger(z);
   };
+  // ---------- Suivi en direct ----------
+  const copieDe = ({ ens, relief, ...c }) => c, m10 = v => v < 950 ? Math.round(v / 10) * 10 + ' m' : fr(v / 1000, 1) + ' km';
+  const veiller = async () => { if (!enSuivi || document.hidden || (enSuivi.veille && !enSuivi.veille.released)) return; const s = enSuivi; try { const w = await navigator.wakeLock.request('screen'); if (enSuivi === s) s.veille = w; else w.release(); } catch { s.sansVeille = true; } };
+  document.addEventListener('visibilitychange', veiller);
+  const messageS = (t, c = '') => { if (V('suMsg').textContent !== t) V('suMsg').textContent = t; V('suivi').dataset.e = c; };
+  function suivre(p, d) {
+    if (enSuivi || !scene?.etat) return; V('reprise').hidden = true; const s = enSuivi = { p, calcul: Suivi.creer(p.pts, p.plus), hors: false, note: 0, vu: 0 }; if (d) s.calcul.reprendre(d);
+    if (!document.body.classList.contains('grand')) { history.pushState({ grand: 1 }, ''); grand(true); } document.body.classList.add('suivi'); V('suivi').hidden = false; V('styles').hidden = true; V('dessus').setAttribute('aria-pressed', false); V('suCentre').hidden = true; V('suStop').textContent = 'Arrêter';
+    chiffres({ reste: s.calcul.L - (d || 0), plusReste: p.plus - s.calcul.plus(d || 0), d: d || 0 }); messageS('Recherche de ta position'); scene.suivre(true); veiller(); Cache.poser('suivi', { p: copieDe(p), d: d || 0, t: Date.now() });
+    s.id = navigator.geolocation.watchPosition(g => recevoir(s, g), e => { if (enSuivi === s) messageS(e.code === 1 ? "Position refusée : autorise-la pour ce site dans le navigateur." : 'Signal GPS perdu, nouvel essai en cours.', 'ko'); }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+    s.garde = setInterval(() => { if (s.vu && Date.now() - s.vu > 25000 && !document.hidden) messageS('Signal GPS perdu, dernière position affichée.', 'ko'); }, 5000);
+  }
+  function chiffres(e) {
+    const s = enSuivi, part = Math.max(0, e.reste) / s.calcul.L, m = Math.round((e.reste / 1000 + e.plusReste / 100) * E.allure); V('suReste').textContent = fr(e.reste / 1000, 1); V('suPlus').textContent = fr(e.plusReste); V('suTemps').textContent = m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); V('suPart').value = 1 - part;
+  }
+  function recevoir(s, g) {
+    if (enSuivi !== s) return; const c = g.coords, e = s.calcul.avancer({ p: [c.longitude, c.latitude], precision: c.accuracy, t: g.timestamp, cap: c.heading, vitesse: c.speed }); s.vu = Date.now();
+    scene.position({ ...e, p: [c.longitude, c.latitude] }); if (!e.hors) chiffres(e);
+    if (e.hors && !s.hors && s.parti) navigator.vibrate?.([250, 120, 250]); else if (!e.hors && s.hors && s.parti) navigator.vibrate?.(120); s.hors = e.hors; if (!e.hors && e.d > 40) s.parti = true;
+    const cum = (s.p.relief ||= relief(s.p)).cum, ici = s.p.blocs.find(b => b.nom === 'cote' && e.d >= cum[b.debut] && e.d < cum[b.fin]), suite = s.p.blocs.find(b => b.nom === 'cote' && cum[b.debut] > e.d && cum[b.debut] - e.d < 500), nom = s.p.inverse ? 'Descente' : 'Côte';
+    if (e.flou) messageS(`GPS imprécis, à ${Math.round(e.precision)} m près`, 'ko');
+    else if (e.hors) messageS(s.parti ? `Tu t'écartes : parcours à ${m10(e.ecart)}${e.cote ? ', sur ta ' + e.cote : ''}` : `Parcours à ${m10(e.ecart)} de toi à vol d'oiseau`, 'ko');
+    else if (e.fini) messageS('Parcours terminé', 'ok'); else if (e.envers) messageS('Tu vas à contresens du parcours', 'ko');
+    else if (ici) messageS(`${nom} : encore ${m10(cum[ici.fin] - e.d)}`); else if (suite) messageS(`${nom} dans ${m10(cum[suite.debut] - e.d)} : ${m10(suite.l)} à ${fr(suite.p * 100)} %`); else messageS('Sur le parcours', 'ok');
+    if (Date.now() - s.note > 20000) { s.note = Date.now(); e.fini ? Cache.oublier('suivi') : Cache.poser('suivi', { p: copieDe(s.p), d: e.d, t: Date.now() }); }
+  }
+  function arreter() {
+    const s = enSuivi; if (!s) return; enSuivi = null; navigator.geolocation.clearWatch(s.id); clearInterval(s.garde); s.veille?.release().catch(() => {}); Cache.oublier('suivi'); document.body.classList.remove('suivi'); V('suivi').hidden = true; scene.suivre(false); history.back();
+  }
+  // Un appui involontaire en courant n'arrête rien : il faut confirmer
+  let armé = 0; function demanderArret() { clearTimeout(armé); V('suStop').dataset.s = 1; V('suStop').textContent = 'Confirmer'; armé = setTimeout(() => { delete V('suStop').dataset.s; V('suStop').textContent = 'Arrêter'; }, 4000); }
+  V('suStop').onclick = () => { if (!V('suStop').dataset.s) return demanderArret(); clearTimeout(armé); delete V('suStop').dataset.s; arreter(); };
+  V('suCentre').onclick = () => scene.recadrer();
+  // Appli fermée par Android en pleine sortie : on propose de reprendre
+  Cache.lire('suivi').then(x => { if (!x || enSuivi) return; if (Date.now() - x.t > 12 * 36e5) return Cache.oublier('suivi'); const b = V('reprise'); b.textContent = `Reprendre le suivi, ${fr(x.p.km, 1)} km`; b.hidden = false; b.onclick = () => { if (scene?.etat) suivre(ouvrir(x.p), x.d); else erreur("La carte n'est pas encore prête."); }; });
   navigator.serviceWorker?.register('sw.js').catch(e => console.warn(e));
 
   // ---------- Historique Statshunters ----------

@@ -1,0 +1,36 @@
+// Où en est-on sur le parcours ? Calcul seul, sans carte ni écran. La position ne quitte jamais l'appareil.
+(function (root) {
+  const M = 111195, RAD = Math.PI / 180, ecartCap = (a, b) => Math.abs(((a - b) % 360 + 540) % 360 - 180);
+  function creer(pts, plusTotal) {
+    const kx = M * Math.cos(pts[0][1] * RAD), xy = p => [(p[0] - pts[0][0]) * kx, (p[1] - pts[0][1]) * M], P = pts.map(xy), n = P.length, cum = [0], up = [0]; let ref = pts[0][2] || 0;
+    for (let i = 1; i < n; i++) { cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); const z = pts[i][2] || 0; let u = 0; if (z - ref >= 4) { u = z - ref; ref = z; } else if (ref - z >= 4) ref = z; up.push(up[i - 1] + u); }
+    const L = cum[n - 1], ku = up[n - 1] ? (plusTotal ?? up[n - 1]) / up[n - 1] : 0, rang = d => { let a = 1, b = n - 1; while (a < b) { const m = (a + b) >> 1; cum[m] < d ? a = m + 1 : b = m; } return a; };
+    const point = d => { d = Math.max(0, Math.min(L, d)); const i = rang(d), u = (d - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1); return [0, 1].map(k => P[i - 1][k] + (P[i][k] - P[i - 1][k]) * u); };
+    const plus = d => { const i = rang(Math.max(0, d)), u = (d - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1); return (up[i - 1] + (up[i] - up[i - 1]) * u) * ku; };
+    const cap = d => { const a = point(Math.min(d, L - 40) - 5), b = point(Math.min(d, L - 40) + 35); return (Math.atan2(b[0] - a[0], b[1] - a[1]) / RAD + 360) % 360; };
+    // Meilleur endroit du parcours entre d0 et d1 : le plus proche, corrigé par la progression attendue et le sens de la marche
+    function chercher(q, d0, d1, cout, marche) {
+      let r = null; for (let i = rang(Math.max(0, d0)); i < n && cum[i - 1] <= d1; i++) {
+        const a = P[i - 1], b = P[i], vx = b[0] - a[0], vy = b[1] - a[1], l2 = vx * vx + vy * vy; if (!l2) continue; const u = Math.max(0, Math.min(1, ((q[0] - a[0]) * vx + (q[1] - a[1]) * vy) / l2)), e = Math.hypot(a[0] + vx * u - q[0], a[1] + vy * u - q[1]), d = cum[i - 1] + (cum[i] - cum[i - 1]) * u;
+        const c = e + cout(d) + (marche != null && e < 80 && ecartCap(cap(d), marche) > 110 ? 30 : 0); if (!r || c < r.c) r = { c, e, d, x: a[0] + vx * u, y: a[1] + vy * u };
+      } return r;
+    }
+    let d = null, max = 0, sur = false, t0 = 0, ancre = null, prem = null, marche = null, loin = 0, hors = false, envers = 0;
+    return {
+      L, plus, cap, point,
+      reprendre: v => { d = max = v; sur = true; t0 = 0; },
+      avancer({ p, precision = 10, t = Date.now(), cap: capGps = null, vitesse = null }) {
+        const q = xy(p); prem ||= q; ancre ||= q; const bouge = Math.hypot(q[0] - ancre[0], q[1] - ancre[1]); if (bouge > Math.max(18, precision)) { marche = (Math.atan2(q[0] - ancre[0], q[1] - ancre[1]) / RAD + 360) % 360; ancre = q; } if (vitesse > .8 && capGps != null && isFinite(capGps)) marche = capGps;
+        const flou = precision > 80, seuil = Math.max(35, Math.min(60, precision) * 1.3), dt = t0 ? Math.max(0, (t - t0) / 1000) : sur ? 3600 : 0; t0 = t; let r;
+        // Au début, on cherche partout, départ favorisé. Ensuite, autour de la progression attendue : les croisements ne trompent pas.
+        if (sur) { const av = Math.max(90, dt * 7), at = d + Math.min(dt, 3600) * (dt > 20 ? 2.2 : 0); r = chercher(q, d - 100, d + av, v => 20 * Math.abs(v - at) / (av + 100), marche); if (!r || r.e > seuil) { const g = chercher(q, 0, L, v => 20 * Math.abs(v - at) / L, marche); if (g && (!r || g.e < 25 || g.e < r.e / 2)) r = g; } }
+        else { r = chercher(q, 0, L, v => 15 * v / L + (v > L * .9 ? 40 : 0), marche); if (marche != null && Math.hypot(q[0] - prem[0], q[1] - prem[1]) > 25 && r.e < seuil) sur = true; }
+        if (!flou) { if (r.e > seuil) loin++; else if (r.e < seuil * .75) loin = 0; const h = loin >= 3 || (loin > 0 && (hors || !sur)); hors = h; if (!hors && !loin) { envers = d != null && marche != null && ecartCap(cap(r.d), marche) > 120 && r.d < d - .5 ? envers + (d - r.d) : r.d > d ? 0 : envers; d = r.d; max = Math.max(max, d); } else if (d == null) d = r.d; }
+        else if (d == null) d = r.d;
+        const cote = marche == null ? '' : (dx => dx > 0 ? 'droite' : 'gauche')((r.x - q[0]) * Math.cos(marche * RAD) - (r.y - q[1]) * Math.sin(marche * RAD));
+        return { d, reste: L - d, plusReste: Math.max(0, plus(L) - plus(d)), ecart: r.e, cote, hors, flou, precision, marche, cap: hors || flou ? marche : cap(d), envers: envers > 60, fini: sur && !hors && max > L * .6 && d > L - 30, pres: [pts[0][0] + r.x / kx, pts[0][1] + r.y / M] };
+      },
+    };
+  }
+  root.Suivi = { creer };
+})(typeof self !== 'undefined' ? self : globalThis);

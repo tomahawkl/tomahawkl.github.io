@@ -200,3 +200,15 @@ body:not(.grand)[data-p='2'] #vol{visibility:visible}
 #garder .go{flex:1}
 #garder .go:disabled{opacity:.5}
 @media (min-width:900px){#cadre{left:22%;right:22%}}
+
+/* Suivi en direct */
+.su{display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;border-radius:20px;margin-top:10px}
+#suivi{position:absolute;left:10px;right:10px;bottom:calc(12px + env(safe-area-inset-bottom));max-width:460px;margin:auto;background:#fff;border-radius:20px;box-shadow:0 2px 14px #0003;padding:12px 14px;z-index:1}
+#suivi .deux{padding:10px 0 0}
+#suivi .deux>*{flex:1;min-height:50px;width:auto}
+#suivi progress{margin-top:8px}
+#suMsg{margin:0 0 6px;font-weight:650;font-size:16px}
+#suivi[data-e=ko] #suMsg{color:#a83a10}
+#suivi[data-e=ok] #suMsg{color:var(--v)}
+.suivi #fiche,.suivi #vol,.suivi #grand,.suivi #recad{display:none}
+.suivi #src{bottom:auto!important;top:6px}
