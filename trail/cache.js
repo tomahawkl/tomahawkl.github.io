@@ -11,6 +11,8 @@
     catch (e) { if (c && e.name !== 'AbortError') return c.v; throw e; }
   }
   root.Cache = {
+    // Comme lire, mais une panne lève une erreur au lieu de passer pour une absence : à utiliser avant de réécrire une liste
+    exact: cle => op('readonly', s => s.get(cle)).then(c => { if (c === null) throw new Error('lecture'); return c?.v ?? null; }),
     garder, lire: cle => op('readonly', s => s.get(cle)).then(c => c?.v ?? null), poser: (cle, v) => op('readwrite', s => s.put({ v, d: Date.now() }, cle)), oublier: cle => op('readwrite', s => s.delete(cle)),
     vider: () => op('readwrite', s => s.clear()),
     ign: (t, signal, neuf) => garder('ign:' + t.cle, () => root.Parcours.lireIGN(t, signal), neuf === true),

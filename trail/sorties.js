@@ -4,9 +4,11 @@
   const M = 111195, RAD = Math.PI / 180, BLOC = 400, dist = (a, b) => Math.hypot((b[0] - a[0]) * M * Math.cos(a[1] * RAD), (b[1] - a[1]) * M);
   const lister = async () => await root.Cache.lire('sorties') || [];
   let file = Promise.resolve(); const enFile = f => file = file.then(f, f); // écritures l'une après l'autre
-  const noter = m => enFile(async () => { const l = await lister(), i = l.findIndex(x => x.id === m.id); if (i < 0) l.unshift(m); else l[i] = m; return await root.Cache.poser('sorties', l) !== null; });
+  // Liste illisible : on n'écrit rien, sinon les autres sorties seraient effacées
+  const liste = () => root.Cache.exact('sorties').then(l => l || []);
+  const noter = m => enFile(async () => { let l; try { l = await liste(); } catch { return false; } const i = l.findIndex(x => x.id === m.id); if (i < 0) l.unshift(m); else l[i] = m; return await root.Cache.poser('sorties', l) !== null; });
   async function lire(m) { const r = []; for (let k = 0; k < (m.blocs || 0); k++) r.push(...await root.Cache.lire(`trace:${m.id}:${k}`) || []); return r; }
-  const supprimer = m => enFile(async () => { await root.Cache.poser('sorties', (await lister()).filter(x => x.id !== m.id)); for (let k = 0; k < (m.blocs || 0); k++) await root.Cache.oublier(`trace:${m.id}:${k}`); for (const n of m.notes || []) await root.Cache.oublier(`note:${m.id}:${n.n}`); });
+  const supprimer = m => enFile(async () => { let l; try { l = await liste(); } catch { return; } if (await root.Cache.poser('sorties', l.filter(x => x.id !== m.id)) === null) return; for (let k = 0; k < (m.blocs || 0); k++) await root.Cache.oublier(`trace:${m.id}:${k}`); for (const n of m.notes || []) await root.Cache.oublier(`note:${m.id}:${n.n}`); });
   const oterNote = (m, n) => { m.notes = m.notes.filter(x => x.n !== n); return noter(m).then(() => root.Cache.oublier(`note:${m.id}:${n}`)); };
 
   // Distance, dénivelé (seuil de 4 m, comme les parcours) et durée hors arrêts du suivi
