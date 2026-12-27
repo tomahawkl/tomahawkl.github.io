@@ -153,7 +153,7 @@
     if (enVoiture()) Object.assign(d, { minutes: E.minutes, rayon: E.minutes * 1300 });
     couper(); vider(); recherche = null; V('versP').hidden = false; V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=43'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=44'); }
     ouvrier.onerror = () => { if (enPlus) return finPlus('Le calcul a échoué. Réessaie.'); ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return; if (enPlus) return recevoirPlus(data);
@@ -284,6 +284,8 @@
   function mini(p, ampl) { const r = p.relief ||= relief(p); return `<svg class="mini" viewBox="0 0 100 38" aria-hidden="true">${bandes(r, 40, d => d / r.L * 100, v => 36 - (v - r.a) / ampl * 33, 38)}</svg>`; }
   // Où commence vraiment le parcours par rapport au lieu demandé
   const depart = p => { if (p.importe && !p.decale) return `GPX importé${p.ouvert ? ", l'arrivée n'est pas au départ" : ''}`; const m = Parcours.dist((p.d.source || p.d).centre, p.pts[0]), t = m < 950 ? Math.round(m / 10) * 10 + ' m' : fr(m / 1000, 1) + ' km', n = xml(p.nom); if (p.decale) return `Départ déplacé, à ${t} de ${n}`; return m < 40 ? `Départ : ${n}` : p.d.rayon ? `Départ à ${t} de ${n}${p.auto?.de === p.pts[0].slice(0, 2).join() ? `, ${p.auto.m} min en voiture` : ''}` : `Départ sur le chemin le plus proche, à ${t} du point choisi`; };
+  // Itinéraire en voiture jusqu'au départ, dans Google Maps : seul le point de départ du parcours lui est transmis
+  const maps = p => `https://www.google.com/maps/dir/?api=1&destination=${p.pts[0][1].toFixed(6)},${p.pts[0][0].toFixed(6)}&travelmode=driving`;
   const mL = m => { const v = m.libre * m.km; return v < .95 ? `${Math.max(10, Math.round(v * 100) * 10)} m` : `${fr(v, 1)} km`; };
   function detail(p) {
     const r = p.relief ||= relief(p), { cum, L, zs, en, a, z, pente } = r, G = 34, W = 360, B = 126, HT = 14;
@@ -293,7 +295,7 @@
     const conf = NIV.map(([k, n, c]) => [n, c, p.confiance[k] || 0]).filter(x => x[2] > .004), som = conf.reduce((s, x) => s + x[2], 0); let nc = 0;
     const e = document.createElement('article'); e.style.setProperty('--c', p.couleur);
     e.innerHTML = `<div class="dt"><i></i><h1${p.titre ? ' class="long"' : ''}>${xml(nomDe(p))}</h1><button class="nm" aria-label="Changer le nom" title="Changer le nom">${FL('M4 20l1-5L16 4l4 4L9 19zM13.500 6.500l4 4')}</button>${p.titre ? '' : `<small>sur ${res.length}</small>`}<span class="nav"><button class="rt" aria-label="Tous les parcours" title="Tous les parcours">${FL('M4 7h16M4 12h16M4 17h16')}</button><button class="av" aria-label="Parcours précédent">${FL('M15 5l-7 7 7 7')}</button><button class="ap" aria-label="Parcours suivant">${FL('M9 5l7 7-7 7')}</button></span></div><div class="gros"><span><b>${fr(p.km, 1)}</b>km</span><span><b>${fr(p.plus)}</b>m D+</span><span><b>${duree(p)}</b>environ</span>${p.axes == null ? `<span><b>${fr(p.route * 100)}<em> %</em></b>route</span>` : `<span><b>${fr(p.axes * 100, p.axes < .0995 ? 1 : 0)}<em> %</em></b>grands axes</span>`}</div>
-      <p class="p dep">${depart(p)}</p>${p.axes == null ? '' : `<p class="p">Routes goudronnées, sens uniques respectés.${p.axes * p.km < .05 ? '' : ` ${fr(p.axes * p.km, 1)} km sur de grands axes.`}${p.inverse && p.contourne > 20 ? ` Sens inversé : ${p.contourne < 950 ? fr(Math.ceil(p.contourne / 10) * 10) + ' m' : fr(p.contourne / 1000, 1) + ' km'} de tracé différent à cause des sens uniques.` : ''}${p.inverse && p.autre && Parcours.dist(p.pts[0], p.autre.pts[0]) > 50 ? ` Le départ est décalé de ${fr(Parcours.dist(p.pts[0], p.autre.pts[0]))} m.` : ''} L'IGN ne donne pas le trafic : une petite route peut être passante.</p>`}${p.importe && p.velo && p.inverse ? '<p class="avert">Sens inversé : ce GPX peut te faire prendre des sens uniques à l\'envers. Vérifie avant de partir.</p>' : ''}${p.initial ? '<p class="p mod">Tracé modifié par toi. <button class="lien rtb">Rétablir l\'original</button></p>' : ''}
+      <p class="p dep">${depart(p)}</p><a class="lien yv" href="${maps(p)}" target="_blank" rel="noopener">${FL('M4 16v-4l2-5h12l2 5v4zM4 12h16M7 16v2.500M17 16v2.500')}Y aller en voiture avec Google Maps</a>${p.axes == null ? '' : `<p class="p">Routes goudronnées, sens uniques respectés.${p.axes * p.km < .05 ? '' : ` ${fr(p.axes * p.km, 1)} km sur de grands axes.`}${p.inverse && p.contourne > 20 ? ` Sens inversé : ${p.contourne < 950 ? fr(Math.ceil(p.contourne / 10) * 10) + ' m' : fr(p.contourne / 1000, 1) + ' km'} de tracé différent à cause des sens uniques.` : ''}${p.inverse && p.autre && Parcours.dist(p.pts[0], p.autre.pts[0]) > 50 ? ` Le départ est décalé de ${fr(Parcours.dist(p.pts[0], p.autre.pts[0]))} m.` : ''} L'IGN ne donne pas le trafic : une petite route peut être passante.</p>`}${p.importe && p.velo && p.inverse ? '<p class="avert">Sens inversé : ce GPX peut te faire prendre des sens uniques à l\'envers. Vérifie avant de partir.</p>' : ''}${p.initial ? '<p class="p mod">Tracé modifié par toi. <button class="lien rtb">Rétablir l\'original</button></p>' : ''}
       ${p.decale && cotes.length ? '<p class="avert">Départ déplacé : l\'échauffement et le retour au calme peuvent ne plus correspondre à ta séance.</p>' : ''}${p.inverse && cotes.length ? '<p class="avert">Sens inversé : les côtes de la séance se courent en descente.</p>' : p.manque.length ? `<p class="avert">Pas entièrement respecté : ${p.manque.map(dire).join(', ')}.</p>` : ''}${p.importe && p.libre * p.km > .1 ? `<p class="avert">Hors des routes et chemins connus de l'IGN sur ${mL(p)}.</p>` : p.libre && !p.importe ? `<p class="avert">Tracé libre sur ${mL(p)} : passage non vérifié. Terrain privé, clôture ou falaise possibles.</p>` : ''}${p.coteRepetee ? '<p class="avert">Une même côte est répétée.</p>' : ''}
       <div class="cadre"><div class="s vues" role="group" aria-label="Couleurs du profil"${p.axes == null ? '' : ' hidden'}>${Object.entries(VUES).map(([k, n]) => `<button type="button" data-v="${k}">${n}</button>`).join('')}</div><svg class="profil" viewBox="0 0 360 146" role="img" aria-label="Profil, de ${fr(a)} à ${fr(z)} mètres d'altitude"><g class="gr">${grille}</g><g class="fond"></g>${cotes.map((b, i) => `<rect x="${X(cum[b.debut])}" y="2" width="${Math.max(3, X(cum[b.fin]) - X(cum[b.debut]))}" height="4" rx="2" fill="#1d2b25"/>`).join('')}<g class="cur" visibility="hidden"><line y1="${HT - 6}" y2="${B}"/><circle r="4"/></g></svg>
       <p class="lu"></p><div class="deux ici"${p.decale ? '' : ' hidden'}><button class="ch2 orig"${p.decale ? '' : ' hidden'}>Départ d'origine</button><button class="ch2 part" hidden>Partir de ce point</button></div><ul class="leg lv"></ul><p class="note" hidden></p></div>
@@ -346,7 +348,7 @@
   const redessiner = p => { conserver(p); const k = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(k, false); lister(); choisir(k, false); };
   const messageE = (t, ko) => { if (!V('edJeter').hidden && ed?.r) t = 'Abandonner tes modifications ?'; V('edMsg').textContent = t; V('edMsg').classList.toggle('ko', !!ko); };
   function editer(p) {
-    if (ed || enSuivi || !scene?.etat) return; const w = new Worker('travailleur.js?v=43'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
+    if (ed || enSuivi || !scene?.etat) return; const w = new Worker('travailleur.js?v=44'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
     if (!document.body.classList.contains('grand')) { history.pushState({ grand: 1 }, ''); grand(true); } document.body.classList.add('edite'); V('editeur').hidden = false; V('styles').hidden = true; choixE(false); V('aimant').checked = true; aimantE(); plierE(); tracerE(p);
     V('edKm').textContent = fr(p.km, 1); V('edPlus').textContent = fr(p.plus); V('edRoute').textContent = fr(p.route * 100) + ' %'; V('edAvert').hidden = true; V('edRetour').disabled = V('edSuppr').disabled = V('edOui').disabled = true; messageE('Chargement des chemins');
     const panne = m => { if (ed !== moi) return; moi.occupe = true; moi.panne = true; scene.editer(null); messageE(m, true); V('edOui').disabled = V('edRetour').disabled = V('edSuppr').disabled = true; };
@@ -529,7 +531,7 @@
   const messageS = (t, c = '') => { if (V('suMsg').textContent !== t) V('suMsg').textContent = t; V('suivi').dataset.e = c; if (enSuivi && (enSuivi.velo || ecoVu())) tete({ msg: t, c }); };
   function suivre(p, d, t, type = typeVelo(p), suite) {
     if (enSuivi || ed || !scene?.etat) return; cacherS(); proposer(null); demanderArret(false); const s = enSuivi = { p, velo: type, calcul: Suivi.creer(p.pts, p.plus, type ? { velo: true, virages: guideOk(p, type) ? p.guide.virages : undefined } : {}), hors: false, note: 0, vu: 0, dits: new Map(), trace: Sorties.enregistreur({ v: 2, prevu: +p.km.toFixed(1), nom: p.titre && !/, \d+,\d km$/.test(p.titre) ? p.titre : nomS(type ? 'velo' : p.d?.sport || E.sport), sport: type ? 'velo' : p.d?.sport || E.sport, vtt: type === 'vtt' }, suite) }; peindreSorties(); if (d) { s.calcul.reprendre(d, t); s.d = d; }
-    if (!document.body.classList.contains('grand')) { history.pushState({ grand: 1 }, ''); grand(true); } document.body.classList.add('suivi'); document.body.classList.toggle('velo', !!type); V('suivi').hidden = false; V('suRej').hidden = true; if (type) preparerVelo(s); V('styles').hidden = true; V('dessus').setAttribute('aria-pressed', false); V('suCentre').hidden = true;
+    if (!document.body.classList.contains('grand')) { history.pushState({ grand: 1 }, ''); grand(true); } document.body.classList.add('suivi'); document.body.classList.toggle('velo', !!type); V('suivi').hidden = false; V('suRej').hidden = V('suAuto').hidden = true; if (type) preparerVelo(s); V('styles').hidden = true; V('dessus').setAttribute('aria-pressed', false); V('suCentre').hidden = true;
     chiffres({ reste: s.calcul.L - (d || 0), plusReste: p.plus - s.calcul.plus(d || 0), d: d || 0 }); messageS('Recherche de ta position'); scene.suivre(true, type ? 650 : 900); if (!type) calculV('avance', { pts: ll(p), pied: true }).catch(() => {}); natif?.verrou?.(true); mettreEco(); veiller(); Cache.poser('suivi', { p: copieDe(p), velo: type, d: d || 0, t: Date.now(), trace: s.trace.id });
     if (natif) natif.suivre(`${fr(p.km, 1)} km, ${fr(p.plus)} m D+`); else s.id = navigator.geolocation.watchPosition(g => recevoir(s, g), e => { if (enSuivi === s) messageS(e.code === 1 ? "Position refusée : autorise-la pour ce site dans le navigateur." : 'Signal GPS perdu, nouvel essai en cours.', 'ko'); }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
     s.garde = setInterval(() => { if (s.vu && Date.now() - s.vu > 25000 && !document.hidden) messageS('Signal GPS perdu, dernière position affichée.', 'ko'); }, 5000);
@@ -564,7 +566,7 @@
   // ---------- Vélo : calculs à part, pour ne jamais bloquer l'écran ----------
   let ouvV = null, nV = 0; const attV = new Map();
   function calculV(action, a, suivi) {
-    if (!ouvV) { ouvV = new Worker('travailleur.js?v=43'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
+    if (!ouvV) { ouvV = new Worker('travailleur.js?v=44'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
     return new Promise((oui, non) => { attV.set(++nV, { oui, non, suivi }); ouvV.postMessage({ type: 'velo', action, id: nV, a }); });
   }
   const guideOk = (p, v) => p.guide && p.guide.vtt === (v === 'vtt') && !p.guide.incomplet, ll = p => p.pts.map(q => [q[0], q[1]]);
@@ -611,6 +613,7 @@
     }
     B.hidden = false; k = k.trim(); if (B.className !== k) B.className = k; if (tete.h !== h) { tete.h = h; B.innerHTML = h; } const y = B.offsetHeight + 'px'; if (tete.y !== y) { tete.y = y; document.body.style.setProperty('--tete', y); }
     const rej = !!(s.velo && e?.hors && !e.flou && !s.rejoint), b = V('suRej'); if (b.hidden === rej) b.hidden = !rej; if (rej) { b.disabled = !!s.cherche; const t = s.cherche ? 'Calcul du retour' : s.parti ? 'Rejoindre le parcours' : 'Me guider vers le départ'; if (b.textContent !== t) b.textContent = t; }
+    const va = !!(e?.hors && !e.flou && !s.rejoint && !s.cherche && !s.parti && e.ecart > 1000), A = V('suAuto'); if (A.hidden === va) A.hidden = !va; if (va) { const u = maps(s.p); if (A.href !== u) A.href = u; }
     if (!s.arret) { const t = s.rejoint ? 'Annuler' : 'Arrêter'; if (V('suStop').textContent !== t) V('suStop').textContent = t; }
   }
 
@@ -656,6 +659,8 @@
   }
   function finRetour(s) { s.rejoint = null; scene.detour(null); }
   V('suRej').onclick = rejoindre;
+  // Le trajet en voiture ne doit pas entrer dans la trace de la sortie
+  V('suAuto').onclick = () => setTimeout(arreter, 300);
 
   // ---------- Affichage éco : noir, une flèche, une ligne. La carte n'est plus dessinée ----------
   // Écran verrouillé (appli Android) : vue éco par-dessus, sans les boutons du suivi, qu'une poche pourrait toucher
@@ -854,7 +859,7 @@
   const menu = o => { V('styles').hidden = !o; V('calques').setAttribute('aria-expanded', o); if (o) menuP(false); };
   const menuP = o => { V('menuP').hidden = !o; V('plus').setAttribute('aria-expanded', o); if (o) menu(false); };
   V('plus').onclick = () => menuP(V('menuP').hidden); V('menuP').addEventListener('click', () => menuP(false));
-  document.addEventListener('pointerdown', e => { if (!V('menuP').hidden && !e.target.closest('#menuP,#plus')) menuP(false); }, true); document.addEventListener('keydown', e => { if (e.key === 'Escape' && !V('menuP').hidden) { menuP(false); V('plus').focus(); } });
+  document.addEventListener('pointerdown', e => { if (!V('menuP').hidden && !e.target.closest('#menuP,#plus')) menuP(false); if (!V('styles').hidden && !e.target.closest('#styles,#calques')) menu(false); }, true); document.addEventListener('keydown', e => { if (e.key === 'Escape' && !V('menuP').hidden) { menuP(false); V('plus').focus(); } });
   V('calques').onclick = () => menu(V('styles').hidden);
   V('transp').addEventListener('input', () => scene?.transparence(E.transp)); scene?.transparence(E.transp);
   $$('#styles button').forEach(b => b.onclick = () => { menu(false); if (b.dataset.v === E.style) return; change({ style: b.dataset.v }); scene?.style(E.style, info).catch(() => info('Style indisponible : vérifie le réseau.')); });

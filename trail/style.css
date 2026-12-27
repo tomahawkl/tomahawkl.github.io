@@ -20,6 +20,13 @@ button{border:0;background:none;cursor:pointer;min-height:44px;padding:0 12px}
 #styles button[aria-pressed=true]{color:var(--o);font-weight:650}
 #trLbl{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;font-size:12.5px;padding:6px 6px 0;border-top:1px solid var(--b)}
 #trLbl output{font-weight:650}
+#styles .hl{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;min-height:44px;font-size:13.5px;padding:0 6px;border-top:1px solid var(--b);cursor:pointer}
+#styles .hl[hidden],body.suivi #styles .hl{display:none}
+.yv{min-height:44px;margin:0 0 6px;width:fit-content;text-decoration:none}
+#suAuto{color:inherit;display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none;min-height:58px;width:100%;margin:0 0 12px}
+#suAuto[hidden]{display:none}
+#suAuto small{display:block;font-size:12.5px;font-weight:500;opacity:.8}
+.eco #suAuto{background:#000;color:#fff;border:1.5px solid #8a8a8a}
 #styles i{width:100%;height:42px;border-radius:8px}
 #styles [aria-pressed=true] i{outline:2px solid var(--o);outline-offset:1px}
 #styles [data-v=nature] i{background:linear-gradient(150deg,#5b7f65 38%,#fdfcf8 38% 43%,#bac89c 43% 78%,#5fa0c0 78%)}
