@@ -346,3 +346,5 @@ body:not(.grand)[data-p='2'] #vol{visibility:visible}
 .eco #suivi .deux :is(#suStop,#suEco){flex:1}
 .eco .vn{grid-template-columns:1fr 1fr}
 .eco #veI{display:none}
+#dit{position:fixed;z-index:6;left:50%;top:40%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 40px);background:#14281f;color:#fff;font-weight:600;padding:12px 20px;border-radius:24px;box-shadow:0 2px 14px #0005;pointer-events:none}
+#dit[hidden]{display:none}
