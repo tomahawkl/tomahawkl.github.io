@@ -52,6 +52,24 @@
   V('kmv').oninput = e => change({ [cleV('km')]: +e.target.value }); V('routev').oninput = e => change({ routeVtt: +e.target.value }); V('techv').onchange = e => change({ tech: e.target.checked });
   for (const k of ['dmin', 'dmax']) V(k + 'v').onchange = e => { const i = e.target, v = parseFloat(i.value.replace(',', '.')); i.blur(); change(isFinite(v) ? { [cleV(k)]: Math.min(+i.max, Math.max(+i.min, v)) } : {}); };
   V('vplat').onchange = e => { const v = parseFloat(e.target.value.replace(',', '.')); e.target.blur(); change(isFinite(v) ? { [E.velo === 'vtt' ? 'vplatVtt' : 'vplatRoute']: Math.min(45, Math.max(8, v)) } : {}); };
+  // Curseurs : seul le rond répond, et seulement à un geste horizontal. Toucher la barre ou faire défiler la page ne change rien
+  let tireC = null;
+  for (const c of $$('label input[type=range]')) {
+    const l = c.closest('label'), o = l.querySelector('output'), min = () => +c.min, max = () => +c.max, pas = +c.dataset.pas || +c.step, R = 28; let g = null;
+    const mettreC = v => { v = Math.min(max(), Math.max(min(), v)); if (Math.abs(v - c.value) < 1e-9) return; c.value = v; c.dispatchEvent(new Event('input', { bubbles: true })); };
+    l.addEventListener('pointerdown', e => { g = null; if (!e.isPrimary || e.button) return; const r = c.getBoundingClientRect(), x = r.left + R / 2 + (c.value - min()) / (max() - min()) * (r.width - R); if (Math.abs(e.clientX - x) < 26 && Math.abs(e.clientY - r.top - r.height / 2) < 24) g = { id: e.pointerId, x: e.clientX, y: e.clientY, v: +c.value, k: (max() - min()) / (r.width - R) }; });
+    l.addEventListener('pointermove', e => {
+      if (g?.id !== e.pointerId) return; const dx = e.clientX - g.x, dy = e.clientY - g.y;
+      if (!g.o) { if (Math.hypot(dx, dy) < 6) return; if (Math.abs(dx) < Math.abs(dy) * 1.5) return g = null; g.o = 1; tireC = c; l.setPointerCapture(e.pointerId); l.classList.add('tenu'); }
+      mettreC(Math.round((g.v + dx * g.k) / pas) * pas);
+    });
+    const finC = () => { g = null; if (tireC === c) tireC = null; l.classList.remove('tenu'); }; for (const t of ['pointerup', 'pointercancel']) l.addEventListener(t, finC);
+    // Toucher le chiffre pour taper la valeur
+    o.title = 'Taper une valeur'; o.addEventListener('click', e => {
+      e.preventDefault(); const i = document.createElement('input'); i.className = 'saisie'; i.inputMode = +c.step % 1 ? 'decimal' : 'numeric'; i.enterKeyHint = 'done'; i.autocomplete = 'off'; i.value = String(+c.value).replace('.', ','); i.ariaLabel = `${l.querySelector('span').firstChild.textContent}, de ${fr(min(), min() % 1 ? 1 : 0)} à ${fr(max())}`; o.hidden = true; o.after(i); i.focus(); i.select(); let fini = false;
+      const clore = ok => { if (fini) return; fini = true; const v = parseFloat(i.value.replace(',', '.')); i.remove(); o.hidden = false; if (ok && isFinite(v)) mettreC(Math.round(v / c.step) * c.step); }; i.onblur = () => clore(true); i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); clore(true); } else if (e.key === 'Escape') clore(false); };
+    });
+  }
   $$('[data-e] button').forEach(b => b.onclick = () => change({ exig: { ...E.exig, [b.parentNode.dataset.e]: +b.dataset.v } }));
 
   // ---------- Carte ----------
@@ -119,7 +137,7 @@
     let g = null;
     pan.addEventListener('touchstart', e => { g = large.matches || e.touches.length > 1 || e.target.closest('input[type=range],.profil') ? null : { y: e.touches[0].clientY, x: e.touches[0].clientX, d: ypos, t: e.timeStamp, v: 0, l: e.touches[0].clientY, o: 0, champ: !!e.target.closest('input') }; }, { passive: true });
     pan.addEventListener('touchmove', e => {
-      if (!g) return; const y = e.touches[0].clientY, dy = y - g.y;
+      if (tireC) g = null; if (!g) return; const y = e.touches[0].clientY, dy = y - g.y;
       if (!g.o) { if (Math.abs(dy) < 7 && Math.abs(e.touches[0].clientX - g.x) < 7) return; if (haut === 2 && !e.target.closest('#poignee') && (dy < 0 || corps.scrollTop > 0)) return g = null; g.o = 1; g.y = y; pan.classList.add('tire'); document.activeElement?.blur(); }
       if (e.cancelable) e.preventDefault(); const dt = e.timeStamp - g.t; if (dt > 0) g.v = g.v * .5 + (y - g.l) / dt * .5; g.t = e.timeStamp; g.l = y; mettre(Math.max(cran(2), Math.min(cran(0), g.d + y - g.y)));
     }, { passive: false });
@@ -153,7 +171,7 @@
     if (enVoiture()) Object.assign(d, { minutes: E.minutes, rayon: E.minutes * 1300 });
     couper(); vider(); recherche = null; V('versP').hidden = false; V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=44'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=45'); }
     ouvrier.onerror = () => { if (enPlus) return finPlus('Le calcul a échoué. Réessaie.'); ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return; if (enPlus) return recevoirPlus(data);
@@ -348,7 +366,7 @@
   const redessiner = p => { conserver(p); const k = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(k, false); lister(); choisir(k, false); };
   const messageE = (t, ko) => { if (!V('edJeter').hidden && ed?.r) t = 'Abandonner tes modifications ?'; V('edMsg').textContent = t; V('edMsg').classList.toggle('ko', !!ko); };
   function editer(p) {
-    if (ed || enSuivi || !scene?.etat) return; const w = new Worker('travailleur.js?v=44'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
+    if (ed || enSuivi || !scene?.etat) return; const w = new Worker('travailleur.js?v=45'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
     if (!document.body.classList.contains('grand')) { history.pushState({ grand: 1 }, ''); grand(true); } document.body.classList.add('edite'); V('editeur').hidden = false; V('styles').hidden = true; choixE(false); V('aimant').checked = true; aimantE(); plierE(); tracerE(p);
     V('edKm').textContent = fr(p.km, 1); V('edPlus').textContent = fr(p.plus); V('edRoute').textContent = fr(p.route * 100) + ' %'; V('edAvert').hidden = true; V('edRetour').disabled = V('edSuppr').disabled = V('edOui').disabled = true; messageE('Chargement des chemins');
     const panne = m => { if (ed !== moi) return; moi.occupe = true; moi.panne = true; scene.editer(null); messageE(m, true); V('edOui').disabled = V('edRetour').disabled = V('edSuppr').disabled = true; };
@@ -566,7 +584,7 @@
   // ---------- Vélo : calculs à part, pour ne jamais bloquer l'écran ----------
   let ouvV = null, nV = 0; const attV = new Map();
   function calculV(action, a, suivi) {
-    if (!ouvV) { ouvV = new Worker('travailleur.js?v=44'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
+    if (!ouvV) { ouvV = new Worker('travailleur.js?v=45'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
     return new Promise((oui, non) => { attV.set(++nV, { oui, non, suivi }); ouvV.postMessage({ type: 'velo', action, id: nV, a }); });
   }
   const guideOk = (p, v) => p.guide && p.guide.vtt === (v === 'vtt') && !p.guide.incomplet, ll = p => p.pts.map(q => [q[0], q[1]]);

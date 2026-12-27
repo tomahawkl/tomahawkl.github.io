@@ -6,10 +6,10 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#fbfbf8">
 <title>Traces trail</title>
-<link rel="icon" type="image/svg+xml" href="icone.svg?v=44">
+<link rel="icon" type="image/svg+xml" href="icone.svg?v=45">
 <link rel="preload" href="vendor/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css?v=1">
-<link rel="stylesheet" href="style.css?v=44">
+<link rel="stylesheet" href="style.css?v=45">
 </head>
 <body>
 <div id="vue">
@@ -23,7 +23,7 @@
     <button id="recad" aria-label="Ma position, puis vue d'ensemble" title="Ma position, puis vue d'ensemble"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3"/><circle cx="12" cy="12" r="2.500"/></svg></button>
     <button id="calques" aria-expanded="false" aria-controls="styles" aria-label="Style de carte" title="Style de carte"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4 8.500 4.500L12 13 3.500 8.500zM4 12.500l8 4.300 8-4.300M4 16.500l8 4.300 8-4.300"/></svg></button>
   </div>
-  <div id="styles" hidden role="group" aria-label="Style de carte"><button data-v="nature"><i></i>Nature</button><button data-v="topo"><i></i>Topo</button><button data-v="nuit"><i></i>Nuit</button><button data-v="satellite"><i></i>Satellite</button><label id="trLbl"><span>Transparence du tracé</span><output for="transp"></output><input type="range" id="transp" min="0" max="80" step="10"></label><label class="c hl" hidden><span>Mes anciens tracés</span><input type="checkbox" id="traces"></label><label class="c hl" hidden><span>Grille Statshunters</span><input type="checkbox" id="carres"></label></div>
+  <div id="styles" hidden role="group" aria-label="Style de carte"><button data-v="nature"><i></i>Nature</button><button data-v="topo"><i></i>Topo</button><button data-v="nuit"><i></i>Nuit</button><button data-v="satellite"><i></i>Satellite</button><label id="trLbl"><span>Transparence du tracé</span><output for="transp"></output><input type="range" id="transp" min="0" max="80" step="1" data-pas="10"></label><label class="c hl" hidden><span>Mes anciens tracés</span><input type="checkbox" id="traces"></label><label class="c hl" hidden><span>Grille Statshunters</span><input type="checkbox" id="carres"></label></div>
   <button id="vol" hidden aria-pressed="false" aria-label="Survoler le parcours" title="Survoler le parcours"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path class="ag" d="M8 5.500v13l10.500-6.500z" fill="currentColor"/><path class="re" d="M8 6v12M16 6v12"/></svg></button>
   <svg id="viseur" hidden viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="15"/><path d="M24 2v14M24 32v14M2 24h14M32 24h14"/><circle class="c" cx="24" cy="24" r="2"/></svg>
   <div id="valider" hidden><p>Déplace la carte pour mettre le viseur sur ton départ. Deux doigts pour zoomer.</p><div class="s" id="fondPlan"><button data-v="plan">Plan</button><button data-v="photo">Photo</button></div><div class="deux"><button id="nonPoint" class="ch2">Annuler</button><button id="okPoint" class="go">Partir d'ici</button></div></div>
@@ -49,20 +49,20 @@
     <div id="props" hidden></div>
     <button type="button" class="ch2 pl" id="placer"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.500-6-6.500-11a6.500 6.500 0 0 1 13 0c0 5-6.500 11-6.500 11z"/><circle cx="12" cy="10" r="2.300"/></svg>Placer un point sur la carte</button>
     <div class="s" id="exact"><button type="button" data-v="0">Partir d'ici exactement</button><button type="button" data-v="1">Dans les environs</button></div>
-    <div class="g"><div class="s" id="zone"><button type="button" data-v="vol">À vol d'oiseau</button><button type="button" data-v="voiture">En voiture</button></div><label class="f" id="minL"><span>Temps de route maximum<small id="isoDit" role="status"></small></span><output for="minutes"></output><input type="range" id="minutes" min="5" max="60" step="5"></label><label class="f" id="rayL"><span>Rayon autour du départ</span><output for="rayon"></output><input type="range" id="rayon" min=".5" max="10" step=".5"></label></div>
+    <div class="g"><div class="s" id="zone"><button type="button" data-v="vol">À vol d'oiseau</button><button type="button" data-v="voiture">En voiture</button></div><label class="f" id="minL"><span>Temps de route maximum<small id="isoDit" role="status"></small></span><output for="minutes"></output><input type="range" id="minutes" min="5" max="60" step="1" data-pas="5"></label><label class="f" id="rayL"><span>Rayon autour du départ</span><output for="rayon"></output><input type="range" id="rayon" min=".5" max="10" step=".1" data-pas=".5"></label></div>
 
     <h2>Activité</h2>
     <div class="s" data-c="sport"><button type="button" data-v="trail">Trail</button><button type="button" data-v="course">Course</button><button type="button" data-v="velo">Vélo</button></div>
     <div data-si="velo"><div class="s" data-c="velo"><button type="button" data-v="route">Route</button><button type="button" data-v="vtt">VTT</button></div>
     <div class="g"><label class="f"><span>Distance</span><output for="kmv"></output><input type="range" id="kmv" min="15" max="150" step="1"></label>
     <div class="f"><span>Dénivelé positif</span><span class="duo"><input id="dminv" type="number" inputmode="numeric" min="0" max="6000" step="50" aria-label="Dénivelé minimum en mètres"> à <input id="dmaxv" type="number" inputmode="numeric" min="0" max="6000" step="50" aria-label="Dénivelé maximum en mètres"> m</span></div>
-    <label class="f" data-sv="vtt"><span>Route goudronnée au maximum</span><output for="routev"></output><input type="range" id="routev" min="0" max="100" step="5"></label>
+    <label class="f" data-sv="vtt"><span>Route goudronnée au maximum</span><output for="routev"></output><input type="range" id="routev" min="0" max="100" step="1" data-pas="5"></label>
     <label class="f c" data-sv="vtt"><span>Éviter les passages techniques</span><input type="checkbox" id="techv"></label>
     <div class="f"><span>Vitesse sur le plat<small>Sert à estimer l'heure d'arrivée</small></span><span class="duo"><input id="vplat" type="number" inputmode="decimal" min="8" max="45" step="1" aria-label="Vitesse sur le plat en kilomètres par heure"> km/h</span></div></div>
     <p class="p" data-sv="route">Uniquement du goudron, sens uniques respectés. Les grands axes sont évités autant que possible.</p><p class="p" data-sv="vtt">Chemins et sentiers d'abord. Les escaliers et les voies interdites sont écartés.</p></div>
     <div class="g nv"><label class="f"><span>Distance</span><output for="km"></output><input type="range" id="km" min="5" max="100" step="1"></label>
     <div class="f"><span>Dénivelé positif</span><span class="duo"><input id="dmin" type="number" inputmode="numeric" min="0" max="6000" step="50" aria-label="Dénivelé minimum en mètres"> à <input id="dmax" type="number" inputmode="numeric" min="0" max="6000" step="50" aria-label="Dénivelé maximum en mètres"> m</span></div>
-    <label class="f" data-si="trail"><span>Route goudronnée au maximum</span><output for="route"></output><input type="range" id="route" min="0" max="100" step="5"></label>
+    <label class="f" data-si="trail"><span>Route goudronnée au maximum</span><output for="route"></output><input type="range" id="route" min="0" max="100" step="1" data-pas="5"></label>
     <label class="f c" data-si="trail"><span>Éviter les passages techniques</span><input type="checkbox" id="tech"></label></div>
     <p class="p" data-si="course">Au moins 95 % de route goudronnée.</p>
 
@@ -119,13 +119,13 @@
 </main>
 </div>
 <script src="vendor/three.min.js"></script>
-<script src="parcours.js?v=44"></script><script src="boucles.js?v=44"></script><script src="isochrone.js?v=44"></script>
-<script src="cache.js?v=44"></script>
-<script src="historique.js?v=44"></script>
-<script src="hors.js?v=44"></script>
-<script src="suivi.js?v=44"></script>
-<script src="sorties.js?v=44"></script><script src="sauvegarde.js?v=44"></script>
-<script type="module" src="scene.js?v=44"></script>
-<script defer src="app.js?v=44"></script>
+<script src="parcours.js?v=45"></script><script src="boucles.js?v=45"></script><script src="isochrone.js?v=45"></script>
+<script src="cache.js?v=45"></script>
+<script src="historique.js?v=45"></script>
+<script src="hors.js?v=45"></script>
+<script src="suivi.js?v=45"></script>
+<script src="sorties.js?v=45"></script><script src="sauvegarde.js?v=45"></script>
+<script type="module" src="scene.js?v=45"></script>
+<script defer src="app.js?v=45"></script>
 </body>
 </html>
