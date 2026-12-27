@@ -6,14 +6,16 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#fbfbf8">
 <title>Traces trail</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2315302a'/><path d='M4 25 13 9l5 8 3-4 7 12z' fill='%23e5481d'/></svg>">
+<link rel="icon" type="image/svg+xml" href="icone.svg?v=40">
 <link rel="preload" href="vendor/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css?v=1">
-<link rel="stylesheet" href="style.css?v=39">
+<link rel="stylesheet" href="style.css?v=40">
 </head>
 <body>
 <div id="vue">
   <div id="carte"></div>
+  <button type="button" id="plus" aria-expanded="false" aria-controls="menuP" aria-label="Mes parcours, mes traces et import" title="Menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="19" r="1.9"/></svg></button>
+  <div id="menuP" hidden role="group" aria-label="Menu"><button type="button" id="mesP" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-4-5 4z"/></svg><span></span></button><button type="button" id="soP" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18l5-7 4 4 7-9M15 6h5v5"/></svg><span></span></button><button type="button" class="imp"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M5 19.500h14"/></svg><span>Importer un GPX</span></button></div><input type="file" id="fichier" hidden aria-label="Fichier GPX">
   <div class="outils">
     <button id="grand" aria-pressed="false" aria-label="Carte en grand" title="Carte en grand"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path class="ag" d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/><path class="re" d="M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7"/></svg></button>
     <button id="nord" aria-label="Remettre le nord en haut" title="Nord en haut"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M22 7 27.500 22h-11z" fill="#e8431a"/><path d="M22 37 27.500 22h-11z" fill="#a9b4ac"/></svg></button>
@@ -42,8 +44,6 @@
   <form id="reglages" data-o="r" novalidate>
     <div class="tete"><h1>Ma sortie</h1><button type="button" class="lien" data-n="p" id="versP" hidden>Parcours<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
     <button type="button" class="ch2 pl" id="reprise" hidden></button>
-    <div class="duoP"><button type="button" class="ch2 pl" id="mesP" hidden></button><button type="button" class="ch2 pl" id="soP" hidden></button></div>
-    <button type="button" class="ch2 pl imp">Importer un GPX</button><input type="file" id="fichier" hidden aria-label="Fichier GPX">
     <h2><label for="lieu">Départ</label></h2>
     <div class="cherche"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg><input id="lieu" type="search" autocomplete="off" enterkeyhint="search" placeholder="Ville, lieu ou adresse avec numéro"><button type="button" id="ici" aria-label="Partir de ma position" title="Ma position"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.500" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div>
     <div id="props" hidden></div>
@@ -90,7 +90,7 @@
         <div class="deux"><button type="button" class="ch2" id="hCreer">Créer ma clé</button><button type="button" class="ch2" id="hColler">J'ai déjà une clé</button></div>
         <div class="deux" id="hSaisie" hidden><input id="hCle" type="password" autocomplete="off" aria-label="Clé de l'historique" placeholder="Colle ta clé"><button type="button" class="ch2" id="hOk">Valider</button></div><p class="ko" id="hErr" role="alert" hidden></p></div>
       <div id="hAvec" hidden><p class="p" id="hEtat" role="status"></p>
-        <label class="f c"><span>Mes sorties sur la carte</span><input type="checkbox" id="traces"></label>
+        <label class="f c"><span>Mon historique sur la carte</span><input type="checkbox" id="traces"></label>
         <label class="f c"><span>Mes tuiles sur la carte</span><input type="checkbox" id="carres"></label>
         <div class="deux"><button type="button" class="ch2" id="hCopier">Copier la clé</button><button type="button" class="ch2" id="hRetirer">Retirer</button></div></div>
     </div>
@@ -112,7 +112,7 @@
     <div id="liste"></div>
   </section>
   <section data-o="s" id="mesSorties" hidden>
-    <div class="tete" id="soTete"><h1>Mes sorties</h1><button type="button" class="lien" data-n="r">Réglages<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
+    <div class="tete" id="soTete"><h1>Mes traces</h1><button type="button" class="lien" data-n="r">Réglages<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
     <p class="p" id="soResume"></p>
     <div id="soListe"></div>
     <button type="button" class="ch2 pl sauver" id="soSauve">Tout sauvegarder</button>
@@ -121,13 +121,13 @@
 </main>
 </div>
 <script src="vendor/three.min.js"></script>
-<script src="parcours.js?v=39"></script><script src="boucles.js?v=39"></script>
-<script src="cache.js?v=39"></script>
-<script src="historique.js?v=39"></script>
-<script src="hors.js?v=39"></script>
-<script src="suivi.js?v=39"></script>
-<script src="sorties.js?v=39"></script><script src="sauvegarde.js?v=39"></script>
-<script type="module" src="scene.js?v=39"></script>
-<script defer src="app.js?v=39"></script>
+<script src="parcours.js?v=40"></script><script src="boucles.js?v=40"></script>
+<script src="cache.js?v=40"></script>
+<script src="historique.js?v=40"></script>
+<script src="hors.js?v=40"></script>
+<script src="suivi.js?v=40"></script>
+<script src="sorties.js?v=40"></script><script src="sauvegarde.js?v=40"></script>
+<script type="module" src="scene.js?v=40"></script>
+<script defer src="app.js?v=40"></script>
 </body>
 </html>

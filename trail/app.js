@@ -145,7 +145,7 @@
     e.preventDefault(); document.activeElement?.blur(); let d; try { d = demande(); erreur(''); } catch (t) { return erreur(String(t)); }
     couper(); vider(); recherche = null; V('versP').hidden = false; V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=39'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=40'); }
     ouvrier.onerror = () => { if (enPlus) return finPlus('Le calcul a échoué. Réessaie.'); ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return; if (enPlus) return recevoirPlus(data);
@@ -325,7 +325,7 @@
   const redessiner = p => { conserver(p); const k = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(k, false); lister(); choisir(k, false); };
   const messageE = (t, ko) => { if (!V('edJeter').hidden && ed?.r) t = 'Abandonner tes modifications ?'; V('edMsg').textContent = t; V('edMsg').classList.toggle('ko', !!ko); };
   function editer(p) {
-    if (ed || enSuivi || !scene?.etat) return; const w = new Worker('travailleur.js?v=39'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
+    if (ed || enSuivi || !scene?.etat) return; const w = new Worker('travailleur.js?v=40'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
     if (!document.body.classList.contains('grand')) { history.pushState({ grand: 1 }, ''); grand(true); } document.body.classList.add('edite'); V('editeur').hidden = false; V('styles').hidden = true; choixE(false); V('aimant').checked = true; aimantE(); plierE(); tracerE(p);
     V('edKm').textContent = fr(p.km, 1); V('edPlus').textContent = fr(p.plus); V('edRoute').textContent = fr(p.route * 100) + ' %'; V('edAvert').hidden = true; V('edRetour').disabled = V('edSuppr').disabled = V('edOui').disabled = true; messageE('Chargement des chemins');
     const panne = m => { if (ed !== moi) return; moi.occupe = true; moi.panne = true; scene.editer(null); messageE(m, true); V('edOui').disabled = V('edRetour').disabled = V('edSuppr').disabled = true; };
@@ -415,7 +415,7 @@
   }
   // ---------- Mes parcours : gardés sur l'appareil, sans la carte ----------
   let mes = [], recherche = null; // mes : identifiants, le plus récent d'abord ; recherche : résultats mis de côté pendant qu'on regarde la liste
-  const boutonMes = () => { etatSauv(); V('mesP').hidden = !mes.length; V('mesP').textContent = `Mes parcours (${mes.length})`; }, nomParDefaut = p => `${p.nom.replace(/^Près de /, '').slice(0, 34)}, ${fr(p.km, 1)} km`;
+  const boutonMes = () => { etatSauv(); V('mesP').hidden = !mes.length; V('mesP').lastChild.textContent = `Mes parcours (${mes.length})`; }, nomParDefaut = p => `${p.nom.replace(/^Près de /, '').slice(0, 34)}, ${fr(p.km, 1)} km`;
   Cache.lire('mes').then(l => { mes = l || []; boutonMes(); });
   async function conserver(p) { if (!p.idg) return true; const { ens, relief, garde, hors, ...c } = p; return await Cache.poser('mes:' + p.idg, { ...c, titre: p.titre || nomParDefaut(p) }) !== null; }
   let majG = null; // enregistrement en cours : la liste l'attend
@@ -529,13 +529,13 @@
   }
   const noter = (s, e) => { if (Date.now() - s.note > 20000) { s.note = Date.now(); e.fini ? Cache.oublier('suivi') : Cache.poser('suivi', { p: copieDe(s.p), velo: s.velo, d: e.d, t: Date.now(), trace: s.trace.id }); } };
   function arreter() {
-    const s = enSuivi; if (!s) return; enSuivi = null; if (natif) natif.arreter(); else navigator.geolocation.clearWatch(s.id); natif?.ecran?.(false); natif?.verrou?.(false); verrou = false; document.body.classList.remove('velo', 'eco', 'verrou'); V('vb').hidden = V('ligne').hidden = true; self.speechSynthesis?.cancel(); clearInterval(s.garde); s.veille?.release().catch(() => {}); finirNote().then(() => s.trace.fermer(altitudes)).then(m => { annonce(m ? 'Sortie enregistrée' : m === false ? "Sortie non enregistrée : plus de place sur l'appareil" : 'Sortie trop courte, non enregistrée'); peindreSorties(); }); Cache.oublier('suivi'); document.body.classList.remove('suivi'); V('suivi').hidden = true; scene.suivre(false); proposer(null); history.back();
+    const s = enSuivi; if (!s) return; enSuivi = null; if (natif) natif.arreter(); else navigator.geolocation.clearWatch(s.id); natif?.ecran?.(false); natif?.verrou?.(false); verrou = false; document.body.classList.remove('velo', 'eco', 'verrou'); V('vb').hidden = V('ligne').hidden = true; self.speechSynthesis?.cancel(); clearInterval(s.garde); s.veille?.release().catch(() => {}); finirNote().then(() => s.trace.fermer(altitudes)).then(m => { annonce(m ? 'Trace enregistrée' : m === false ? "Trace non enregistrée : plus de place sur l'appareil" : 'Trace trop courte, non enregistrée'); peindreSorties(); }); Cache.oublier('suivi'); document.body.classList.remove('suivi'); V('suivi').hidden = true; scene.suivre(false); proposer(null); history.back();
   }
 
   // ---------- Vélo : calculs à part, pour ne jamais bloquer l'écran ----------
   let ouvV = null, nV = 0; const attV = new Map();
   function calculV(action, a, suivi) {
-    if (!ouvV) { ouvV = new Worker('travailleur.js?v=39'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
+    if (!ouvV) { ouvV = new Worker('travailleur.js?v=40'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
     return new Promise((oui, non) => { attV.set(++nV, { oui, non, suivi }); ouvV.postMessage({ type: 'velo', action, id: nV, a }); });
   }
   const guideOk = (p, v) => p.guide && p.guide.vtt === (v === 'vtt') && !p.guide.incomplet, ll = p => p.pts.map(q => [q[0], q[1]]);
@@ -692,7 +692,7 @@
     if (natif) { if (!natif.fichier) return annonce("Ce fichier demande l'appli Android 1.3. Le .gpx marche déjà."); let b = ''; for (let i = 0; i < o.length; i += 32768) b += String.fromCharCode.apply(null, o.subarray(i, i + 32768)); return natif.fichier(nom, btoa(b), type); }
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([o], { type })); a.download = nom; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   }
-  // Page « Mes sorties » : une liste, puis une fiche par sortie ; la trace s'affiche sur la carte avec la fiche
+  // Page « Mes traces » : une liste, puis une fiche par sortie ; la trace s'affiche sur la carte avec la fiche
   const dureeS = m => { const n = Math.round(m.s / 60); return n < 60 ? n + ' min' : `${Math.floor(n / 60)} h ${String(n % 60).padStart(2, '0')}`; }, quandS = (m, long) => { const d = new Date(m.date); return `${d.toLocaleDateString('fr-FR', long ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric', month: 'short' })}, ${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`.replace(/^./, c => c.toUpperCase()); };
   const allureS = m => m.km < .1 || !m.s ? ['–', m.sport === 'velo' ? 'km/h' : 'min/km'] : m.sport === 'velo' ? [fr(m.km / m.s * 3600, 1), 'km/h'] : (t => [`${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, 'min/km'])(Math.round(m.s / m.km));
   const nomS = (sport, t = Date.now()) => { const h = new Date(t).getHours(); return `${{ velo: 'Vélo', course: 'Course' }[sport] || 'Trail'} ${h < 5 ? 'de nuit' : h < 12 ? 'du matin' : h < 14 ? 'de midi' : h < 18 ? "de l'après-midi" : 'du soir'}`; };
@@ -702,13 +702,13 @@
   const confirmer = (b, f) => { const h = b.innerHTML; b.onclick = () => { if (b.dataset.s) return f(); b.dataset.s = 1; b.textContent = 'Confirmer'; setTimeout(() => { delete b.dataset.s; b.innerHTML = h; }, 4000); }; };
   const JOUER = FL('M8 5.500v13l10.500-6.500z'), STOP = FL('M7.500 7.500h9v9h-9z'), PAUSE = FL('M9 6v12M15 6v12'), BAS = FL('M12 4v11M7 11l5 5 5-5M5 20h14'), CORB = FL('M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13');
   async function peindreSorties() {
-    sorties = (await Sorties.lister()).sort((a, b) => b.date - a.date); const l = sorties.filter(m => m.id !== enSuivi?.trace.id); V('soP').hidden = !l.length; V('soP').textContent = `Mes sorties (${l.length})`; if (!l.length && document.body.dataset.o === 's') onglet('r');
+    sorties = (await Sorties.lister()).sort((a, b) => b.date - a.date); const l = sorties.filter(m => m.id !== enSuivi?.trace.id); V('soP').hidden = !l.length; V('soP').lastChild.textContent = `Mes traces (${l.length})`; if (!l.length && document.body.dataset.o === 's') onglet('r');
     for (const m of l) {
       // Premières versions : le nom reprenait la distance du parcours prévu, pas celle courue
       let neuf = false; if (!m.v) { m.v = 2; const x = m.nom.match(/^.*, (\d+,\d) km$/); if (x) { m.prevu = +x[1].replace(',', '.'); m.nom = nomS(m.sport, m.date); } neuf = true; }
       if (!m.fini || m.forme == null) { const t = await Sorties.lire(m); if (!m.fini) Object.assign(m, Sorties.bilan(t)); m.forme = formeS(t); neuf = neuf || m.fini; } if (neuf) Sorties.noter({ ...m });
     }
-    V('soResume').textContent = `${l.length} sortie${l.length > 1 ? 's' : ''}, ${fr(l.reduce((a, m) => a + m.km, 0), 1)} km, gardée${l.length > 1 ? 's' : ''} sur cet appareil.`;
+    V('soResume').textContent = `${l.length} trace${l.length > 1 ? 's' : ''}, ${fr(l.reduce((a, m) => a + m.km, 0), 1)} km, gardée${l.length > 1 ? 's' : ''} sur cet appareil.`;
     let mois = ''; const E2 = []; for (const m of l) {
       const t = new Date(m.date).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }).replace(/^./, c => c.toUpperCase()); if (t !== mois) { mois = t; const h = document.createElement('h2'); h.textContent = t; E2.push(h); }
       const b = document.createElement('button'); b.type = 'button'; b.className = 'k so'; b.dataset.id = m.id; b.innerHTML = `<svg class="fo" viewBox="0 0 48 48" aria-hidden="true"><polyline points="${m.forme}"/></svg><span><strong class="kn">${xml(m.nom)}</strong><small>${quandS(m)}</small><small class="ch">${fr(m.km, 1)} km, ${fr(m.plus)} m D+, ${dureeS(m)}${m.notes?.length ? `, ${m.notes.length} note${m.notes.length > 1 ? 's' : ''}` : ''}</small></span>${FL('M9 5l7 7-7 7')}`; b.onclick = () => ficheS(m); E2.push(b);
@@ -718,13 +718,13 @@
   async function ficheS(m) {
     const l = await Sorties.lire(m), e = V('soFiche'), [al, un] = allureS(m), alt = l.length > 2 && m.km > .2 && l.every(q => q[2] != null); cacherS();
     let prof = ''; if (alt) { const r = relief({ pts: l }), h = Math.max(60, r.z - r.a), X = d => d / r.L * 360, Y = v => 84 - (v - r.a) / h * 74; prof = `<div class="cadre"><svg class="profil" viewBox="0 0 360 90" role="img" aria-label="Profil, de ${fr(r.a)} à ${fr(r.z)} mètres">${bandes(r, 120, X, Y, 90)}</svg><p class="lu">De ${fr(r.a)} à ${fr(r.z)} m d'altitude</p></div>`; }
-    e.innerHTML = `<div class="tete"><button type="button" class="lien rtS">${FL('M15 5l-7 7 7 7')}Mes sorties</button></div><div class="dt"><h1 class="long">${xml(m.nom)}</h1><button type="button" class="nm" aria-label="Changer le nom" title="Changer le nom">${FL('M4 20l1-5L16 4l4 4L9 19zM13.500 6.500l4 4')}</button></div><p class="p">${quandS(m, true)}${m.prevu ? `. Parcours prévu : ${fr(m.prevu, 1)} km` : ''}</p>
+    e.innerHTML = `<div class="tete"><button type="button" class="lien rtS">${FL('M15 5l-7 7 7 7')}Mes traces</button></div><div class="dt"><h1 class="long">${xml(m.nom)}</h1><button type="button" class="nm" aria-label="Changer le nom" title="Changer le nom">${FL('M4 20l1-5L16 4l4 4L9 19zM13.500 6.500l4 4')}</button></div><p class="p">${quandS(m, true)}${m.prevu ? `. Parcours prévu : ${fr(m.prevu, 1)} km` : ''}</p>
       <div class="gros"><span><b>${fr(m.km, 1)}</b>km</span><span><b>${fr(m.plus)}</b>m D+</span><span><b>${dureeS(m)}</b>durée</span><span><b>${al}</b>${un}</span></div>${prof}
       ${m.notes?.length ? `<h2>Notes vocales</h2><div class="g">${m.notes.map(n => `<div class="nt" data-n="${n.n}"><button type="button" class="ne" aria-label="Écouter la note ${n.n}">${JOUER}</button><span><strong>Note ${n.n}</strong><small>Au km ${fr(n.d / 1000, 1)}, ${mmss(n.s)}</small></span><button type="button" class="nf" aria-label="Télécharger la note ${n.n}">${BAS}</button><button type="button" class="nx" aria-label="Supprimer la note ${n.n}">${CORB}</button></div>`).join('')}</div>` : ''}
       <h2>Télécharger</h2><div class="duoS"><button type="button" class="ch2 zf">${BAS}<span>.fit<small>Garmin, Strava</small></span></button><button type="button" class="ch2 zg">${BAS}<span>.gpx<small>Toutes les applis</small></span></button></div>
-      <button type="button" class="zx">Supprimer cette sortie</button>`;
+      <button type="button" class="zx">Supprimer cette trace</button>`;
     const q = s => e.querySelector(s); q('.rtS').onclick = listeS; q('.zf').onclick = () => exporterS(m, 'fit'); q('.zg').onclick = () => exporterS(m, 'gpx'); confirmer(q('.zx'), async () => { taire(); listeS(); await Sorties.supprimer(m); peindreSorties(); });
-    q('.nm').onclick = () => { const h = q('h1'), i = document.createElement('input'); i.className = 'nomme'; i.maxLength = 60; i.value = m.nom; i.ariaLabel = 'Nom de la sortie'; i.enterKeyHint = 'done'; q('.dt').classList.add('ecrit'); h.replaceWith(i); i.focus(); let fini = false; const clore = async o => { if (fini) return; fini = true; if (o && i.value.trim()) { m.nom = i.value.trim().replace(/\s+/g, ' '); await Sorties.noter({ ...m }); } h.textContent = m.nom; i.replaceWith(h); q('.dt').classList.remove('ecrit'); peindreSorties(); }; i.onblur = () => clore(true); i.onkeydown = v => { if (v.key === 'Enter') { v.preventDefault(); i.blur(); } if (v.key === 'Escape') { v.stopPropagation(); clore(false); } }; };
+    q('.nm').onclick = () => { const h = q('h1'), i = document.createElement('input'); i.className = 'nomme'; i.maxLength = 60; i.value = m.nom; i.ariaLabel = 'Nom de la trace'; i.enterKeyHint = 'done'; q('.dt').classList.add('ecrit'); h.replaceWith(i); i.focus(); let fini = false; const clore = async o => { if (fini) return; fini = true; if (o && i.value.trim()) { m.nom = i.value.trim().replace(/\s+/g, ' '); await Sorties.noter({ ...m }); } h.textContent = m.nom; i.replaceWith(h); q('.dt').classList.remove('ecrit'); peindreSorties(); }; i.onblur = () => clore(true); i.onkeydown = v => { if (v.key === 'Enter') { v.preventDefault(); i.blur(); } if (v.key === 'Escape') { v.stopPropagation(); clore(false); } }; };
     e.querySelectorAll('.nt').forEach(d => { const n = m.notes.find(x => x.n === +d.dataset.n); d.querySelector('.ne').onclick = () => ecouter(m, n, d.querySelector('.ne')); d.querySelector('.nf').onclick = () => exporterNote(m, n); confirmer(d.querySelector('.nx'), async () => { taire(); await Sorties.oterNote(m, n.n); await peindreSorties(); ficheS(m); }); });
     V('soTete').hidden = V('soListe').hidden = V('soSauve').hidden = V('soResume').hidden = true; e.hidden = false; $('main').scrollTop = 0; if (haut !== 1) poser(1, false); montrerS(m, l);
   }
@@ -751,10 +751,10 @@
   const refusG = m => erreur({ vide: 'Ce fichier ne contient pas de tracé GPX lisible.', court: 'Ce tracé est trop court.', long: 'Ce tracé dépasse 400 km.', reseau: "L'import a besoin de réseau pour lire les routes. Réessaie avec une connexion." }[m] || "Ce GPX n'a pas pu être lu.");
   $$('.imp').forEach(b => b.onclick = () => V('fichier').click()); V('fichier').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const d = new Uint8Array(await f.slice(0, 2).arrayBuffer()); if (d[0] === 31 && d[1] === 139) return restaurer(f); if (f.size > 40e6) return refusG('long'); importer(await f.text(), f.name); };
   // ---------- Sauvegarde ----------
-  let enSauv = false; const pluriel = (n, x) => `${n} ${x}${n > 1 ? 's' : ''}`, contenu = r => [r.parcours && `${r.parcours} parcours`, r.sorties && pluriel(r.sorties, 'sortie'), r.notes && pluriel(r.notes, 'note')].filter(Boolean).join(', ');
+  let enSauv = false; const pluriel = (n, x) => `${n} ${x}${n > 1 ? 's' : ''}`, contenu = r => [r.parcours && `${r.parcours} parcours`, r.sorties && pluriel(r.sorties, 'trace'), r.notes && pluriel(r.notes, 'note')].filter(Boolean).join(', ');
   async function etatSauv() {
     const s = await Cache.lire('sauvegarde'), ici = [...mes, ...sorties.filter(m => m.id !== enSuivi?.trace.id).map(m => m.id)], n = ici.filter(i => !s?.ids.includes(i)).length; if (enSauv) return; $$('.sauver').forEach(b => { b.disabled = !ici.length; });
-    V('saEtat').textContent = !ici.length ? 'Rien à sauvegarder pour le moment. Tu peux restaurer un ancien fichier.' : !s ? "Tes parcours, sorties et notes vocales ne sont que sur cet appareil. Enregistre-les dans un fichier, puis copie-le ailleurs." : `Dernière sauvegarde le ${new Date(s.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}. ${n ? `${n} ajout${n > 1 ? 's' : ''} depuis.` : 'Tout y est.'}`;
+    V('saEtat').textContent = !ici.length ? 'Rien à sauvegarder pour le moment. Tu peux restaurer un ancien fichier.' : !s ? "Tes parcours, traces et notes vocales ne sont que sur cet appareil. Enregistre-les dans un fichier, puis copie-le ailleurs." : `Dernière sauvegarde le ${new Date(s.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}. ${n ? `${n} ajout${n > 1 ? 's' : ''} depuis.` : 'Tout y est.'}`;
   }
   async function sauver() {
     if (enSauv || enSuivi) return; if (natif && !natif.fichier) return annonce("La sauvegarde demande l'appli Android 1.3"); if (!self.CompressionStream) return annonce('Navigateur trop ancien pour la sauvegarde');
@@ -822,7 +822,10 @@
   for (const k of ['traces', 'carres']) V(k).onchange = e => { change({ [k]: e.target.checked }); scene?.historique(histo, E.traces, E.carres); };
 
   // Outils de la carte
-  const menu = o => { V('styles').hidden = !o; V('calques').setAttribute('aria-expanded', o); };
+  const menu = o => { V('styles').hidden = !o; V('calques').setAttribute('aria-expanded', o); if (o) menuP(false); };
+  const menuP = o => { V('menuP').hidden = !o; V('plus').setAttribute('aria-expanded', o); if (o) menu(false); };
+  V('plus').onclick = () => menuP(V('menuP').hidden); V('menuP').addEventListener('click', () => menuP(false));
+  document.addEventListener('pointerdown', e => { if (!V('menuP').hidden && !e.target.closest('#menuP,#plus')) menuP(false); }, true); document.addEventListener('keydown', e => { if (e.key === 'Escape' && !V('menuP').hidden) { menuP(false); V('plus').focus(); } });
   V('calques').onclick = () => menu(V('styles').hidden);
   V('transp').addEventListener('input', () => scene?.transparence(E.transp)); scene?.transparence(E.transp);
   $$('#styles button').forEach(b => b.onclick = () => { menu(false); if (b.dataset.v === E.style) return; change({ style: b.dataset.v }); scene?.style(E.style, info).catch(() => info('Style indisponible : vérifie le réseau.')); });

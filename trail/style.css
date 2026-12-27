@@ -31,7 +31,7 @@ button{border:0;background:none;cursor:pointer;min-height:44px;padding:0 12px}
 [aria-pressed=true] .ag,[aria-pressed=false] .re,[aria-pressed=true] .d3,[aria-pressed=false] .d2{display:none}
 #vol{position:absolute;right:10px;bottom:calc(100% - var(--y) + 12px);width:44px;height:44px;padding:0;display:grid;place-items:center;border-radius:50%;background:var(--n);color:#fff;box-shadow:0 1px 6px #0004}
 #src{position:absolute;left:10px;bottom:calc(100% - var(--y) + 5px);font-size:10px;color:#2c423a;text-shadow:0 0 3px #fff,0 0 3px #fff}
-#etatCarte{position:absolute;left:10px;top:10px;background:#fffffff2;font-size:13px;padding:6px 12px;border-radius:16px;box-shadow:0 1px 6px #0003;max-width:calc(100% - 74px)}
+#etatCarte{position:absolute;left:62px;top:14px;background:#fffffff2;font-size:13px;padding:6px 12px;border-radius:16px;box-shadow:0 1px 6px #0003;max-width:calc(100% - 126px)}
 body.grand #panneau{display:none}
 body:not(.grand)[data-p='2'] #vol{visibility:hidden}
 body.grand #styles,body.grand .outils,body.grand #etatCarte{top:calc(10px + env(safe-area-inset-top))}
@@ -362,8 +362,15 @@ body:not(.grand)[data-p='2'] #vol{visibility:visible}
 #suivi .deux .alertes{flex:0 0 54px;padding:0}
 #suivi .alertes span{display:none}
 #suivi .deux #suEco{flex:1}
-.duoP{display:flex;gap:8px}
-.duoP>*{flex:1;min-width:0}
+#plus{position:absolute;left:10px;top:10px;width:42px;height:42px;border-radius:21px;background:#fffffff7;box-shadow:0 2px 14px #0003;display:grid;place-items:center;z-index:2}
+#plus circle{fill:currentColor;stroke:none}
+#menuP{position:absolute;left:10px;top:60px;display:grid;background:#fffffff7;border-radius:16px;box-shadow:0 2px 14px #0003;padding:6px;z-index:3}
+#menuP[hidden]{display:none}
+#menuP button{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 18px 0 12px;border-radius:11px;font-size:15.5px;text-align:left;white-space:nowrap}
+#menuP button[hidden]{display:none}
+#menuP button:active{background:#e9f0ea}
+body.grand #plus,body.grand #menuP,.vise #plus,.vise #menuP{display:none}
+body.grand #etatCarte,.vise #etatCarte{left:10px}
 .so .fo{width:48px;height:48px;flex:none;background:var(--ch);border-radius:12px}
 .fo polyline{fill:none;stroke:#1769d2;stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round}
 .so .ch{color:var(--n)}

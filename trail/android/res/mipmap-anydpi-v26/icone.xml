@@ -1,2 +1,2 @@
 <?xml version="1.0" encoding="utf-8"?>
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/fond"/><foreground android:drawable="@drawable/dessin"/></adaptive-icon>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/fond"/><foreground android:drawable="@drawable/dessin"/><monochrome android:drawable="@drawable/dessin_mono"/></adaptive-icon>
