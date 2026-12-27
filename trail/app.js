@@ -138,7 +138,7 @@
     e.preventDefault(); document.activeElement?.blur(); if (E.sport === 'velo') return; let d; try { d = demande(); erreur(''); } catch (t) { return erreur(String(t)); }
     couper(); vider(); recherche = null; V('versP').hidden = false; V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=30'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=31'); }
     ouvrier.onerror = () => { if (enPlus) return finPlus('Le calcul a échoué. Réessaie.'); ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return; if (enPlus) return recevoirPlus(data);
@@ -303,7 +303,7 @@
   const redessiner = p => { conserver(p); const k = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(k, false); lister(); choisir(k, false); };
   const messageE = (t, ko) => { if (!V('edJeter').hidden && ed?.r) t = 'Abandonner tes modifications ?'; V('edMsg').textContent = t; V('edMsg').classList.toggle('ko', !!ko); };
   function editer(p) {
-    if (ed || enSuivi || !scene?.etat) return; const w = new Worker('travailleur.js?v=30'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, Parcours.emprise(p.d) + 500);
+    if (ed || enSuivi || !scene?.etat) return; const w = new Worker('travailleur.js?v=31'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, Parcours.emprise(p.d) + 500);
     if (!document.body.classList.contains('grand')) { history.pushState({ grand: 1 }, ''); grand(true); } document.body.classList.add('edite'); V('editeur').hidden = false; V('styles').hidden = true; choixE(false); V('aimant').checked = true; aimantE(); plierE(); tracerE(p);
     V('edKm').textContent = fr(p.km, 1); V('edPlus').textContent = fr(p.plus); V('edRoute').textContent = fr(p.route * 100) + ' %'; V('edAvert').hidden = true; V('edRetour').disabled = V('edSuppr').disabled = V('edOui').disabled = true; messageE('Chargement des chemins');
     const panne = m => { if (ed !== moi) return; moi.occupe = true; moi.panne = true; scene.editer(null); messageE(m, true); V('edOui').disabled = V('edRetour').disabled = V('edSuppr').disabled = true; };
@@ -459,7 +459,7 @@
   const MODES = { tout: ['Voix et vibrations', 'v p'], vibre: ['Vibrations seules', 'p'], voix: ['Voix seule', 'v'], rien: ['Silence', ''] }, HP = 'M4 10v4h3l5 4V6L7 10z', TEL = 'M9 4h6a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z';
   const voixOn = () => /tout|voix/.test(E.alertes), vibreOn = () => /tout|vibre/.test(E.alertes);
   function montrerMode() { const [n] = MODES[E.alertes] || MODES[E.alertes = 'tout']; $$('.alertes').forEach(b => { b.innerHTML = (vibreOn() && !voixOn() ? FL(TEL + 'M4 9v6M20 9v6') : FL(HP + (voixOn() ? 'M16 9a4 4 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11' : 'M16 10l4 4M20 10l-4 4'))) + `<span>${n}</span>`; b.ariaLabel = `Alertes : ${n}. Appuie pour changer`; }); }
-  $$('.alertes').forEach(b => b.onclick = () => { const l = Object.keys(MODES); change({ alertes: l[(l.indexOf(E.alertes) + 1) % l.length] }); montrerMode(); self.speechSynthesis?.cancel(); annoncer(MODES[E.alertes][0], 'ok'); });
+  $$('.alertes').forEach(b => b.onclick = () => { const l = Object.keys(MODES); change({ alertes: l[(l.indexOf(E.alertes) + 1) % l.length] }); montrerMode(); if (enSuivi) annonce(MODES[E.alertes][0]); self.speechSynthesis?.cancel(); annoncer(MODES[E.alertes][0], 'ok'); });
   montrerMode();
   function annoncer(t, vib) {
     if (natif) return natif.annoncer(voixOn() ? t : '', vibreOn() ? (VIB[vib] || []).join() : ''); if (vib && vibreOn()) navigator.vibrate?.(VIB[vib].slice(1));
@@ -481,11 +481,11 @@
   const copieDe = ({ ens, relief, ...c }) => c, m10 = v => v < 950 ? Math.round(v / 10) * 10 + ' m' : fr(v / 1000, 1) + ' km';
   const veiller = async () => { if (enSuivi?.dernier && !document.hidden) { scene.position(enSuivi.dernier); tracerEco(true); } if (enSuivi?.velo && natif?.ecran) return natif.ecran(true); if ((natif && !enSuivi?.velo) || !enSuivi || document.hidden || (enSuivi.veille && !enSuivi.veille.released)) return; const s = enSuivi; try { const w = await navigator.wakeLock.request('screen'); if (enSuivi === s) s.veille = w; else w.release(); } catch { s.sansVeille = true; } };
   document.addEventListener('visibilitychange', veiller);
-  const messageS = (t, c = '') => { if (V('suMsg').textContent !== t) V('suMsg').textContent = t; V('suivi').dataset.e = c; if (enSuivi && (enSuivi.velo || E.eco)) tete({ msg: t, c }); };
+  const messageS = (t, c = '') => { if (V('suMsg').textContent !== t) V('suMsg').textContent = t; V('suivi').dataset.e = c; if (enSuivi && (enSuivi.velo || ecoVu())) tete({ msg: t, c }); };
   function suivre(p, d, t, type = typeVelo(p), suite) {
     if (enSuivi || ed || !scene?.etat) return; cacherS(); proposer(null); demanderArret(false); const s = enSuivi = { p, velo: type, calcul: Suivi.creer(p.pts, p.plus, type ? { velo: true, virages: guideOk(p, type) ? p.guide.virages : undefined } : {}), hors: false, note: 0, vu: 0, dits: new Map(), trace: Sorties.enregistreur({ nom: p.titre || nomParDefaut(p), sport: type ? 'velo' : p.d?.sport || E.sport, vtt: type === 'vtt' }, suite) }; peindreSorties(); if (d) { s.calcul.reprendre(d, t); s.d = d; }
     if (!document.body.classList.contains('grand')) { history.pushState({ grand: 1 }, ''); grand(true); } document.body.classList.add('suivi'); document.body.classList.toggle('velo', !!type); V('suivi').hidden = false; V('suRej').hidden = true; if (type) preparerVelo(s); V('styles').hidden = true; V('dessus').setAttribute('aria-pressed', false); V('suCentre').hidden = true;
-    chiffres({ reste: s.calcul.L - (d || 0), plusReste: p.plus - s.calcul.plus(d || 0), d: d || 0 }); messageS('Recherche de ta position'); scene.suivre(true, type ? 650 : 900); mettreEco(); veiller(); Cache.poser('suivi', { p: copieDe(p), velo: type, d: d || 0, t: Date.now(), trace: s.trace.id });
+    chiffres({ reste: s.calcul.L - (d || 0), plusReste: p.plus - s.calcul.plus(d || 0), d: d || 0 }); messageS('Recherche de ta position'); scene.suivre(true, type ? 650 : 900); if (!type) calculV('avance', { pts: ll(p), pied: true }).catch(() => {}); natif?.verrou?.(true); mettreEco(); veiller(); Cache.poser('suivi', { p: copieDe(p), velo: type, d: d || 0, t: Date.now(), trace: s.trace.id });
     if (natif) natif.suivre(`${fr(p.km, 1)} km, ${fr(p.plus)} m D+`); else s.id = navigator.geolocation.watchPosition(g => recevoir(s, g), e => { if (enSuivi === s) messageS(e.code === 1 ? "Position refusée : autorise-la pour ce site dans le navigateur." : 'Signal GPS perdu, nouvel essai en cours.', 'ko'); }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
     s.garde = setInterval(() => { if (s.vu && Date.now() - s.vu > 25000 && !document.hidden) messageS('Signal GPS perdu, dernière position affichée.', 'ko'); }, 5000);
   }
@@ -501,17 +501,17 @@
     else if (e.hors) messageS(s.parti ? `Tu t'écartes : parcours à ${m10(e.ecart)}${e.cote ? ', sur ta ' + e.cote : ''}` : `Parcours à ${m10(e.ecart)} de toi à vol d'oiseau`, 'ko');
     else if (e.fini) messageS('Parcours terminé', 'ok'); else if (e.envers) messageS('Tu vas à contresens du parcours', 'ko');
     else if (e.virage) messageS(`${e.virage.quoi.replace(/^./, c => c.toUpperCase())} dans ${m10(Math.max(10, e.virage.d - e.d))}`); else if (ici) messageS(`${nom} : encore ${m10(cum[ici.fin] - e.d)}`); else if (suite) messageS(`${nom} dans ${m10(cum[suite.debut] - e.d)} : ${m10(suite.l)} à ${fr(suite.p * 100)} %`); else messageS('Sur le parcours', 'ok');
-    if (E.eco) { tete({ e: s.dernier }); tracerEco(); } noter(s, e);
+    if (ecoVu()) { tete({ e: s.dernier }); tracerEco(); } noter(s, e);
   }
   const noter = (s, e) => { if (Date.now() - s.note > 20000) { s.note = Date.now(); e.fini ? Cache.oublier('suivi') : Cache.poser('suivi', { p: copieDe(s.p), velo: s.velo, d: e.d, t: Date.now(), trace: s.trace.id }); } };
   function arreter() {
-    const s = enSuivi; if (!s) return; enSuivi = null; if (natif) natif.arreter(); else navigator.geolocation.clearWatch(s.id); natif?.ecran?.(false); document.body.classList.remove('velo', 'eco'); V('vb').hidden = V('ligne').hidden = true; self.speechSynthesis?.cancel(); clearInterval(s.garde); s.veille?.release().catch(() => {}); const x = s.fini ? null : { p: copieDe(s.p), velo: s.velo, d: s.d || 0, t: Date.now(), fin: true, trace: s.trace.id }; s.trace.fermer(altitudes).then(m => { annonce(m ? 'Sortie enregistrée' : m === false ? "Sortie non enregistrée : plus de place sur l'appareil" : 'Sortie trop courte, non enregistrée'); peindreSorties(); }); if (x) Cache.poser('suivi', x); else Cache.oublier('suivi'); document.body.classList.remove('suivi'); V('suivi').hidden = true; scene.suivre(false); proposer(x); history.back();
+    const s = enSuivi; if (!s) return; enSuivi = null; if (natif) natif.arreter(); else navigator.geolocation.clearWatch(s.id); natif?.ecran?.(false); natif?.verrou?.(false); verrou = false; document.body.classList.remove('velo', 'eco', 'verrou'); V('vb').hidden = V('ligne').hidden = true; self.speechSynthesis?.cancel(); clearInterval(s.garde); s.veille?.release().catch(() => {}); const x = s.fini ? null : { p: copieDe(s.p), velo: s.velo, d: s.d || 0, t: Date.now(), fin: true, trace: s.trace.id }; finirNote().then(() => s.trace.fermer(altitudes)).then(m => { annonce(m ? 'Sortie enregistrée' : m === false ? "Sortie non enregistrée : plus de place sur l'appareil" : 'Sortie trop courte, non enregistrée'); peindreSorties(); }); if (x) Cache.poser('suivi', x); else Cache.oublier('suivi'); document.body.classList.remove('suivi'); V('suivi').hidden = true; scene.suivre(false); proposer(x); history.back();
   }
 
   // ---------- Vélo : calculs à part, pour ne jamais bloquer l'écran ----------
   let ouvV = null, nV = 0; const attV = new Map();
   function calculV(action, a, suivi) {
-    if (!ouvV) { ouvV = new Worker('travailleur.js?v=30'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
+    if (!ouvV) { ouvV = new Worker('travailleur.js?v=31'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
     return new Promise((oui, non) => { attV.set(++nV, { oui, non, suivi }); ouvV.postMessage({ type: 'velo', action, id: nV, a }); });
   }
   const guideOk = (p, v) => p.guide && p.guide.vtt === (v === 'vtt') && !p.guide.incomplet, ll = p => p.pts.map(q => [q[0], q[1]]);
@@ -602,19 +602,50 @@
   V('suRej').onclick = rejoindre;
 
   // ---------- Affichage éco : noir, une flèche, une ligne. La carte n'est plus dessinée ----------
-  function mettreEco() { const s = enSuivi, o = !!(s && E.eco); document.body.classList.toggle('eco', o); V('ligne').hidden = !o; V('suEco').setAttribute('aria-pressed', o); V('suEco').textContent = o ? 'Carte' : 'Éco'; if (!s) return; scene.dormir(o); if (o || s.velo) s.dernier ? tete({ e: s.dernier }) : tete({ msg: V('suMsg').textContent, c: V('suivi').dataset.e }); else V('vb').hidden = true; tracerEco(true); if (!o && s.dernier) scene.position(s.dernier); }
+  // Écran verrouillé (appli Android) : vue éco par-dessus, sans les boutons du suivi, qu'une poche pourrait toucher
+  let verrou = false; const ecoVu = () => E.eco || verrou;
+  self.__verrou = o => { verrou = !!(o && enSuivi); document.body.classList.toggle('verrou', verrou); if (enSuivi) { if (verrou) demanderArret(false); mettreEco(); } };
+  V('suVerrou').onclick = () => natif?.deverrouiller?.();
+  // Rues proches, rechargées tous les 350 m ; sans réseau ni secteur gardé, la ligne reste seule
+  async function chargerRues(s, p) {
+    if (s.ruesLit || (s.rues && Parcours.dist(s.rues.p, p) < 350) || Date.now() < (s.ruesT || 0)) return; s.ruesLit = true;
+    try { const r = await calculV('rues', { p, pied: !s.velo }); s.rues = { p, l: r.l.map(([t, g, c]) => [t, g, c.map(q => s.calcul.xy(q))]) }; if (enSuivi === s) tracerEco(true); } catch { s.ruesT = Date.now() + 30000; } s.ruesLit = false;
+  }
+  function mettreEco() { const s = enSuivi, o = !!(s && ecoVu()); document.body.classList.toggle('eco', o); V('ligne').hidden = !o; V('suEco').setAttribute('aria-pressed', o); V('suEco').textContent = o ? 'Carte' : 'Éco'; if (!s) return; scene.dormir(o); if (o || s.velo) s.dernier ? tete({ e: s.dernier }) : tete({ msg: V('suMsg').textContent, c: V('suivi').dataset.e }); else V('vb').hidden = true; tracerEco(true); if (!o && s.dernier) scene.position(s.dernier); }
   V('suEco').onclick = () => { change({ eco: !E.eco }); mettreEco(); };
   function tracerEco(force) {
-    const s = enSuivi, e = s?.dernier; if (!e || !E.eco || document.hidden) return; const cv = V('ligne'), C = s.calcul, q = C.xy(e.p), cap = e.hors ? e.marche ?? 0 : C.cap(e.d), av = tracerEco.av; if (!force && av && av.r === !!s.rejoint && Math.hypot(q[0] - av.q[0], q[1] - av.q[1]) < 3 && Math.abs(((cap - av.cap) % 360 + 540) % 360 - 180) < 5) return; tracerEco.av = { q, cap, r: !!s.rejoint };
+    const s = enSuivi, e = s?.dernier; if (!e || !ecoVu() || document.hidden) return; chargerRues(s, e.p); const cv = V('ligne'), C = s.calcul, q = C.xy(e.p), cap = e.hors ? e.marche ?? 0 : C.cap(e.d), av = tracerEco.av; if (!force && av && av.r === !!s.rejoint && Math.hypot(q[0] - av.q[0], q[1] - av.q[1]) < 3 && Math.abs(((cap - av.cap) % 360 + 540) % 360 - 180) < 5) return; tracerEco.av = { q, cap, r: !!s.rejoint };
     const w = cv.clientWidth, h = cv.clientHeight, x = Math.min(2, devicePixelRatio); if (!w || !h) return; if (cv.width !== Math.round(w * x) || cv.height !== Math.round(h * x)) { cv.width = Math.round(w * x); cv.height = Math.round(h * x); } const g = cv.getContext('2d'); g.setTransform(x, 0, 0, x, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
     const long = Math.max(s.velo ? 420 : 260, e.hors ? Math.min(4000, e.ecart * 2.8) : 0), k = h / long, a = cap * Math.PI / 180, X = p => { const dx = p[0] - q[0], dy = p[1] - q[1]; return [w / 2 + (dx * Math.cos(a) - dy * Math.sin(a)) * k, h * (e.hors ? .52 : .74) - (dx * Math.sin(a) + dy * Math.cos(a)) * k]; };
     const trait = (l, c, e) => { g.strokeStyle = c; g.lineWidth = e; g.beginPath(); l.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.stroke(); }, bout = (S, d0, d1) => { const l = []; for (let d = Math.max(0, d0); d <= Math.min(S.L, d1); d += 6) l.push(X(S.point(d))); return l; }; g.lineCap = g.lineJoin = 'round';
     const chev = (l, c) => { let m = 26; g.strokeStyle = c; g.lineWidth = 3.5; for (let i = 1; i < l.length; i++) { m += Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]); if (m < 44) continue; m = 0; const f = Math.atan2(l[i][1] - l[i - 1][1], l[i][0] - l[i - 1][0]), P = (r, o) => [l[i][0] + r * Math.cos(f + o), l[i][1] + r * Math.sin(f + o)]; g.beginPath(); g.moveTo(...P(6, 2.2)); g.lineTo(...P(5, 0)); g.lineTo(...P(6, -2.2)); g.stroke(); } };
+    // Rues : larges ou étroites, chemins et sentiers en pointillé, toujours plus sombres que le parcours
+    if (s.rues) { const R = Math.hypot(w, h) / k; for (const n of [0, 1, 2]) for (const [t, gr, c] of s.rues.l) { if ((t < 2 ? 0 : gr ? 2 : 1) !== n || !c.some((z, i) => { const a = c[i - 1] || z, vx = z[0] - a[0], vy = z[1] - a[1], l = vx * vx + vy * vy, u = l ? Math.max(0, Math.min(1, ((q[0] - a[0]) * vx + (q[1] - a[1]) * vy) / l)) : 0; return Math.hypot(a[0] + vx * u - q[0], a[1] + vy * u - q[1]) < R; })) continue; g.setLineDash(n ? [] : [3, 8]); trait(c.map(X), n === 2 ? '#6e6e6e' : n ? '#484848' : '#5b4a33', n === 2 ? 11 : n ? 7 : 4); } g.setLineDash([]); }
     const passe = bout(C, e.d - long * .4, e.d), suite = bout(C, e.d, e.d + long * 1.4); trait(passe, '#6b6b6b', 9); trait(suite, '#fff', 17); chev(suite, '#000');
     if (s.rejoint) { const j = s.rejoint, l = []; for (let d = j.e.d; d < j.l; d += 6) l.push(X(C.xy(j.calcul.ll(d)))); l.push(X(C.xy(j.pts[j.pts.length - 1]))); if (l.length > 1) { trait(l, '#39b6ff', 17); chev(l, '#000'); } } else if (e.hors) { g.setLineDash([4, 14]); trait([X(q), X(C.xy(e.pres))], '#ff7a45', 5); g.setLineDash([]); }
     const [px, py] = X(q); g.save(); g.translate(px, py); g.rotate(((e.marche ?? cap) - cap) * Math.PI / 180); g.beginPath(); g.moveTo(0, -21); g.lineTo(15, 16); g.lineTo(0, 8); g.lineTo(-15, 16); g.closePath(); g.fillStyle = '#ffe500'; g.strokeStyle = '#000'; g.lineWidth = 5; g.stroke(); g.fill(); g.restore();
   }
   addEventListener('resize', () => tracerEco(true));
+
+  // ---------- Notes vocales, rattachées au lieu où l'on appuie ----------
+  const MIC = FL('M12 4a2.500 2.500 0 0 1 2.500 2.500V11a2.500 2.500 0 0 1-5 0V6.500A2.500 2.500 0 0 1 12 4zM6.500 11a5.500 5.500 0 0 0 11 0M12 16.500V20'), mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; let mic = null;
+  const boutonMic = () => { const b = V('suMic'), o = !!mic?.rec; b.classList.toggle('on', o); b.innerHTML = o ? `<span>${mmss((Date.now() - mic.t) / 1000)}</span>` : MIC; b.ariaLabel = o ? 'Terminer la note vocale' : 'Enregistrer une note vocale ici'; b.setAttribute('aria-pressed', o); };
+  async function noteVocale() {
+    if (mic) return finirNote(); const s = enSuivi, e = s?.dernier; if (!s) return; if (!e) return annonce('Attends que le GPS te trouve'); if ((natif && !natif.verrou) || !navigator.mediaDevices || !self.MediaRecorder) return annonce(natif ? "Les notes vocales demandent l'appli Android 1.3" : 'Ce navigateur ne permet pas les notes vocales');
+    const lieu = { p: e.p.map(v => +v.toFixed(6)), t: Date.now(), d: Math.round(e.d) }, m = mic = {};
+    try { m.flux = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (x) { mic = null; return annonce(x.name === 'NotAllowedError' ? 'Micro refusé : autorise-le dans les réglages' : 'Micro indisponible'); }
+    if (enSuivi !== s || document.hidden || m.annule) { m.flux.getTracks().forEach(p => p.stop()); mic = null; return; }
+    const r = m.rec = new MediaRecorder(m.flux, { audioBitsPerSecond: 32000 }), l = []; m.t = Date.now(); r.ondataavailable = x => { if (x.data.size) l.push(x.data); };
+    m.fin = new Promise(k => { r.onstop = async () => { clearInterval(m.h); m.flux.getTracks().forEach(p => p.stop()); const d = (Date.now() - m.t) / 1000, son = new Blob(l, { type: r.mimeType }); mic = null; boutonMic(); if (d < 1 || !son.size) annonce('Note trop courte, non gardée'); else annonce(await s.trace.note(son, lieu, Math.round(d)) ? 'Note vocale gardée' : "Note non gardée : plus de place sur l'appareil"); k(); }; });
+    r.onerror = () => finirNote(); r.start(1000); navigator.vibrate?.(60); m.h = setInterval(() => { boutonMic(); if (Date.now() - m.t > 180000) finirNote(); }, 500); boutonMic();
+  }
+  const finirNote = () => { const m = mic; if (!m) return Promise.resolve(); if (!m.rec) { m.annule = true; return Promise.resolve(); } if (m.rec.state !== 'inactive') m.rec.stop(); return m.fin; };
+  V('suMic').onclick = noteVocale; boutonMic(); document.addEventListener('visibilitychange', () => { if (document.hidden) finirNote(); });
+  let lecture = null; const taire = () => { if (lecture) { lecture.a.pause(); URL.revokeObjectURL(lecture.a.src); lecture.b.textContent = lecture.t; lecture = null; } };
+  async function ecouter(m, n, b) {
+    const deja = lecture?.b === b; taire(); if (deja) return; const son = await Cache.lire(`note:${m.id}:${n.n}`); if (!son) return annonce('Note illisible'); const a = new Audio(URL.createObjectURL(son)); lecture = { a, b, t: b.textContent }; b.textContent = 'Arrêter'; a.onended = taire; a.onerror = () => { taire(); annonce('Lecture impossible'); }; a.play().catch(() => {});
+  }
+  async function exporterNote(m, n) { const son = await Cache.lire(`note:${m.id}:${n.n}`); if (son) deposer(fichierS(m, /mp4/.test(son.type) ? 'm4a' : 'webm').replace(/\.(\w+)$/, `-note-${n.n}.$1`), new Uint8Array(await son.arrayBuffer()), son.type.split(';')[0]); }
 
   // ---------- Sorties enregistrées pendant le suivi ----------
   let sorties = [], vueS = null;
@@ -623,25 +654,29 @@
   async function exporterS(m, ext) {
     const l = await Sorties.lire(m), nom = fichierS(m, ext); if (!l.length) return annonce('Trace illisible');
     if (ext === 'gpx' && natif) return natif.gpx(nom, Sorties.gpx(m, l)); const o = ext === 'gpx' ? Sorties.gpx(m, l) : Sorties.fit(m, l);
-    if (natif) { if (!natif.fichier) return annonce("Le .fit demande l'appli Android 1.2. Le .gpx marche déjà."); let b = ''; o.forEach(x => { b += String.fromCharCode(x); }); return natif.fichier(nom, btoa(b), 'application/octet-stream'); }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([o], { type: ext === 'gpx' ? 'application/gpx+xml' : 'application/octet-stream' })); a.download = nom; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    deposer(nom, o, ext === 'gpx' ? 'application/gpx+xml' : 'application/octet-stream');
+  }
+  function deposer(nom, o, type) {
+    if (natif) { if (!natif.fichier) return annonce("Ce fichier demande l'appli Android 1.3. Le .gpx marche déjà."); let b = ''; o.forEach(x => { b += String.fromCharCode(x); }); return natif.fichier(nom, btoa(b), type); }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([o], { type })); a.download = nom; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   }
   async function peindreSorties() {
     sorties = await Sorties.lister(); const l = sorties.filter(m => m.id !== enSuivi?.trace.id); V('soP').hidden = !l.length; V('soP').textContent = `Mes sorties enregistrées (${l.length})`; if (!l.length) V('soListe').hidden = true; V('soP').setAttribute('aria-expanded', !V('soListe').hidden);
     // Suivi coupé sans arrêt propre : le bilan se fait à l'affichage
     for (const m of l) if (!m.fini) { const t = await Sorties.lire(m); Object.assign(m, Sorties.bilan(t)); }
     V('soListe').replaceChildren(...l.map(m => {
-      const d = document.createElement('div'), q = s => d.querySelector(s), min = Math.round(m.s / 60); d.className = 'zo'; d.innerHTML = `<input class="zn" value="${xml(m.nom)}" maxlength="60" aria-label="Nom de la sortie"><small>${new Date(m.date).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })}, ${fr(m.km, 1)} km, ${fr(m.plus)} m D+, ${min < 60 ? min + ' min' : Math.floor(min / 60) + ' h ' + String(min % 60).padStart(2, '0')}</small><div class="za"><button type="button" class="zv">${vueS === m.id ? 'Masquer' : 'Voir'}</button><button type="button" class="zg">.gpx</button><button type="button" class="zf">.fit</button><button type="button" class="zx">Supprimer</button></div>`;
+      const d = document.createElement('div'), q = s => d.querySelector(s), min = Math.round(m.s / 60); d.className = 'zo'; d.dataset.id = m.id; d.innerHTML = `<input class="zn" value="${xml(m.nom)}" maxlength="60" aria-label="Nom de la sortie"><small>${new Date(m.date).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })}, ${fr(m.km, 1)} km, ${fr(m.plus)} m D+, ${min < 60 ? min + ' min' : Math.floor(min / 60) + ' h ' + String(min % 60).padStart(2, '0')}</small><div class="za"><button type="button" class="zv">${vueS === m.id ? 'Masquer' : 'Voir'}</button><button type="button" class="zg">.gpx</button><button type="button" class="zf">.fit</button><button type="button" class="zx">Supprimer</button></div>${(m.notes || []).map(n => `<div class="za nt" data-n="${n.n}"><small>Note ${n.n}, km ${fr(n.d / 1000, 1)}, ${mmss(n.s)}</small><button type="button" class="ne">Écouter</button><button type="button" class="nf" aria-label="Télécharger la note ${n.n}">Fichier</button><button type="button" class="nx" aria-label="Supprimer la note ${n.n}">Supprimer</button></div>`).join('')}`;
+      d.querySelectorAll('.nt').forEach(e => { const n = m.notes.find(x => x.n === +e.dataset.n); e.querySelector('.ne').onclick = ev => ecouter(m, n, ev.currentTarget); e.querySelector('.nf').onclick = () => exporterNote(m, n); e.querySelector('.nx').onclick = async ev => { const b = ev.currentTarget; if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Confirmer'; setTimeout(() => { delete b.dataset.s; b.textContent = 'Supprimer'; }, 4000); return; } taire(); await Sorties.oterNote(m, n.n); if (vueS === m.id) scene?.notes(m.notes); peindreSorties(); }; });
       const n = q('.zn'); n.onchange = () => { m.nom = n.value.trim() || m.nom; n.value = m.nom; Sorties.noter(m); }; n.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); n.blur(); } };
       q('.zg').onclick = () => exporterS(m, 'gpx'); q('.zf').onclick = () => exporterS(m, 'fit'); q('.zv').onclick = () => voirS(m);
       q('.zx').onclick = async e => { const b = e.currentTarget; if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Confirmer'; setTimeout(() => { delete b.dataset.s; b.textContent = 'Supprimer'; }, 4000); return; } if (vueS === m.id) cacherS(); await Sorties.supprimer(m); peindreSorties(); };
       return d;
     }));
   }
-  const cacherS = () => { if (vueS) { vueS = null; scene?.detour(null); } };
+  const cacherS = () => { if (vueS) { vueS = null; scene?.detour(null); scene?.notes([]); } };
   async function voirS(m) {
     if (!scene?.etat) return erreur("La carte n'est pas encore prête."); if (vueS === m.id) { cacherS(); return peindreSorties(); } const l = await Sorties.lire(m); if (l.length < 2) return; const b = [180, 90, -180, -90]; l.forEach(q => { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); });
-    couper(); vider(); poser(0, false); await montrer(b, true); vueS = m.id; scene.detour(l.map(q => q.slice(0, 2))); peindreSorties();
+    couper(); vider(); poser(0, false); await montrer(b, true); vueS = m.id; scene.detour(l.map(q => q.slice(0, 2))); scene.notes(m.notes || [], n => { const b = document.querySelector(`#soListe [data-id="${m.id}"] .nt[data-n="${n.n}"] .ne`); if (b) ecouter(m, n, b); }); peindreSorties();
   }
   V('soP').onclick = () => { V('soListe').hidden = !V('soListe').hidden; V('soP').setAttribute('aria-expanded', !V('soListe').hidden); };
   addEventListener('pagehide', () => enSuivi?.trace.sauver()); document.addEventListener('visibilitychange', () => { if (document.hidden) enSuivi?.trace.sauver(); });

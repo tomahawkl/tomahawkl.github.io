@@ -161,5 +161,15 @@
     pts.forEach((p, i) => { p[3] = g.types[i]; p[4] = 2; if (i) { const l = P.dist(pts[i - 1], p); km += l; par[p[3]] += l; } const v = p[2]; if (v - ref >= 4) { up += v - ref; ref = v; } else if (ref - v >= 4) { dn += ref - v; ref = v; } });
     return { pts, km: km / 1000, plus: up, moins: dn, route: par[2] / km, chemin: par[1] / km, sentier: par[0] / km, libre: par[3] / km, confiance: {}, manque: [], cotes: [], inedit: null, carres: 0, blocs: [{ nom: 'boucle', debut: 0, fin: pts.length - 1, long: km, plus: up, moins: dn }], ouvert: P.dist(pts[0], pts[pts.length - 1]) > 150, guide: { vtt: !!vtt, virages: g.virages, incomplet: g.incomplet } };
   }
-  root.Guide = { lireIGN, alleger, preparer, rejoindre, importer, nettoyer };
+  // Rues et chemins à moins de 900 m d'un point, pour la vue éco : [type, large, points]. Les derniers secteurs lus restent en mémoire.
+  const vus = new Map();
+  async function rues(p, lire, genre) {
+    const dy = 900 / M, dx = dy / Math.cos(p[1] * RAD), l = [], pris = new Set(); let lus = 0;
+    for (const t of P.tuiles(p, 900)) { const k = genre + t.cle; let v = vus.get(k); if (!v) try { v = await lire(t); } catch { continue; } vus.delete(k); vus.set(k, v); if (vus.size > 6) vus.delete(vus.keys().next().value); lus++;
+      for (const f of v) { const c = f[f.length - 1]; if (pris.has(f[0]) || !c.some(q => Math.abs(q[0] - p[0]) < dx && Math.abs(q[1] - p[1]) < dy)) continue; pris.add(f[0]); l.push([f[1], (f.length > 5 ? f[5] <= 4 : f[2]) ? 1 : 0, c.map(q => [q[0], q[1]])]); } }
+    if (!lus) throw new Error('reseau'); return { p, l };
+  }
+  // Garde d'avance les secteurs traversés, pour les avoir ensuite sans réseau
+  async function avance(pts, lire) { const T = new Map(); let a = null; for (const p of pts) if (!a || P.dist(a, p) > 300) { a = p; for (const t of P.tuiles(p, 500)) T.set(t.cle, t); } return (await charger([...T.values()], async t => { await lire(t); return 1; })).rate; }
+  root.Guide = { lireIGN, alleger, preparer, rejoindre, importer, nettoyer, rues, avance };
 })(typeof self !== 'undefined' ? self : globalThis);

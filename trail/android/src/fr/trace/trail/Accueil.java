@@ -2,8 +2,12 @@ package fr.trace.trail;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.KeyguardManager;
+import android.content.BroadcastReceiver;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.location.Location;
@@ -32,9 +36,17 @@ public class Accueil extends Activity implements Suivi.Ecoute {
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
+    IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF); f.addAction(Intent.ACTION_USER_PRESENT); registerReceiver(ecranEteint, f);
     lireGpx(getIntent());
     creerPage();
   }
+
+  // Pendant le suivi, l'appli reste visible par-dessus l'écran verrouillé. La page passe en vue éco dès l'extinction, pour être prête au réveil.
+  private boolean surVerrou;
+  private final BroadcastReceiver ecranEteint = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { verrou(Intent.ACTION_SCREEN_OFF.equals(i.getAction())); } };
+  private boolean verrouille() { return getSystemService(KeyguardManager.class).isKeyguardLocked(); }
+  private void verrou(boolean o) { if (surVerrou || !o) js("self.__verrou&&__verrou(" + (o ? 1 : 0) + ")", null); }
+  @Override protected void onResume() { super.onResume(); verrou(verrouille()); }
 
   @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); lireGpx(i); }
 
@@ -77,6 +89,11 @@ public class Accueil extends Activity implements Suivi.Ecoute {
         if (choix != null) choix.onReceiveValue(null); choix = c;
         try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 3); return true; } catch (Exception e) { choix = null; return false; }
       }
+      // Notes vocales : micro seul, et pour ce site seulement
+      @Override public void onPermissionRequest(PermissionRequest r) {
+        if (!SITE.startsWith(r.getOrigin().toString()) || !java.util.Arrays.asList(r.getResources()).contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) { r.deny(); return; }
+        if (micro()) accorder(r); else { if (demandeMicro != null) demandeMicro.deny(); demandeMicro = r; requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 4); }
+      }
       @Override public void onGeolocationPermissionsShowPrompt(String o, GeolocationPermissions.Callback c) {
         if (!SITE.startsWith(o)) { c.invoke(o, false, false); return; }
         if (permis()) c.invoke(o, true, false); else { demande = c; origine = o; requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 2); }
@@ -90,9 +107,13 @@ public class Accueil extends Activity implements Suivi.Ecoute {
     if (choix != null) choix.onReceiveValue(r == RESULT_OK && i != null && i.getData() != null ? new Uri[]{i.getData()} : null); choix = null;
   }
 
+  private PermissionRequest demandeMicro;
+  private boolean micro() { return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; }
+  private void accorder(PermissionRequest r) { r.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE}); }
   private boolean permis() { return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED; }
 
   @Override public void onRequestPermissionsResult(int n, String[] p, int[] r) {
+    if (n == 4 && demandeMicro != null) { if (micro()) accorder(demandeMicro); else demandeMicro.deny(); demandeMicro = null; }
     if (n == 2 && demande != null) { demande.invoke(origine, permis(), false); demande = null; }
     if (n == 1) { if (permis()) lancer(); else js("__gpsRefus()", null); }
   }
@@ -110,10 +131,10 @@ public class Accueil extends Activity implements Suivi.Ecoute {
   }
   @Override public void perdu() { js("self.__gpsPerdu?__gpsPerdu():0", null); }
 
-  @Override public void onBackPressed() { if (page != null && page.canGoBack()) page.goBack(); else moveTaskToBack(true); }
+  @Override public void onBackPressed() { if (surVerrou && verrouille()) return; if (page != null && page.canGoBack()) page.goBack(); else moveTaskToBack(true); }
 
   @Override protected void onDestroy() {
-    if (Suivi.ecoute == this) Suivi.ecoute = null;
+    unregisterReceiver(ecranEteint); if (Suivi.ecoute == this) Suivi.ecoute = null;
     if (isFinishing()) stopService(new Intent(this, Suivi.class));
     if (page != null) { ((android.view.ViewGroup) page.getParent()).removeView(page); page.destroy(); page = null; }
     super.onDestroy();
@@ -129,6 +150,8 @@ public class Accueil extends Activity implements Suivi.Ecoute {
     @JavascriptInterface public boolean actif() { return Suivi.actif != null; }
     /** À vélo, téléphone au guidon : l'écran reste allumé pendant le suivi. */
     @JavascriptInterface public void ecran(boolean o) { runOnUiThread(() -> { if (o) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }); }
+    @JavascriptInterface public void verrou(boolean o) { runOnUiThread(() -> { surVerrou = o; setShowWhenLocked(o); }); }
+    @JavascriptInterface public void deverrouiller() { runOnUiThread(() -> getSystemService(KeyguardManager.class).requestDismissKeyguard(Accueil.this, null)); }
     @JavascriptInterface public String gpxRecu() { synchronized (Accueil.this) { String t = recu; recu = null; return t; } }
     @JavascriptInterface public void arreter() { runOnUiThread(() -> stopService(new Intent(Accueil.this, Suivi.class))); }
     @JavascriptInterface public void annoncer(String texte, String vibration) { runOnUiThread(() -> { if (Suivi.actif != null) Suivi.actif.annoncer(texte, vibration); }); }

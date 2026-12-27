@@ -6,7 +6,8 @@
   let file = Promise.resolve(); const enFile = f => file = file.then(f, f); // écritures l'une après l'autre
   const noter = m => enFile(async () => { const l = await lister(), i = l.findIndex(x => x.id === m.id); if (i < 0) l.unshift(m); else l[i] = m; return await root.Cache.poser('sorties', l) !== null; });
   async function lire(m) { const r = []; for (let k = 0; k < (m.blocs || 0); k++) r.push(...await root.Cache.lire(`trace:${m.id}:${k}`) || []); return r; }
-  const supprimer = m => enFile(async () => { await root.Cache.poser('sorties', (await lister()).filter(x => x.id !== m.id)); for (let k = 0; k < (m.blocs || 0); k++) await root.Cache.oublier(`trace:${m.id}:${k}`); });
+  const supprimer = m => enFile(async () => { await root.Cache.poser('sorties', (await lister()).filter(x => x.id !== m.id)); for (let k = 0; k < (m.blocs || 0); k++) await root.Cache.oublier(`trace:${m.id}:${k}`); for (const n of m.notes || []) await root.Cache.oublier(`note:${m.id}:${n.n}`); });
+  const oterNote = (m, n) => { m.notes = m.notes.filter(x => x.n !== n); return noter(m).then(() => root.Cache.oublier(`note:${m.id}:${n}`)); };
 
   // Distance, dénivelé (seuil de 4 m, comme les parcours) et durée hors arrêts du suivi
   function bilan(l) {
@@ -23,6 +24,8 @@
     const sauver = async () => { if (!sale) return true; sale = false; ecrit = Date.now(); m.blocs = Math.max(m.blocs, k + 1); const copie = bloc.slice(), n = k; if (bloc.length >= BLOC) { k++; bloc = []; } const ok = await enFile(async () => await root.Cache.poser(`trace:${m.id}:${n}`, copie) !== null); return await noter({ ...m }) && ok; };
     return {
       get id() { return m.id; }, sauver,
+      // Note vocale : le son à part, son lieu et son heure avec la sortie
+      async note(son, lieu, s) { const l = m.notes ||= [], n = l.reduce((a, x) => Math.max(a, x.n), 0) + 1; if (await root.Cache.poser(`note:${m.id}:${n}`, son) === null) return false; l.push({ n, ...lieu, s }); return noter({ ...m, notes: [...l] }); },
       ajouter([lon, lat], z, t, v, precision) {
         if (precision > 50 || (d && t <= d[3])) return; const e = d && !saut ? dist(d, [lon, lat]) : 99, dt = d ? (t - d[3]) / 1000 : 0; if (d && !saut && e / dt > 40) return;
         // À l'arrêt, on garde l'heure mais pas les tremblements du GPS
@@ -31,7 +34,7 @@
       },
       // Rend la sortie terminée, ou null si elle est trop courte pour être gardée
       async fermer(altitudes) {
-        const ok = await sauver(); await file; if (!m.blocs) return null; let l = await lire(m); if (l.length < 5 || bilan(l).km < .05) { await supprimer(m); return null; }
+        const ok = await sauver(); await file; if (!m.blocs && !m.notes?.length) return null; let l = await lire(m); if (!m.notes?.length && (l.length < 5 || bilan(l).km < .05)) { await supprimer(m); return null; }
         const I = []; let av = null; l.forEach((q, i) => { if (q[2] != null) return; if (!av || i === l.length - 1 || dist(av, q) > 60) { I.push(i); av = q; } });
         if (I.length && altitudes) try { const z = []; for (let i = 0; i < I.length; i += 100) z.push(...await altitudes(I.slice(i, i + 100).map(i => l[i]))); I.forEach((i, j) => { if (z[j] > -100) l[i][2] = +z[j].toFixed(1); }); } catch { /* sans réseau : interpolation */ }
         l = combler(l); for (let i = 0; i * BLOC < l.length; i++) await root.Cache.poser(`trace:${m.id}:${i}`, l.slice(i * BLOC, (i + 1) * BLOC)); for (let i = Math.ceil(l.length / BLOC); i < m.blocs; i++) await root.Cache.oublier(`trace:${m.id}:${i}`); m.blocs = Math.ceil(l.length / BLOC);
@@ -43,7 +46,7 @@
   const xml = s => String(s).replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]);
   function gpx(m, l) {
     const seg = []; combler(l).forEach((q, i) => { if (!i || q[5]) seg.push([]); seg[seg.length - 1].push(`<trkpt lat="${q[1]}" lon="${q[0]}">${q[2] == null ? '' : `<ele>${q[2].toFixed(1)}</ele>`}<time>${new Date(q[3]).toISOString()}</time></trkpt>`); });
-    return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Traces trail" xmlns="http://www.topografix.com/GPX/1/1">\n<metadata><name>${xml(m.nom)}</name><time>${new Date(l[0][3]).toISOString()}</time></metadata>\n<trk><name>${xml(m.nom)}</name><type>${m.sport === 'velo' ? 'cycling' : 'running'}</type>${seg.map(s => `<trkseg>\n${s.join('\n')}\n</trkseg>`).join('')}</trk>\n</gpx>\n`;
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Traces trail" xmlns="http://www.topografix.com/GPX/1/1">\n<metadata><name>${xml(m.nom)}</name><time>${new Date(l[0][3]).toISOString()}</time></metadata>\n${(m.notes || []).map(n => `<wpt lat="${n.p[1]}" lon="${n.p[0]}"><time>${new Date(n.t).toISOString()}</time><name>Note vocale ${n.n}</name></wpt>\n`).join('')}<trk><name>${xml(m.nom)}</name><type>${m.sport === 'velo' ? 'cycling' : 'running'}</type>${seg.map(s => `<trkseg>\n${s.join('\n')}\n</trkseg>`).join('')}</trk>\n</gpx>\n`;
   }
 
   // Fichier d'activité FIT (Garmin). Types : 0 enum, 0x84 uint16, 0x85 sint32, 0x86 uint32, 0x8c uint32z
@@ -63,5 +66,5 @@
     ecrire(5, 34, [[253, 0x86, T(z[3])], [0, 0x86, b.s * 1000], [1, 0x84, 1], [2, 0, 0], [3, 0, 26], [4, 0, 1], [5, 0x86, T(z[3]) - new Date(z[3]).getTimezoneOffset() * 60]]);
     const c = o.splice(0), f = [14, 0x20]; const e16 = (t, v) => t.push(v & 255, v >> 8 & 255); e16(f, 2132); for (let i = 0; i < 4; i++) f.push(c.length >> (8 * i) & 255); f.push(46, 70, 73, 84); e16(f, crc(f)); const r = new Uint8Array(f.length + c.length + 2); r.set(f); r.set(c, f.length); const x = crc(r.subarray(0, r.length - 2)); r[r.length - 2] = x & 255; r[r.length - 1] = x >> 8; return r;
   }
-  root.Sorties = { lister, lire, supprimer, noter, enregistreur, bilan, gpx, fit };
+  root.Sorties = { oterNote, lister, lire, supprimer, noter, enregistreur, bilan, gpx, fit };
 })(typeof self !== 'undefined' ? self : globalThis);

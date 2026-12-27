@@ -104,6 +104,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
 
   // ---------- Repères ----------
   const repere = (html, o) => { const e = document.createElement('div'); e.innerHTML = html; e.style.pointerEvents = 'none'; return new L.Marker({ element: e, ...o }); };
+  const reperesN = [];
   const pin = repere('<svg width="30" height="38" viewBox="0 0 30 38" style="display:block;filter:drop-shadow(0 1px 2px #0006)"><path d="M15 37S2 24.500 2 14.500a13 13 0 0 1 26 0C28 24.500 15 37 15 37z" fill="#15302a" stroke="#fff" stroke-width="2"/><circle cx="15" cy="14.500" r="5" fill="#fff"/></svg>', { anchor: 'bottom', opacityWhenCovered: '0.45' });
   const boule = repere('<div style="width:18px;height:18px;border-radius:50%;background:#15302a;border:3.500px solid #fff;box-shadow:0 1px 4px #0007"></div>', { opacityWhenCovered: '0.35' });
   const moi = repere('<svg width="44" height="44" viewBox="0 0 44 44" style="display:block"><path class="cap" d="M22 2 30 15H14z" fill="#1668d6" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><circle cx="22" cy="22" r="9" fill="#1668d6" stroke="#fff" stroke-width="3.500"/></svg>', { rotationAlignment: 'map', pitchAlignment: 'map' });
@@ -269,6 +270,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
     // Suivi en direct. Décor figé pendant ce temps : moins de batterie
     // Mode économie : la carte n'est plus dessinée du tout
     dormir: o => { if (!suivi || !!suivi.dort === o) return; suivi.dort = o; if (o) carte.stop(); else { libre = false; surSuivi(true); centrer(); } },
+    notes: (l, choisir) => { reperesN.splice(0).forEach(m => m.remove()); for (const n of l) { const m = repere(`<button type="button" class="rn" aria-label="Écouter la note ${n.n}">${n.n}</button>`, {}); m.getElement().style.pointerEvents = 'auto'; m.getElement().firstChild.onclick = e => { e.stopPropagation(); choisir?.(n); }; reperesN.push(m.setLngLat(n.p).addTo(carte)); } },
     detour: l => { D.detour = l ? trait(1, l, {}) : vide(); carte.getSource('detour')?.setData(D.detour); if (l && D.lien.properties) { D.lien = vide(); carte.getSource('lien')?.setData(D.lien); } },
     suivre: (o, large = 900) => {
       if (o === !!suivi) return; vol = null; surVol(false); aVerifier = 0; carte.stop();
