@@ -155,8 +155,9 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
   const fov = () => carte.getVerticalFieldOfView() * RAD, ech = (lat, H) => TOUR * Math.cos(lat * RAD) * .5 * H / Math.tan(fov() / 2) / 512;
   const zoomDe = (d, lat) => Math.max(3, Math.min(18.5, Math.log2(ech(lat, boite.clientHeight || 1) / d)));
   const vue = () => { const c = carte.getCenter(); return { c: [c.lng, c.lat], az: -carte.getBearing() * RAD, el: (90 - carte.getPitch()) * RAD, d: ech(c.lat, boite.clientHeight || 1) / 2 ** carte.getZoom() }; };
+  let surMoi = false, oubli = 0;
   function aller(q, doux = true) {
-    cible = q; const o = { center: q.c, zoom: zoomDe(q.d, q.c[1]), bearing: -q.az / RAD, pitch: Math.max(0, Math.min(78, 90 - q.el / RAD)) };
+    cible = q; surMoi = false; const o = { center: q.c, zoom: zoomDe(q.d, q.c[1]), bearing: -q.az / RAD, pitch: Math.max(0, Math.min(78, 90 - q.el / RAD)) };
     if (carte.getCanvas().clientHeight !== boite.clientHeight || cv.clientWidth !== boite.clientWidth) carte.resize();
     if (premier || !doux) { premier = false; carte.jumpTo(o); return; }
     const c = carte.getCenter(), loin = Parcours.dist([c.lng, c.lat], q.c) > 6 * q.d; loin ? carte.flyTo({ ...o, duration: 2200 }) : carte.easeTo({ ...o, duration: 900 });
@@ -189,6 +190,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
   // Le relief réel peut décaler un peu le tracé : contrôle une fois la carte chargée, puis recule si un bout dépasse
   function verifier() { const m = aVerifier; aVerifier = 0; const r = R[sel]; if (libre || vol || !r) return; const e = part(r, true); if (e < 1) cadrer(r, m + .07); }
   const part = (r, haut) => { const w = boite.clientWidth, H = boite.clientHeight, b = haut ? H - bas() : H; let n = 0; for (const p of r.p.pts) { const q = carte.project([p[0], p[1]]); if (q.x > 0 && q.x < w && q.y > 0 && q.y < b) n++; } return n / r.p.pts.length; };
+  carte.on('dragstart', q => { if (q.originalEvent) surMoi = false; });
   const stop = () => { if (suivi) return; libre = true; aVerifier = 0; if (vol) { vol = null; surVol(false); } };
   cv.addEventListener('pointerdown', stop); cv.addEventListener('wheel', stop, { passive: true });
   carte.on('moveend', () => { if (libre && !vol) { cible = vue(); azV = cible.az; elV = Math.max(.35, cible.el); } griller(); });
@@ -310,6 +312,12 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
     },
     zone: r => { const c = cv.getBoundingClientRect(), a = carte.unproject([r.left - c.left, r.bottom - c.top]), b = carte.unproject([r.right - c.left, r.top - c.top]); return [a.lng, a.lat, b.lng, b.lat].map(v => +v.toFixed(5)); },
     contient: b => { const v = cible || vue(), d = Parcours.dist(v.c, [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]); return !premier && d < v.d * .45 && Parcours.dist([b[0], b[1]], [b[2], b[3]]) < v.d * 1.6; },
+    // Centre la carte sur la position, hors panneau du bas. Le point affiché s'efface au bout de 5 min : il serait périmé
+    ici: p => {
+      if (suivi || vise) return; const H = boite.clientHeight || 1, d = cadre ? vue().d : Math.max(900, Math.min(3500, vue().d)), az = cadre ? 0 : azV, el = cadre ? Math.PI / 2 : elV, loin = Parcours.dist(vue().c, p) > 6 * d, o = { center: p, zoom: zoomDe(d, p[1]), bearing: -az / RAD, pitch: Math.max(0, 90 - el / RAD), offset: [0, -Math.min(H * .7, bas()) / 2] };
+      vol = null; surVol(false); aVerifier = 0; premier = false; libre = surMoi = true; cible = { c: p, az, el, d }; loin ? carte.flyTo({ ...o, duration: 2200 }) : carte.easeTo({ ...o, duration: 900 });
+      moi.setLngLat(p).setRotation(0).addTo(carte); moi.getElement().querySelector('.cap').style.display = 'none'; clearTimeout(oubli); oubli = setTimeout(() => { if (!suivi) moi.remove(); }, 300000);
+    }, get surMoi() { return surMoi; },
     depart: p => { posee = p; montrerPin(); }, recadrer: doux => { if (!doux || (!libre && !vol)) cadrer(R[sel] || null); }, parcours, choisir,
     tout: () => { elV = .7; cadrer(null); }, dessus: o => { elV = o ? Math.PI / 2 : .7; if (o) azV = 0; cadrer(R[sel] || null); },
     survoler: f => { surVol = f; if (sel < 0) return; if (vol) return cadrer(R[sel]); carte.stop(); aVerifier = 0; vol = { d: 0, v: vue() }; f(true); }, curseur: d => { av = d; fige = performance.now() + 4000; },

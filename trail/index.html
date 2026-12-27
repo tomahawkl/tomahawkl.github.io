@@ -9,7 +9,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2315302a'/><path d='M4 25 13 9l5 8 3-4 7 12z' fill='%23e5481d'/></svg>">
 <link rel="preload" href="vendor/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css?v=1">
-<link rel="stylesheet" href="style.css?v=38">
+<link rel="stylesheet" href="style.css?v=39">
 </head>
 <body>
 <div id="vue">
@@ -18,7 +18,7 @@
     <button id="grand" aria-pressed="false" aria-label="Carte en grand" title="Carte en grand"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path class="ag" d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/><path class="re" d="M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7"/></svg></button>
     <button id="nord" aria-label="Remettre le nord en haut" title="Nord en haut"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M22 7 27.500 22h-11z" fill="#e8431a"/><path d="M22 37 27.500 22h-11z" fill="#a9b4ac"/></svg></button>
     <button id="dessus" aria-pressed="false" aria-label="Vue du dessus" title="Vue du dessus"><span class="d3">2D</span><span class="d2">3D</span></button>
-    <button id="recad" aria-label="Recadrer" title="Recadrer"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3"/><circle cx="12" cy="12" r="2.500"/></svg></button>
+    <button id="recad" aria-label="Ma position, puis vue d'ensemble" title="Ma position, puis vue d'ensemble"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3"/><circle cx="12" cy="12" r="2.500"/></svg></button>
     <button id="calques" aria-expanded="false" aria-controls="styles" aria-label="Style de carte" title="Style de carte"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4 8.500 4.500L12 13 3.500 8.500zM4 12.500l8 4.300 8-4.300M4 16.500l8 4.300 8-4.300"/></svg></button>
   </div>
   <div id="styles" hidden role="group" aria-label="Style de carte"><button data-v="nature"><i></i>Nature</button><button data-v="topo"><i></i>Topo</button><button data-v="nuit"><i></i>Nuit</button><button data-v="satellite"><i></i>Satellite</button><label id="trLbl"><span>Transparence du tracé</span><output for="transp"></output><input type="range" id="transp" min="0" max="80" step="10"></label></div>
@@ -121,13 +121,13 @@
 </main>
 </div>
 <script src="vendor/three.min.js"></script>
-<script src="parcours.js?v=38"></script><script src="boucles.js?v=38"></script>
-<script src="cache.js?v=38"></script>
-<script src="historique.js?v=38"></script>
-<script src="hors.js?v=38"></script>
-<script src="suivi.js?v=38"></script>
-<script src="sorties.js?v=38"></script><script src="sauvegarde.js?v=38"></script>
-<script type="module" src="scene.js?v=38"></script>
-<script defer src="app.js?v=38"></script>
+<script src="parcours.js?v=39"></script><script src="boucles.js?v=39"></script>
+<script src="cache.js?v=39"></script>
+<script src="historique.js?v=39"></script>
+<script src="hors.js?v=39"></script>
+<script src="suivi.js?v=39"></script>
+<script src="sorties.js?v=39"></script><script src="sauvegarde.js?v=39"></script>
+<script type="module" src="scene.js?v=39"></script>
+<script defer src="app.js?v=39"></script>
 </body>
 </html>
