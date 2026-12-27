@@ -22,16 +22,17 @@
     let j = 0; r.forEach((q, i) => { if (q[2] != null) return; while (j < I.length && I[j] < i) j++; const a = r[I[j - 1]], b = r[I[j]]; q[2] = !a ? b[2] : !b ? a[2] : a[2] + (b[2] - a[2]) * (q[3] - a[3]) / ((b[3] - a[3]) || 1); }); return r;
   }
   function enregistreur(meta, suite) {
-    const m = suite ? { ...suite } : { id: 's' + Date.now(), date: Date.now(), blocs: 0, ...meta }; let bloc = [], k = m.blocs, d = null, saut = !!suite, ecrit = 0, sale = false;
+    const m = suite ? { ...suite } : { id: 's' + Date.now(), date: Date.now(), blocs: 0, ...meta }; let bloc = [], k = m.blocs, d = null, saut = !!suite, ecrit = 0, sale = false; const fait = { km: 0, s: 0 }, compter = (e, dt) => { fait.km += e / 1000; if (e / dt > .5) fait.s += dt; }; // moyenne en mouvement, pauses exclues
+    if (suite) lire(m).then(l => l.forEach((q, i) => { const a = l[i - 1]; if (a && !q[5] && q[3] > a[3]) compter(dist(a, q), (q[3] - a[3]) / 1000); }));
     const sauver = async () => { if (!sale) return true; sale = false; ecrit = Date.now(); m.blocs = Math.max(m.blocs, k + 1); const copie = bloc.slice(), n = k; if (bloc.length >= BLOC) { k++; bloc = []; } const ok = await enFile(async () => await root.Cache.poser(`trace:${m.id}:${n}`, copie) !== null); return await noter({ ...m }) && ok; };
     return {
-      get id() { return m.id; }, sauver,
+      get id() { return m.id; }, sauver, fait,
       // Note vocale : le son à part, son lieu et son heure avec la sortie
       async note(son, lieu, s) { const l = m.notes ||= [], n = l.reduce((a, x) => Math.max(a, x.n), 0) + 1; if (await root.Cache.poser(`note:${m.id}:${n}`, son) === null) return false; l.push({ n, ...lieu, s }); return noter({ ...m, notes: [...l] }); },
       ajouter([lon, lat], z, t, v, precision) {
         if (precision > 50 || (d && t <= d[3])) return; const e = d && !saut ? dist(d, [lon, lat]) : 99, dt = d ? (t - d[3]) / 1000 : 0; if (d && !saut && e / dt > 40) return;
         // À l'arrêt, on garde l'heure mais pas les tremblements du GPS
-        if (e < 3 && dt < 10) return; const q = [...(e < 3 ? [d[0], d[1]] : [+lon.toFixed(7), +lat.toFixed(7)]), z == null ? null : +z.toFixed(1), t, v == null ? null : +v.toFixed(2)]; if (saut && d === null && suite) q[5] = 1; saut = false; d = q; bloc.push(q); sale = true;
+        if (e < 3 && dt < 10) return; const q = [...(e < 3 ? [d[0], d[1]] : [+lon.toFixed(7), +lat.toFixed(7)]), z == null ? null : +z.toFixed(1), t, v == null ? null : +v.toFixed(2)]; if (d && !saut) compter(e < 3 ? 0 : e, dt); if (saut && d === null && suite) q[5] = 1; saut = false; d = q; bloc.push(q); sale = true;
         if (Date.now() - ecrit > 20000 || bloc.length >= BLOC) sauver();
       },
       // Rend la sortie terminée, ou null si elle est trop courte pour être gardée

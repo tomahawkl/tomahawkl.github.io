@@ -123,7 +123,7 @@ progress::-moz-progress-bar{background:var(--o)}
 .nav{margin-left:auto;display:flex;background:var(--ch);border-radius:20px}
 .nav button{display:grid;place-items:center;width:42px;padding:0}
 .gros{display:flex;justify-content:space-between;margin:8px 0 14px}
-.gros span{font-size:13px;color:var(--d)}
+.gros span,#suI{font-size:13px;color:var(--d)}
 .gros b{display:block;font-size:26px;font-weight:750;letter-spacing:-.02em;color:var(--n);line-height:1.12;white-space:nowrap}
 .gros em{font-size:.68em;margin:0;color:inherit}
 .avert{background:#fdf1d8;border-radius:12px;padding:8px 14px;margin:8px 0;font-size:14px}
@@ -316,8 +316,8 @@ body:not(.grand)[data-p='2'] #vol{visibility:visible}
 .velo #etatCarte,.velo #src{top:calc(var(--tete,120px) + 6px)!important}
 
 /* Éco : noir pur, blanc et jaune */
-#ligne{position:absolute;left:0;right:0;top:var(--tete,120px);width:100%;height:calc(100% - var(--tete,120px) - 150px);background:#000}
-.eco.velo #ligne{height:calc(100% - var(--tete,120px) - 178px)}
+#ligne{position:absolute;left:0;right:0;top:var(--tete,120px);width:100%;height:calc(100% - var(--tete,120px) - 158px);background:#000}
+.eco.velo #ligne{height:calc(100% - var(--tete,120px) - 186px)}
 .eco #vue{background:#000}
 .eco #carte{visibility:hidden}
 .eco .outils,.eco #styles,.eco #etatCarte,.eco #src,.eco #suivi .alertes,.eco #suMsg,.eco #suPart,.eco #suCentre{display:none}
@@ -335,7 +335,7 @@ body:not(.grand)[data-p='2'] #vol{visibility:visible}
 .eco .vp{border-color:#666}
 .eco #suivi{left:0;right:0;bottom:0;max-width:560px;background:#000;border-radius:0;box-shadow:none;padding:8px 18px calc(12px + env(safe-area-inset-bottom))}
 .eco #suivi b,.eco #suivi span,.eco #suivi button{color:#fff}
-.eco:not(.velo) #suPlus,.eco:not(.velo) #suivi .gros span:nth-child(2){display:none}
+.eco:not(.velo) #suPlus,.eco:not(.velo) #suivi .gros>span:nth-child(2){display:none}
 .eco #suivi .gros{margin:0}
 .eco #suivi .gros b{font-size:40px}
 .eco .vn b{font-size:40px}
@@ -345,15 +345,18 @@ body:not(.grand)[data-p='2'] #vol{visibility:visible}
 .f .duo{display:block;margin:0}
 .eco #suivi .deux :is(#suStop,#suEco){flex:1}
 .eco .vn{grid-template-columns:1fr 1fr}
-.eco #veI{display:none}
+.eco .vn>span:nth-child(2){display:none}
 #dit{position:fixed;z-index:6;left:50%;top:40%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 40px);background:#14281f;color:#fff;font-weight:600;padding:12px 20px;border-radius:24px;box-shadow:0 2px 14px #0005;pointer-events:none}
 #dit[hidden]{display:none}
 #suVerrou{display:none}
 .verrou #suVerrou{display:block;flex:1}
 .verrou #suivi :is(#suStop,#suFin,#suSuite,#suEco,#suMic){display:none!important}
-.verrou #suivi #veI{pointer-events:none}
-#suivi .deux #suMic{flex:0 0 54px;display:flex;align-items:center;justify-content:center;padding:0;font-variant-numeric:tabular-nums}
-#suivi .deux #suMic.on{background:#c8371b;border-color:#c8371b;color:#fff;flex-basis:64px}
+#suivi .deux #suMic{flex:0 0 68px;min-height:58px;display:flex;align-items:center;justify-content:center;padding:0;font-variant-numeric:tabular-nums}
+#suivi .deux #suMic.on{background:#c8371b;border-color:#c8371b;color:#fff;flex-basis:72px}
+#suMic svg{width:27px;height:27px}
+#suI{padding:0;min-height:0;background:none;border:0;text-align:left;color:inherit;font:inherit}
+:is(#suI,#veI) span:after{content:'';display:inline-block;width:6px;height:6px;border:solid;border-width:1.6px 1.6px 0 0;transform:rotate(45deg);margin:0 0 1px 5px;opacity:.7}
+.eco :is(#suI,#veI){min-height:56px}
 #suivi.choix #suMic{display:none!important}
 .rn{width:32px;height:32px;min-height:0;padding:0;border-radius:50%;background:#c8371b;color:#fff;border:2.5px solid #fff;font-weight:700;font-size:14px;box-shadow:0 1px 5px #0007}
 #suivi .deux .alertes{flex:0 0 54px;padding:0}

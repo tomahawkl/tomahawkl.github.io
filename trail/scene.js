@@ -215,7 +215,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
     opt.traces = !!(h && traces); opt.carres = !!(h && carres); montrerHist(); griller();
   }
   const voir = (id, o) => { if (carte.getLayer(id)) carte.setLayoutProperty(id, 'visibility', vis(o)); };
-  const montrerHist = () => { voir('hist', opt.traces && !sortie); voir('carres', opt.carres && !sortie); voir('grille', opt.carres && !sortie); };
+  const montrerHist = () => { const o = !sortie && !suivi; voir('hist', opt.traces && o); voir('carres', opt.carres && o); voir('grille', opt.carres && o); }; // caché pendant le guidage : il gênait la lecture de la route
 
   // ---------- Décor vivant ----------
   const decor = creerDecor(carte, { palette: () => P[nom], actif: () => !leger && !vise && !P[nom].photo, tracés: () => vise ? [] : sel >= 0 ? [R[sel]] : R, nuages: () => !R.length, calme });
@@ -278,7 +278,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
     suivre: (o, large = 900) => {
       if (o === !!suivi) return; vol = null; surVol(false); aVerifier = 0; carte.stop();
       if (o) { suivi = { d: 0, large, nord: false }; elV = .95; boule.remove(); } else { suivi = null; elV = .7; azV = -carte.getBearing() * RAD; moi.remove(); D.detour = vide(); carte.getSource('detour')?.setData(D.detour); D.lien = vide(); carte.getSource('lien')?.setData(D.lien); if (R[sel]) boule.addTo(carte); }
-      tracer(); montrerPin(); if (!o) cadrer(R[sel] || null);
+      tracer(); montrerPin(); montrerHist(); if (!o) cadrer(R[sel] || null);
     },
     position: ({ p, d, cap, marche, hors, pres }) => {
       if (!suivi) return; if (suivi.dort) { suivi.p = p; suivi.cap = cap ?? suivi.cap; return; } const neuf = !suivi.p, bouge = neuf || Parcours.dist(suivi.p, p) > 3 || Math.abs((((cap ?? 0) - (suivi.cap ?? 0)) % 360 + 540) % 360 - 180) > 8;
@@ -306,7 +306,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
     get carte() { return carte; }, get decor() { return decor; },
     get etat() {
       if (!carte.style?._loaded) return null; const v = vue(), r = R[sel], a = (x, n) => +x.toFixed(n), k = [(v.c[0] - centre[0]) * M * Math.cos(centre[1] * RAD), (centre[1] - v.c[1]) * M];
-      return { depart: posee, plan: vise && carte.areTilesLoaded() ? (vise.photo ? 'photo' : 'plan') : null, large: Math.round(v.d), haut: r ? part(r, true) : null, visible: r ? part(r) : null, fleches: r ? +(carte.queryRenderedFeatures({ layers: ['tr-fleche'] }).length > 0) : null, vue: { az: a(v.az, 4), el: a(v.el, 4), d: Math.round(v.d), x: Math.round(k[0]), z: Math.round(k[1]) }, decor: pret, betes: decor.betes, arbres: decor.arbres, parcours: R.length };
+      return { calques: ['hist', 'carres', 'grille'].filter(k => carte.getLayer(k) && carte.getLayoutProperty(k, 'visibility') !== 'none'), depart: posee, plan: vise && carte.areTilesLoaded() ? (vise.photo ? 'photo' : 'plan') : null, large: Math.round(v.d), haut: r ? part(r, true) : null, visible: r ? part(r) : null, fleches: r ? +(carte.queryRenderedFeatures({ layers: ['tr-fleche'] }).length > 0) : null, vue: { az: a(v.az, 4), el: a(v.el, 4), d: Math.round(v.d), x: Math.round(k[0]), z: Math.round(k[1]) }, decor: pret, betes: decor.betes, arbres: decor.arbres, parcours: R.length };
     },
   };
 }

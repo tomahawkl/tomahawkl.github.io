@@ -17,7 +17,7 @@
   // Tronçon : [id, importance, sens (0 double, 1 direct, -1 inverse), en ville, itinéraire vert, points]
   function alleger(features) {
     const r = []; for (const f of features) {
-      const q = f.properties, c = f.geometry.coordinates; if (c.length < 2 || c.some(p => !(p[2] > -50))) continue;
+      const q = f.properties, c = f.geometry.coordinates; if (c.length < 2 || c.some(p => !isFinite(p[2]))) continue;
       r.push([q.cleabs, +q.importance || 5, q.sens_de_circulation === 'Sens direct' ? 1 : q.sens_de_circulation === 'Sens inverse' ? -1 : 0, q.urbain ? 1 : 0, q.itineraire_vert ? 1 : 0, simplifier(c).map(p => [+p[0].toFixed(6), +p[1].toFixed(6), +p[2].toFixed(1)])]);
     } return r;
   }
@@ -28,7 +28,7 @@
       const u = 'https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&SRSNAME=EPSG:4326&SORTBY=cleabs&COUNT=5000' + `&TYPENAMES=BDTOPO_V3:troncon_de_route&PROPERTYNAME=${CHAMPS}&STARTINDEX=${i * 5000}&CQL_FILTER=${encodeURIComponent(q)}`; let f;
       for (let essai = 0; ; essai++) try { const x = await fetch(u, { signal }); if (!x.ok) throw new Error('IGN ' + x.status); f = (await x.json()).features; break; } catch (e) { if (e.name === 'AbortError' || essai > 1 || root.navigator?.onLine === false) throw e; await new Promise(k => setTimeout(k, 800 * (essai + 1))); }
       r = r.concat(alleger(f)); if (f.length < 5000) break;
-    } return r;
+    } return P.completer(r);
   }
 
   // ---------- Réseau ----------
@@ -98,11 +98,17 @@
     suivi('Terminé', 1); return { parcours: R, stats: { troncons: g.E.length, carrefours: h.N.length, departs: deps.length, brouillons: B.length, ms: Date.now() - t0 } };
   }
 
+  // Appendices : dès que le tracé repasse au même carrefour après un petit tour (3 km) ou un aller-retour (moins de 1,5 km hors parties répétées), ce morceau est retiré
+  function rogner(g, dep, p, garde = () => false) {
+    const out = [], N = [dep], vu = new Map([[dep, 0]]); p.forEach((s, k) => { const E = g.E[s < 0 ? ~s : s], v = s < 0 ? E.a : E.b; out.push([s, k]); N.push(v); const i = vu.get(v);
+      if (i !== undefined) { const c = out.slice(i), n = new Map(); let T = 0, U = 0; for (const [q] of c) { const e = q < 0 ? ~q : q; T += g.E[e].l; n.set(e, (n.get(e) || 0) + 1); } for (const [e, x] of n) if (x === 1) U += g.E[e].l; if ((T <= 3000 || U <= 1500) && !garde(c.map(x => x[1]))) { out.length = i; N.length = i + 1; vu.clear(); N.forEach((x, j) => vu.set(x, j)); return; } }
+      vu.set(v, out.length); }); return out;
+  }
   function tracer(g, h, b, o, TA, noter) {
     const usage = new Set(); let l = []; const prendre = q => { for (const a of q) usage.add(h.A[a].cle); l.push(...q); };
     prendre(chemin(h, TA, b.i)); let T = arbre(h, b.i, o.km * 700, false, usage); if (!isFinite(T.D[b.j])) return null; prendre(chemin(h, T, b.j)); T = arbre(h, b.j, o.km * 700, false, usage); if (!isFinite(T.D[b.S])) return null; prendre(chemin(h, T, b.S));
     const p = []; for (const a of l) p.length && h.A[a].cle === h.A[p[p.length - 1]].cle ? p.pop() : p.push(a); // aller puis retour immédiat : coupé
-    if (!p.length) return null; const m = mesurer(g, b.dep, p.flatMap(a => h.A[a].es), o); if (m.km < o.km * .7 || m.repete > .3) return null;
+    if (!p.length) return null; const es = rogner(g, b.dep, p.flatMap(a => h.A[a].es)).map(x => x[0]); if (!es.length) return null; const m = mesurer(g, b.dep, es, o); if (m.km < o.km * .7 || m.repete > .3) return null;
     m.note = noter({ l: m.km * 1000, u: m.plus, x: m.axes * m.km * 1000 }) + m.repete * 6 + m.manque.length * .6; return m;
   }
   function mesurer(g, dep, es, o) {
@@ -129,11 +135,11 @@
         for (const e of g.adj[v]) { if (!libre(e, v)) continue; const E = g.E[e], t = E.a === v ? E.b : E.a, d = c + E.l * [1, 6, 3, 1.3, 1, 1.05][Math.min(5, E.imp)]; if (d < (D.get(t) ?? Infinity)) { D.set(t, d); O.set(t, [e, v]); F.push([d, t]); } } }
       if (!fin) throw new Error('impossible'); const p = []; for (let v = fin.v; v !== R[i];) { const [e, a] = O.get(v); p.push(g.E[e].a === a ? e : ~e); v = a; } for (const s of p.reverse()) { out.push(s); src.push(-9); } i = fin.j;
     }
-    // Demi-tours nés d'un contournement : effacés. Ceux du tracé d'origine (aller-retour au départ) restent
-    const p = [], sp = [], voulu = (a, b) => a >= 0 && b >= 0 && (a + 1) % es.length === b; out.forEach((s, k) => { if (p.length && p[p.length - 1] === ~s && !voulu(sp[sp.length - 1], src[k])) { p.pop(); sp.pop(); } else { p.push(s); sp.push(src[k]); } }); while (p.length > 2 && p[0] === ~p[p.length - 1] && !voulu(sp[sp.length - 1], sp[0])) { p.shift(); p.pop(); sp.shift(); sp.pop(); } if (!p.length) throw new Error('impossible');
+    // Demi-tours et appendices nés d'un contournement : effacés. Ceux du tracé d'origine (aller-retour au départ) restent
+    const voulu = (a, b) => a >= 0 && b >= 0 && (a + 1) % es.length === b, net = rogner(g, R[0], out, c => c.every((k, i) => src[k] >= 0 && (!i || voulu(src[c[i - 1]], src[k])))), p = net.map(x => x[0]), sp = net.map(x => src[x[1]]); while (p.length > 2 && p[0] === ~p[p.length - 1] && !voulu(sp[sp.length - 1], sp[0])) { p.shift(); p.pop(); sp.shift(); sp.pop(); } if (!p.length) throw new Error('impossible');
     const dep = p[0] < 0 ? g.E[~p[0]].b : g.E[p[0]].a, r = mesurer(g, dep, p, o), P0 = brut[0], ens = new Set(es); let autre = 0; for (const s of p) { const e = s < 0 ? ~s : s; if (!ens.has(e)) autre += g.E[e].l; } delete r.ens;
     // Même point de départ qu'avant
-    let m = Infinity, k = 0; r.pts.forEach((q, i) => { const d = dist(q, P0); if (d < m - .01) { m = d; k = i; } }); if (k && k < r.pts.length - 1) r.pts = [...r.pts.slice(k, -1), ...r.pts.slice(0, k + 1)]; return { ...r, contourne: autre };
+    let m = Infinity, k = 0; r.pts.forEach((q, i) => { const d = dist(q, P0); if (d < m - .01) { m = d; k = i; } }); if (k && k < r.pts.length - 1) r.pts = [...r.pts.slice(k, -1), ...r.pts.slice(0, k + 1)]; return { ...r, contourne: autre, forme: 2 };
   }
 
   const emprise = o => (o.rayon || 0) + o.km * 250 + 1500, FIN = 60;

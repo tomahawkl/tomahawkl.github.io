@@ -16,6 +16,16 @@
         l.push({ cle: i + '_' + j, b: [i * TX, j * TY, (i + 1) * TX, (j + 1) * TY].map(v => +v.toFixed(4)) });
     return l;
   }
+  // L'IGN livre environ un tronçon sur vingt sans altitude (-1000), surtout les plus récents : les écarter couperait de vraies routes.
+  // Les bouts prennent l'altitude du point connu le plus proche, le reste suit entre les deux. Points en dernière position de chaque tronçon.
+  function completer(l) {
+    const bon = p => p[2] > -50, trous = l.filter(f => !f[f.length - 1].every(bon)); if (!trous.length) return l;
+    const C = 200, G = new Map(), k = Math.cos((l[0][l[0].length - 1][0][1]) * RAD) * M, cx = p => Math.floor(p[0] * k / C), cy = p => Math.floor(p[1] * M / C); for (const f of l) for (const p of f[f.length - 1]) if (bon(p)) { const q = cx(p) + '_' + cy(p), c = G.get(q); c ? c.push(p) : G.set(q, [p]); }
+    const proche = p => { const x = cx(p), y = cy(p); let m = Infinity, z = null; for (let r = 0; r < 8 && !(m <= (r - 1) * C); r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) if (Math.max(Math.abs(i), Math.abs(j)) === r) for (const q of G.get((x + i) + '_' + (y + j)) || []) { const d = dist(p, q); if (d < m) { m = d; z = q[2]; } } return z; }, sans = new Set();
+    const neufs = new Map(); for (const f of trous) { const c = f[f.length - 1].map(p => [...p]), n = c.length - 1; for (const i of [0, n]) if (!bon(c[i])) { const z = proche(c[i]); if (z === null) { sans.add(f); break; } c[i][2] = z; } if (sans.has(f)) continue;
+      for (let i = 1; i < n; i++) if (!bon(c[i])) { let j = i; while (!bon(c[j])) j++; const L = []; let t = 0; for (let q = i; q <= j; q++) L.push(t += dist(c[q - 1], c[q])); const a = c[i - 1][2], b = c[j][2]; for (let q = i; q < j; q++) c[q][2] = +(a + (b - a) * (t ? L[q - i] / t : 0)).toFixed(1); i = j; } neufs.set(f, [...f.slice(0, -1), c]); }
+    return l.filter(f => !sans.has(f)).map(f => neufs.get(f) || f);
+  }
   const CHAMPS = 'geometrie,cleabs,nature,prive,acces_pieton,etat_de_l_objet,vitesse_moyenne_vl';
   // Réduit une réponse IGN à l'essentiel : [id, type, rapide, points]
   function alleger(features) {
@@ -24,7 +34,7 @@
       const q = f.properties, n = q.nature || '';
       if (q.prive || q.acces_pieton === 'Interdit' || q.etat_de_l_objet !== 'En service' || /autorout|Bretelle|Bac/.test(n)) continue;
       const c = f.geometry.coordinates;
-      if (c.length < 2 || c.some(p => !(p[2] > -50))) continue;
+      if (c.length < 2 || c.some(p => !isFinite(p[2]))) continue;
       // Les routes empierrées et chemins blancs ne comptent pas comme de la route
       r.push([q.cleabs, /Sentier|Escalier/.test(n) ? SENTIER : /Chemin|empierr/.test(n) ? CHEMIN : ROUTE, q.vitesse_moyenne_vl >= 60 ? 1 : 0,
         c.map(p => [+p[0].toFixed(6), +p[1].toFixed(6), +p[2].toFixed(1)])]);
@@ -44,7 +54,7 @@
       r = r.concat(reduire(f));
       if (f.length < 5000) break;
     }
-    return r;
+    return completer(r);
   }
   // OpenStreetMap : [balisé, visibilité faible, interdit, points]
   async function lireOSM(b, signal, vtt) {
@@ -417,5 +427,5 @@
     const osm = await osmP, gps = sources.gps ? await sources.gps().catch(() => null) : null;
     return { graphe: construire(res.flat(), osm, gps, o.centre, sources.connu), osm: !!osm, tuiles: l.length, manquants };
   }
-  root.Parcours = { mesurer, dejaCouru, carre, charger, calculer, construire, cotes, tuiles, emprise, lireIGN, lireOSM, voieOSM, alleger, dist, NIVEAUX };
+  root.Parcours = { completer, mesurer, dejaCouru, carre, charger, calculer, construire, cotes, tuiles, emprise, lireIGN, lireOSM, voieOSM, alleger, dist, NIVEAUX };
 })(typeof self !== 'undefined' ? self : globalThis);
