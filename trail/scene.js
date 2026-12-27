@@ -329,7 +329,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
     get carte() { return carte; }, get decor() { return decor; },
     get etat() {
       if (!carte.style?._loaded) return null; const v = vue(), r = R[sel], a = (x, n) => +x.toFixed(n), k = [(v.c[0] - centre[0]) * M * Math.cos(centre[1] * RAD), (centre[1] - v.c[1]) * M];
-      return { calques: ['hist', 'carres', 'grille'].filter(k => carte.getLayer(k) && carte.getLayoutProperty(k, 'visibility') !== 'none'), depart: posee, plan: vise && carte.areTilesLoaded() ? (vise.photo ? 'photo' : 'plan') : null, large: Math.round(v.d), haut: r ? part(r, true) : null, visible: r ? part(r) : null, fleches: r ? +(carte.queryRenderedFeatures({ layers: ['tr-fleche'] }).length > 0) : null, vue: { az: a(v.az, 4), el: a(v.el, 4), d: Math.round(v.d), x: Math.round(k[0]), z: Math.round(k[1]) }, decor: pret, betes: decor.betes, arbres: decor.arbres, parcours: R.length };
+      return { calques: ['hist', 'carres', 'grille'].filter(k => carte.getLayer(k) && carte.getLayoutProperty(k, 'visibility') !== 'none'), depart: posee, plan: vise && carte.areTilesLoaded() ? (vise.photo ? 'photo' : 'plan') : null, large: Math.round(v.d), haut: r ? part(r, true) : null, visible: r ? part(r) : null, fleches: r ? +(carte.queryRenderedFeatures({ layers: ['tr-fleche'] }).length > 0) : null, vue: { az: a(v.az, 4), el: a(v.el, 4), d: Math.round(v.d), x: Math.round(k[0]), z: Math.round(k[1]) }, decor: pret, betes: decor.betes, enVille: decor.enVille, arbres: decor.arbres, parcours: R.length };
     },
   };
 }
@@ -368,6 +368,14 @@ function creerDecor(carte, { palette, actif, tracés, nuages: ciel, calme }) {
     if (!await peindre('bati_zone_surf', () => 'rgb(0,255,0)')) return;
     if (!await peindre('ocs_vegetation_surf', y => { const v = y === 'ZONE_FORET_FERMEE_CONI' ? 60 : y === 'ZONE_FORET_FERMEE_FEUIL' ? 120 : /BOISEE|MIXTE/.test(y) ? 180 : y === 'ZONE_FORET_OUVERTE' ? 240 : 0; return v && `rgb(${v},0,0)`; })) return;
     if (!await peindre('hydro_surf', () => 'rgb(0,255,0)')) return;
+    // Villes : de près, l'IGN n'en donne plus le contour. Bâtiments et parkings, élargis de 45 m, le remplacent pour tenir les animaux à l'écart
+    const cb = document.createElement('canvas'); cb.width = cb.height = N; const gb = cb.getContext('2d', { willReadFrequently: true }), bord = 45 * k * e; gb.fillStyle = gb.strokeStyle = '#fff'; gb.lineWidth = 2 * bord; gb.lineJoin = 'round';
+    for (const couche of ['bati_zone_surf', 'bati_surf', 'routier_surf']) for (const f of carte.querySourceFeatures('ign', { sourceLayer: couche })) {
+      for (const p of f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates : []) {
+        const l = p[0].map(P); if (couche === 'bati_zone_surf') { gb.beginPath(); l.forEach(([X, Y], i) => i ? gb.lineTo(X, Y) : gb.moveTo(X, Y)); gb.closePath(); gb.fill(); gb.stroke(); continue; }
+        let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const [X, Y] of l) { a = Math.min(a, X); b = Math.min(b, Y); c = Math.max(c, X); d = Math.max(d, Y); } gb.fillRect(a - bord, b - bord, c - a + 2 * bord, d - b + 2 * bord);
+      } if (!await souffler()) return; }
+    const db = gb.getImageData(0, 0, N, N).data, ville = (x, y) => { const X = Math.floor((x - x0) * e), Y = Math.floor((y - y0) * e); return X < 0 || Y < 0 || X >= N || Y >= N || db[(Y * N + X) * 4 + 3] > 60; };
     // Pas d'arbre sur les parcours affichés : le tracé reste lisible en forêt
     g.strokeStyle = 'rgb(0,0,255)'; g.lineJoin = g.lineCap = 'round'; g.lineWidth = Math.max(2, (24 + pas * .35) * k * e); for (const r of tracés()) { g.beginPath(); r.p.pts.forEach((q, i) => { const [X, Y] = P(q); i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.stroke(); }
     const d = g.getImageData(0, 0, N, N).data, lire = (x, y) => { const X = Math.floor((x - x0) * e), Y = Math.floor((y - y0) * e); return X < 0 || Y < 0 || X >= N || Y >= N ? -1 : d[(Y * N + X) * 4 + 1] > 128 ? -1 : d[(Y * N + X) * 4 + 2] > 100 ? -1 : Math.round(d[(Y * N + X) * 4] / 60); };
@@ -383,7 +391,7 @@ function creerDecor(carte, { palette, actif, tracés, nuages: ciel, calme }) {
       const I = new T.InstancedMesh(geo[n], mat, l.length); l.forEach(([x, h, y, r], i) => { const t = (.75 + r * .6) * (pas / 36) ** .5; O.position.set(x, h - 1, y); O.scale.set(t, t * EX * .85, t); O.rotation.set(0, r * 6, 0); O.updateMatrix(); I.setMatrixAt(i, O.matrix); I.setColorAt(i, q.set(pal[n]).offsetHSL((r - .5) * .04, 0, (r - .5) * .1)); }); I.frustumCulled = false; grp.add(I);
     });
     const eau = zo > 12.6 ? rivieres(riv, m, k, R, (x, y) => alt(new L.MercatorCoordinate(m.x + x * k, m.y + y * k))) : null; if (eau) grp.add(eau);
-    if (fixe.g) jeter(fixe.g); fixe.g = grp; fixe.eau = eau; og = m; u = k; sc.add(grp); arbres = A[0].length + A[1].length; masque = { lire, R };
+    if (fixe.g) jeter(fixe.g); fixe.g = grp; fixe.eau = eau; og = m; u = k; sc.add(grp); arbres = A[0].length + A[1].length; masque = { lire, ville, R };
     hemi.intensity = palette().jour ? 2.1 : 1.9; so.intensity = palette().jour ? 1.6 : 1.1; peupler(zo); carte.triggerRepaint();
     // Relief ou forêts pas encore arrivés : on complète un peu plus tard
     if ((sans > vus * .05 || !vus) && essais++ < 10) { cle = ''; attend = performance.now() + 700; } else essais = 0;
@@ -421,27 +429,28 @@ function creerDecor(carte, { palette, actif, tracés, nuages: ciel, calme }) {
   };
   // Les animaux déjà proches restent, les autres laissent la place
   function peupler(zo) {
-    const { lire, R } = masque, prox = b => Math.hypot(b.x - og.x, b.y - og.y) < R * u * 1.1; for (const l of [betes, ois, nues]) for (let i = l.length - 1; i >= 0; i--) if (!prox(l[i])) { jeter(l[i].g); l.splice(i, 1); }
+    const { lire, ville, R } = masque; for (let i = betes.length - 1; i >= 0; i--) if (Math.hypot(betes[i].x - og.x, betes[i].y - og.y) < R * u * .95 && ville(betes[i].x, betes[i].y)) { jeter(betes[i].g); betes.splice(i, 1); }
+    const prox = b => Math.hypot(b.x - og.x, b.y - og.y) < R * u * 1.1; for (const l of [betes, ois, nues]) for (let i = l.length - 1; i >= 0; i--) if (!prox(l[i])) { jeter(l[i].g); l.splice(i, 1); }
     const h = (x, y) => alt(new L.MercatorCoordinate(x, y));
-    for (const [t, n] of [['vache', 16], ['cerf', 9], ['sanglier', 6], ['elan', 8], ['lama', 7], ['lapin', 15]]) for (let k = betes.filter(b => b.t === t).length, e = 0; k < n && e < 900; e++) {
-      const x = og.x + (Math.random() - .5) * R * u * 1.8, y = og.y + (Math.random() - .5) * R * u * 1.8, v = 90 * u, f = [[v, 0], [-v, 0], [0, v], [0, -v]].map(([a, b]) => lire(x + a, y + b)); if (lire(x, y) !== 0 || f.includes(-1) || !!PRE[t] === f.some(a => a > 0)) continue;
+    for (const [t, n] of [['vache', 10], ['cerf', 6], ['sanglier', 4], ['elan', 5], ['lama', 4], ['lapin', 9]]) for (let k = betes.filter(b => b.t === t).length, e = 0; k < n && e < 900; e++) {
+      const x = og.x + (Math.random() - .5) * R * u * 1.8, y = og.y + (Math.random() - .5) * R * u * 1.8, v = 90 * u, f = [[v, 0], [-v, 0], [0, v], [0, -v]].map(([a, b]) => lire(x + a, y + b)); if (lire(x, y) !== 0 || ville(x, y) || f.includes(-1) || !!PRE[t] === f.some(a => a > 0)) continue;
       const p = 30 * u, a = [h(x + p, y), h(x - p, y), h(x, y + p), h(x, y - p)]; if (a.includes(null) || a[0] > 2000 * EX || Math.hypot(a[0] - a[1], a[2] - a[3]) / 60 / EX > .22) continue; 
       // Les lapins vont par trois
-      for (let i = 0; i < (t === 'lapin' ? 3 : 1); i++) { const g = bete(t), bx = x + (i ? (Math.random() - .5) * 44 * u : 0), by = y + (i ? (Math.random() - .5) * 44 * u : 0); vif.add(g); betes.push({ g, t, x: bx, y: by, x0: bx, y0: by, a: Math.random() * 6.3, p: Math.random() * 8, v: PAS[t] || 7 }); k++; }
+      for (let i = 0; i < (t === 'lapin' ? 3 : 1); i++) { const g = bete(t), bx = x + (i ? (Math.random() - .5) * 44 * u : 0), by = y + (i ? (Math.random() - .5) * 44 * u : 0); if (i && (ville(bx, by) || lire(bx, by) < 0)) { jeter(g); continue; } vif.add(g); betes.push({ g, t, x: bx, y: by, x0: bx, y0: by, a: Math.random() * 6.3, p: Math.random() * 8, v: PAS[t] || 7 }); k++; }
     }
     for (let f = ois.length ? 3 : 0; f < 3; f++) { const cx = og.x + (Math.random() - .5) * R * u, cy = og.y + (Math.random() - .5) * R * u, z = h(cx, cy); if (z == null) continue; const ra = 250 + Math.random() * 400; for (let i = 0; i < (f ? 6 : 1); i++) { const g = new T.Group(), al = [-1, 1].map(k => { const q = new T.BufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute([10, 0, 0, -8, 0, 0, -4, 0, k * (f ? 26 : 42)], 3)); const m = new T.Mesh(q, new T.MeshBasicMaterial({ color: f ? '#22303a' : '#5b3a22', side: 2 })); g.add(m); return m; }); vif.add(g); const r = Math.ceil(i / 2); ois.push({ g, al, x: cx, y: cy, ra: ra + (i % 2 ? 1 : -1) * r * 26, d: r * 30 / ra, v: f ? .16 : .1, z: z + 330 + f * 50, s: f ? 9 : 2.5 }); } }
     if (palette().jour && zo < 13.6) for (let i = nues.length; i < 7; i++) { const g = new T.Group(), z = h(og.x, og.y) || 0; for (let j = 0; j < 5; j++) { const m = new T.Mesh(new T.IcosahedronGeometry(90 + Math.random() * 70, 1), new T.MeshLambertMaterial({ color: '#fff', transparent: true, opacity: .78, flatShading: true })); m.position.set(j * 115 - 230, (j % 2) * 35, Math.random() * 120 - 60); m.scale.y = .5; g.add(m); } vif.add(g); nues.push({ g, x: og.x + (Math.random() - .5) * R * u * 2, y: og.y + (Math.random() - .5) * R * u * 2, z: z + 1000 + (i % 3) * 160, v: 16 + i * 2 }); }
   }
   let dernier = 0, occupe = false;
   return {
-    get betes() { return betes.length; }, get arbres() { return arbres; }, get courant() { return fixe.eau?.userData.courant || null; },
+    get betes() { return betes.length; }, get enVille() { return masque ? betes.filter(b => Math.hypot(b.x - og.x, b.y - og.y) < masque.R * u * .95 && masque.ville(b.x, b.y)).length : null; }, get arbres() { return arbres; }, get courant() { return fixe.eau?.userData.courant || null; },
     refaire: () => { travail++; cle = ''; essais = 0; if (!actif()) vider(); else if (fixe.g) attend = 0; },
     // Avance le mouvement ; rend vrai s'il faut redessiner
     animer(t, dt, fige) {
       if (!occupe && t - dernier > 300 && t > attend) { dernier = t; occupe = true; semer().catch(e => console.warn(e)).finally(() => { occupe = false; }); }
       if (!fixe.g || !og || calme || fige) return false;
       vent.value += dt * 1.6; if (fixe.eau) { const m = fixe.eau.material.map; m.offset.y = (m.offset.y + dt * .28) % 1; } const rel = (g, x, y, z) => g.position.set((x - og.x) / u, z, (y - og.y) / u), loin = carte.getZoom() < 12.6;
-      for (const b of betes) { b.g.visible = !loin; b.p -= dt; if (b.p < -4) { b.p = 3 + Math.random() * 7; b.a = Math.hypot(b.x - b.x0, b.y - b.y0) > 60 * u ? Math.atan2(b.y0 - b.y, b.x0 - b.x) : Math.random() * 6.3; } if (b.p < 0) { b.x += Math.cos(b.a) * b.v * dt * u; b.y += Math.sin(b.a) * b.v * dt * u; } b.z = alt(new L.MercatorCoordinate(b.x, b.y)) ?? b.z ?? 0; rel(b.g, b.x, b.y, b.z + (b.p < 0 ? Math.abs(Math.sin(t / (b.t === 'lapin' ? 120 : 160))) * (b.t === 'lapin' ? 5 : 1.5) : 0)); b.g.rotation.y = -b.a; }
+      for (const b of betes) { b.g.visible = !loin; b.p -= dt; if (b.p < -4) { b.p = 3 + Math.random() * 7; b.a = Math.hypot(b.x - b.x0, b.y - b.y0) > 60 * u ? Math.atan2(b.y0 - b.y, b.x0 - b.x) : Math.random() * 6.3; } if (b.p < 0 && masque.ville(b.x + Math.cos(b.a) * 12 * u, b.y + Math.sin(b.a) * 12 * u)) b.a = Math.atan2(b.y0 - b.y, b.x0 - b.x), b.p = 2; if (b.p < 0) { b.x += Math.cos(b.a) * b.v * dt * u; b.y += Math.sin(b.a) * b.v * dt * u; } b.z = alt(new L.MercatorCoordinate(b.x, b.y)) ?? b.z ?? 0; rel(b.g, b.x, b.y, b.z + (b.p < 0 ? Math.abs(Math.sin(t / (b.t === 'lapin' ? 120 : 160))) * (b.t === 'lapin' ? 5 : 1.5) : 0)); b.g.rotation.y = -b.a; }
       for (const o of ois) { const a = t / 1000 * o.v - o.d; rel(o.g, o.x + Math.cos(a) * o.ra * u, o.y + Math.sin(a) * o.ra * u, o.z + Math.sin(a * 3) * 25); o.g.rotation.y = -a - Math.PI / 2; const k = Math.sin(t / 1000 * o.s + o.d * 9) * .5 + .12; o.al[0].rotation.x = k; o.al[1].rotation.x = -k; }
       for (const n of nues) { n.x += dt * n.v * u; if (n.x > og.x + masque.R * u) n.x -= 2 * masque.R * u; rel(n.g, n.x, n.y, n.z); n.g.visible = ciel() && carte.getPitch() > 15 && carte.getZoom() < 13.8; }
       return true;
