@@ -1,5 +1,5 @@
 // Web Worker : garde la page fluide pendant le calcul
-importScripts('parcours.js' + location.search, 'cache.js' + location.search, 'retouche.js' + location.search, 'guide.js' + location.search);
+importScripts('parcours.js' + location.search, 'cache.js' + location.search, 'retouche.js' + location.search, 'guide.js' + location.search, 'boucles.js' + location.search);
 let arret = null, atelier = null;
 // Altitude du terrain, service libre de l'IGN
 async function altitudes(l) { const r = await fetch(`https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json?lon=${l.map(p => p[0]).join('|')}&lat=${l.map(p => p[1]).join('|')}&resource=ign_rge_alti_wld&zonly=true`, { signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error('IGN ' + r.status); return (await r.json()).elevations.map(e => e.z ?? e); }
@@ -19,7 +19,8 @@ onmessage = async ({ data }) => {
   if (data.type === 'arret') return;
   const moi = arret = new AbortController(), suivi = (texte, part) => { if (!moi.signal.aborted) postMessage({ id: data.id, type: 'suivi', texte, part }); };
   try {
-    const c = await Parcours.charger(data.demande, suivi, moi.signal, { ign: Cache.ign, osm: Cache.osm, connu: data.connu });
+    if (data.demande.velo === 'route') { const c = await Boucles.charger(data.demande, suivi, moi.signal, { route: Cache.route, connu: data.connu }); if (moi.signal.aborted) return; return postMessage({ id: data.id, type: 'fin', ...Boucles.calculer(c.graphe, data.demande, suivi), balisage: false, partiel: c.manquants > 0 }); }
+    const c = await Parcours.charger(data.demande, suivi, moi.signal, { ign: data.demande.vtt ? Cache.vtt : Cache.ign, osm: data.demande.vtt ? Cache.osmVtt : Cache.osm, connu: data.connu });
     if (moi.signal.aborted) return;
     if (data.type === 'ouvrir') { atelier = Retouche.creer(c.graphe, data.parcours, data.demande); return postMessage({ type: 'retouche', ...atelier.mesurer() }); }
     postMessage({ id: data.id, type: 'fin', ...Parcours.calculer(c.graphe, data.demande, suivi), balisage: c.osm, partiel: c.manquants > 0 });

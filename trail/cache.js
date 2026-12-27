@@ -17,6 +17,10 @@
     vider: () => op('readwrite', s => s.clear()),
     ign: (t, signal, neuf) => garder('ign:' + t.cle, () => root.Parcours.lireIGN(t, signal), neuf === true),
     velo: t => garder('velo:' + t.cle, () => root.Guide.lireIGN(t, AbortSignal.timeout(20000))),
+    route: (t, fin, signal) => garder((fin ? 'r5:' : 'r4:') + t.cle, () => root.Boucles.lireIGN(t, fin, signal)),
+    osmVtt: (b, signal) => garder('osmv:' + b.join(), () => root.Parcours.lireOSM(b, signal, true)),
+    // Réseau du VTT : celui du guidage, sans escaliers ni voies interdites ; grands axes et sens uniques comptent comme à éviter
+    vtt: async t => (await root.Cache.velo(t)).filter(f => !f[6] && f[8].every(p => p[2] > -50)).map(f => [f[0], f[1], f[2] || f[3] || f[5] <= 3 ? 1 : 0, f[8]]),
     osm: (b, signal) => garder('osm:' + b.join(), () => root.Parcours.lireOSM(b, signal)),
   };
 })(typeof self !== 'undefined' ? self : globalThis);

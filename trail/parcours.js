@@ -47,13 +47,14 @@
     return r;
   }
   // OpenStreetMap : [balisé, visibilité faible, interdit, points]
-  async function lireOSM(b, signal) {
+  async function lireOSM(b, signal, vtt) {
     const z = [b[1], b[0], b[3], b[2]].join();
-    const q = `[out:json][timeout:25];way[highway~"^(path|track|footway|bridleway|steps|cycleway)$"](${z});out tags geom qt;rel[route~"^(hiking|foot|running)$"](${z});way(r)(${z});out ids qt;`;
-    const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: new URLSearchParams({ data: q }), signal });
+    const q = `[out:json][timeout:25];way[highway~"^(path|track|footway|bridleway|steps|cycleway)$"](${z});out tags geom qt;rel[route~"^(hiking|foot|running${vtt ? '|mtb|bicycle' : ''})$"](${z});way(r)(${z});out ids qt;`;
+    // Serveur bénévole, souvent saturé : un second essai après une courte attente
+    const appel = () => fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: new URLSearchParams({ data: q }), signal }); let r = await appel(); if (r.status === 429 || r.status > 499) { await new Promise(k => setTimeout(k, 3000)); r = await appel(); }
     if (!r.ok) throw new Error('OpenStreetMap ' + r.status);
     const e = (await r.json()).elements, bal = new Set(e.filter(x => !x.geometry).map(x => x.id));
-    return e.filter(x => x.geometry).map(x => voieOSM(x.tags, bal.has(x.id), x.geometry.map(p => [p.lon, p.lat])));
+    return e.filter(x => x.geometry).map(x => voieOSM(vtt && x.tags.bicycle ? { ...x.tags, foot: x.tags.bicycle } : x.tags, bal.has(x.id), x.geometry.map(p => [p.lon, p.lat])));
   }
   const voieOSM = (t, bal, pts) => [bal ? 1 : 0, (/bad|horrible|^no$/.test(t.trail_visibility || '') ? 1 : 0) | (/demanding|alpine/.test(t.sac_scale || '') ? 2 : 0),
     /^(private|no)$/.test(t.foot || '') || (/^(private|no)$/.test(t.access || '') && !/yes|designated|permissive/.test(t.foot || '')) ? 1 : 0, pts];
@@ -213,8 +214,8 @@
   function calculer(g, o, suivi = () => {}) {
     const t0 = Date.now(), alea = hasard(o.graine || 7), trail = o.sport !== 'course', Dm = o.km * 1000, s = o.seance, nb = o.nb || 15;
     const routeMax = trail ? o.routeMax ?? .1 : 1, dMoy = (o.dplus[0] + o.dplus[1]) / 2, doux = !!s || dMoy / o.km < 18, neuf = g.connu && o.inedit ? 1 : 0, chasse = !!(g.connu && o.tuiles);
-    const PT = trail ? [1, 1.05, 2 + 6 * (1 - Math.min(1, routeMax * 1.6))] : [9, 5, 1], PN = [1, 1, 1.25, 2.4];
-    const cout = E => { const p = Math.abs(E.dz) / Math.max(E.l, 15); return E.l * PT[E.ty] * (E.rapide ? (trail ? 1.6 : 3) : 1) * (E.ty === ROUTE ? 1 : PN[E.niv]) * (E.tech && o.eviterTechnique ? 6 : 1) * (chasse && E.neuf ? .8 : 1) * (doux ? 1 + Math.min(8, (p / .07) ** 2) : 1 + Math.max(0, p - .25) * 6); };
+    const PT = trail ? [o.vtt ? 1.15 : 1, o.vtt ? 1 : 1.05, 2 + 6 * (1 - Math.min(1, routeMax * 1.6))] : [9, 5, 1], PN = [1, 1, 1.25, 2.4];
+    const cout = E => { const p = Math.abs(E.dz) / Math.max(E.l, 15); return E.l * PT[E.ty] * (E.rapide ? (o.vtt ? 2.5 : trail ? 1.6 : 3) : 1) * (o.vtt ? 1 + Math.max(0, p - .13) * 12 : 1) * (E.ty === ROUTE ? 1 : PN[E.niv]) * (E.tech && o.eviterTechnique ? 6 : 1) * (chasse && E.neuf ? .8 : 1) * (doux ? 1 + Math.min(8, (p / .07) ** 2) : 1 + Math.max(0, p - .25) * 6); };
     const pos = i => [g.X[i], g.Y[i]], auCentre = i => dist(o.centre, pos(i));
     // Départs possibles : le point demandé, puis d'autres points accessibles en voiture dans le rayon
     const deps = []; let d0 = -1, m0 = Infinity;
