@@ -109,7 +109,17 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
   const boule = repere('<div style="width:18px;height:18px;border-radius:50%;background:#15302a;border:3.500px solid #fff;box-shadow:0 1px 4px #0007"></div>', { opacityWhenCovered: '0.35' });
   const moi = repere('<svg width="44" height="44" viewBox="0 0 44 44" style="display:block"><path class="cap" d="M22 2 30 15H14z" fill="#1668d6" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><circle cx="22" cy="22" r="9" fill="#1668d6" stroke="#fff" stroke-width="3.500"/></svg>', { rotationAlignment: 'map', pitchAlignment: 'map' });
   let sortie = false; // une sortie enregistrée est affichée : ni épingle de départ, ni historique, et un appui ne change rien
-  const montrerPin = () => { if (posee && !vise && !cadre && !suivi && !edition && !sortie) pin.setLngLat(posee).addTo(carte); else pin.remove(); };
+  // Départ et arrivée : un mini damier par lieu de départ, plus petit dans la liste. Sous l'épingle, il n'apparaît que sur le parcours choisi
+  let damiers = [], damierVu = '';
+  function montrerDeparts() {
+    const seul = R[sel], l = vise || cadre || edition || sortie || (suivi && !seul) ? [] : seul ? [seul] : R, G = [];
+    for (const { p } of l) for (const q of Parcours.dist(p.pts[0], p.pts[p.pts.length - 1]) > 150 ? [p.pts[0], p.pts[p.pts.length - 1]] : [p.pts[0]]) { if (!seul && posee && Parcours.dist(q, posee) < 60) continue; const g = G.find(g => Parcours.dist(g.q, q) < 40); g ? g.c !== p.couleur && (g.c = '#3b4a43') : G.push({ q, c: p.couleur }); }
+    const t = seul ? 18 : 14, cle = JSON.stringify([t, G]); if (cle === damierVu) return; damierVu = cle; damiers.forEach(m => m.remove());
+    damiers = G.map(({ q, c }) => { const m = repere(`<svg width="${t}" height="${t}" viewBox="0 0 18 18" style="display:block;filter:drop-shadow(0 1px 1px #0005)"><circle cx="9" cy="9" r="7.600" fill="#fff" stroke="${c}" stroke-width="2.500"/><path d="M5 5h4v4H5zM9 9h4v4H9z" fill="#1d2b25"/></svg>`, { opacityWhenCovered: '0.35' }); m.getElement().classList.add('damier'); return m.setLngLat([q[0], q[1]]).addTo(carte); });
+  }
+  // Le point mobile s'efface sur le départ, pour ne pas cacher le damier
+  const poserBoule = d => { const r = R[sel], q = place(r, d), a = carte.project(q), pres = p => { const b = carte.project([p[0], p[1]]); return Math.hypot(a.x - b.x, a.y - b.y) < 20; }; boule.setLngLat(q); boule.getElement().style.visibility = pres(r.p.pts[0]) || pres(r.p.pts[r.p.pts.length - 1]) ? 'hidden' : ''; return boule; };
+  const montrerPin = () => { montrerDeparts(); if (posee && !vise && !cadre && !suivi && !edition && !sortie) pin.setLngLat(posee).addTo(carte); else pin.remove(); };
 
   // ---------- Parcours ----------
   // Tous les tracés restent chargés : choisir un parcours ne change que leur apparence, c'est immédiat
@@ -129,6 +139,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
   const teinter = (p, l) => { teintes = l ? { p, l } : null; tracer(); };
   function transparence(v) { opt.alpha = 1 - v / 100; if (!carte.getLayer('tr')) return; for (const k of ['tr-bord', 'tr']) carte.setPaintProperty(k, 'line-opacity', opTrace(opt.alpha)); for (const k of ['teinte-bord', 'teinte']) carte.setPaintProperty(k, 'line-opacity', opt.alpha); carte.setPaintProperty('tr-cote', 'line-opacity', ['case', ['boolean', ['feature-state', 'fort'], false], opt.alpha, 0]); carte.setPaintProperty('tr-fleche', 'icon-opacity', Math.min(1, opt.alpha + .2)); }
   function tracer() {
+    montrerDeparts();
     if (carte.getSource('tr')) for (const f of D.tr.features) { const a = Math.floor(f.id / 100) === sel, t = a && teintePrete && !!teint(); carte.setFeatureState({ source: 'tr', id: f.id }, { fort: a && !vise && !cadre && !t, cache: !!vise || cadre || t || (sel >= 0 && !a) }); }
     peindreTeinte();
     const r = vise || cadre ? null : R[sel]; D.sens = r ? trait(1, suivi ? troncon(r, suivi.d) : r.p.pts, { couleur: teint() ? '#15302a' : r.p.couleur }) : vide(); if (r) fleche(teint() ? '#15302a' : r.p.couleur); carte.getSource('sens')?.setData(D.sens); decor.refaire();
@@ -137,7 +148,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
   const troncon = (r, d) => { const l = r.p.pts.filter((_, i) => r.cum[i] > d && r.cum[i] < d + 1200); return [place(r, d), ...l, place(r, Math.min(r.L, d + 1200))]; };
   const place = (r, d) => { let a = 0, b = r.cum.length - 1; while (a < b) { const m = (a + b) >> 1; r.cum[m] < d ? a = m + 1 : b = m; } const i = Math.max(1, a), u = Math.min(1, Math.max(0, (d - r.cum[i - 1]) / ((r.cum[i] - r.cum[i - 1]) || 1))), p = r.p.pts[i - 1], q = r.p.pts[i]; return [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u]; };
   function parcours(l) { vol = null; surVol(false); R = l.map(p => { const cum = [0]; for (let i = 1; i < p.pts.length; i++) cum.push(cum[i - 1] + Parcours.dist(p.pts[i - 1], p.pts[i])); return { p, cum, L: cum[cum.length - 1] }; }); sel = -1; boule.remove(); deposer(); }
-  function choisir(i, cadre = true) { sel = i; vol = null; surVol(false); av = 0; if (R[i] && !edition) boule.setLngLat(place(R[i], 0)).addTo(carte); else boule.remove(); tracer(); if (cadre) cadrer(R[i] || null); }
+  function choisir(i, cadre = true) { sel = i; vol = null; surVol(false); av = 0; if (R[i] && !edition) poserBoule(0).addTo(carte); else boule.remove(); tracer(); if (cadre) cadrer(R[i] || null); }
 
   // ---------- Caméra. az, el, d : angle, hauteur et distance de l'œil au point regardé, en mètres ----------
   let surVol = () => {}, av = 0, fige = 0, elV = .7, azV = -.5;
@@ -238,7 +249,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
           carte.jumpTo({ center: v.c, zoom: zoomDe(v.d, v.c[1]), bearing: -v.az / RAD, pitch: 90 - v.el / RAD });
         }
       } else if (!calme && t > fige) av += dt * Math.max(170, r.L / 70);
-      if (av > r.L) av = 0; boule.setLngLat(place(r, av));
+      if (av > r.L) av = 0; poserBoule(av);
     }
     if (aVerifier && !carte.isMoving() && carte.loaded()) verifier();
     // Le décor bouge à 30 images par seconde : assez fluide, moitié moins de batterie
