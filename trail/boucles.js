@@ -113,11 +113,34 @@
     return { manque, pts, ens, km: L / 1000, plus: up, moins: dn, route: 1, chemin: 0, sentier: 0, libre: 0, axes: x / L, repete: rep / L, confiance: {}, cotes: [], inedit: g.connu ? 1 - W / L : null, carres, blocs: [{ nom: 'boucle', debut: 0, fin: pts.length - 1, long: L, plus: up, moins: dn }] };
   }
 
+  // Même boucle dans l'autre sens. Là où la route est à sens unique, on contourne au plus court et on reprend le tracé dès que possible
+  function inverser(g, brut, o) {
+    const n = brut.length - 1; let k0 = 0; while (k0 < n && g.trouver(brut[k0]) === undefined) k0++; if (k0 === n) throw new Error('inconnu');
+    const Q = [...brut.slice(k0, n), ...brut.slice(0, k0), brut[k0]].reverse(), R = [g.trouver(Q[0])]; let l = 0; const voie = (a, b, l) => { let m = -1; for (const e of g.adj[a]) { const E = g.E[e]; if ((E.a === a ? E.b : E.a) === b && (m < 0 || Math.abs(E.l - l) < Math.abs(g.E[m].l - l))) m = e; } return m; }, es = [];
+    for (let i = 1; i < Q.length; i++) { l += dist(Q[i - 1], Q[i]); const v = g.trouver(Q[i]), a = R[R.length - 1]; if (v === undefined || v === a) continue; const e = voie(a, v, l); if (e < 0) continue; if (Math.abs(g.E[e].l - l) > 30 + l * .05) continue; es.push(e); R.push(v); l = 0; }
+    if (R[R.length - 1] !== R[0] || es.length < 3) throw new Error('inconnu'); const cum = [0]; es.forEach(e => cum.push(cum[cum.length - 1] + g.E[e].l));
+    const libre = (e, v) => { const E = g.E[e]; return !E.sens || E.sens === (E.a === v ? 1 : -1); }, out = [], src = []; let i = 0;
+    while (i < es.length) {
+      if (libre(es[i], R[i])) { out.push(g.E[es[i]].a === R[i] ? es[i] : ~es[i]); src.push(i++); continue; }
+      // Contournement : la longueur la plus proche du tracé remplacé
+      const but = new Map(); for (let j = i + 1; j < R.length && cum[j] - cum[i] < 6000; j++) if (!but.has(R[j])) but.set(R[j], j); const D = new Map([[R[i], 0]]), O = new Map(), fait = new Set(), F = [[0, R[i]]]; let fin = null;
+      while (F.length) { let m = 0; for (let k = 1; k < F.length; k++) if (F[k][0] < F[m][0]) m = k; const [c, v] = F[m]; F[m] = F[F.length - 1]; F.pop(); if (fait.has(v)) continue; fait.add(v); if ((fin && 1.1 * c - 6000 >= fin.c) || c > 30000) break;
+        const j = but.get(v); if (j !== undefined) { const S = cum[j] - cum[i], x = .1 * c + Math.abs(c - S) + (j < es.length && O.has(v) && O.get(v)[0] === es[j] ? 300 : 0); if (!fin || x < fin.c) fin = { c: x, v, j }; }
+        for (const e of g.adj[v]) { if (!libre(e, v)) continue; const E = g.E[e], t = E.a === v ? E.b : E.a, d = c + E.l * [1, 6, 3, 1.3, 1, 1.05][Math.min(5, E.imp)]; if (d < (D.get(t) ?? Infinity)) { D.set(t, d); O.set(t, [e, v]); F.push([d, t]); } } }
+      if (!fin) throw new Error('impossible'); const p = []; for (let v = fin.v; v !== R[i];) { const [e, a] = O.get(v); p.push(g.E[e].a === a ? e : ~e); v = a; } for (const s of p.reverse()) { out.push(s); src.push(-9); } i = fin.j;
+    }
+    // Demi-tours nés d'un contournement : effacés. Ceux du tracé d'origine (aller-retour au départ) restent
+    const p = [], sp = [], voulu = (a, b) => a >= 0 && b >= 0 && (a + 1) % es.length === b; out.forEach((s, k) => { if (p.length && p[p.length - 1] === ~s && !voulu(sp[sp.length - 1], src[k])) { p.pop(); sp.pop(); } else { p.push(s); sp.push(src[k]); } }); while (p.length > 2 && p[0] === ~p[p.length - 1] && !voulu(sp[sp.length - 1], sp[0])) { p.shift(); p.pop(); sp.shift(); sp.pop(); } if (!p.length) throw new Error('impossible');
+    const dep = p[0] < 0 ? g.E[~p[0]].b : g.E[p[0]].a, r = mesurer(g, dep, p, o), P0 = brut[0], ens = new Set(es); let autre = 0; for (const s of p) { const e = s < 0 ? ~s : s; if (!ens.has(e)) autre += g.E[e].l; } delete r.ens;
+    // Même point de départ qu'avant
+    let m = Infinity, k = 0; r.pts.forEach((q, i) => { const d = dist(q, P0); if (d < m - .01) { m = d; k = i; } }); if (k && k < r.pts.length - 1) r.pts = [...r.pts.slice(k, -1), ...r.pts.slice(0, k + 1)]; return { ...r, contourne: autre };
+  }
+
   const emprise = o => (o.rayon || 0) + o.km * 250 + 1500, FIN = 60;
   async function charger(o, suivi = () => {}, signal, sources = {}) {
     const lire = sources.route || lireIGN, fin = o.km <= FIN, l = tuiles(o.centre, emprise(o)).map(t => ({ t, fin })), res = []; if (!fin) for (const t of tuiles(o.centre, (o.rayon || 0) + 1500)) { const x = l.find(y => y.t.cle === t.cle); if (x) x.fin = true; else l.push({ t, fin: true }); }
     let fait = 0, i = 0, manquants = 0, panne = null; await Promise.all(Array.from({ length: 5 }, async () => { while (i < l.length) { const { t, fin } = l[i++]; try { res.push(await lire(t, fin, signal)); } catch (e) { if (e.name === 'AbortError' || (o.centre[0] >= t.b[0] && o.centre[0] <= t.b[2] && o.centre[1] >= t.b[1] && o.centre[1] <= t.b[3])) throw e; manquants++; panne = e; } suivi('Chargement des routes', ++fait / l.length); } }));
     if (manquants > l.length * .7) throw panne; return { graphe: construire(res.flat(), o.centre, sources.connu), tuiles: l.length, manquants };
   }
-  root.Boucles = { charger, calculer, construire, emprise, lireIGN, tuiles };
+  root.Boucles = { charger, calculer, inverser, construire, emprise, lireIGN, tuiles };
 })(typeof self !== 'undefined' ? self : globalThis);

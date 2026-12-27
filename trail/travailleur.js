@@ -13,7 +13,7 @@ onmessage = async ({ data }) => {
   if (data.type === 'velo') { const { id, action, a } = data; try {
     const suivi = part => postMessage({ id, type: 'suivi', part });
     const lire = a.pied ? t => Cache.ign(t) : Cache.velo;
-    postMessage({ id, r: action === 'rues' ? await Guide.rues(a.p, lire, a.pied ? 'p' : 'v') : action === 'avance' ? await Guide.avance(a.pts, lire) : action === 'rejoindre' ? await Guide.rejoindre(a, Cache.velo) : action === 'importer' ? await Guide.importer(a.brut, Cache.velo, { vtt: a.vtt, suivi, altitudes }) : await Guide.preparer(a.pts, Cache.velo, { vtt: a.vtt, suivi }) });
+    postMessage({ id, r: action === 'inverser' ? await Boucles.charger(a.demande, () => {}, undefined, { route: Cache.route, connu: a.connu }).then(c => Boucles.inverser(c.graphe, a.pts, a.demande)) : action === 'rues' ? await Guide.rues(a.p, lire, a.pied ? 'p' : 'v') : action === 'avance' ? await Guide.avance(a.pts, lire) : action === 'rejoindre' ? await Guide.rejoindre(a, Cache.velo) : action === 'importer' ? await Guide.importer(a.brut, Cache.velo, { vtt: a.vtt, suivi, altitudes }) : await Guide.preparer(a.pts, Cache.velo, { vtt: a.vtt, suivi }) });
   } catch (e) { postMessage({ id, erreur: /fetch|IGN|network|timed|abort/i.test(e.message) ? 'reseau' : e.message }); } return; }
   arret?.abort();
   if (data.type === 'arret') return;

@@ -145,7 +145,7 @@
     e.preventDefault(); document.activeElement?.blur(); let d; try { d = demande(); erreur(''); } catch (t) { return erreur(String(t)); }
     couper(); vider(); recherche = null; V('versP').hidden = false; V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=35'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=36'); }
     ouvrier.onerror = () => { if (enPlus) return finPlus('Le calcul a échoué. Réessaie.'); ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return; if (enPlus) return recevoirPlus(data);
@@ -204,7 +204,16 @@
     detail(p);
   }
   // Même boucle, même départ, dans l'autre sens : les côtes de la séance deviennent des descentes
+  // Vélo de route : les sens uniques obligent à recalculer ; revenir en arrière rend exactement le tracé d'avant
+  const TRACE = ['pts', 'km', 'plus', 'moins', 'axes', 'repete', 'manque', 'inedit', 'carres', 'blocs', 'contourne', 'guide'];
+  async function inverserRoute(p) {
+    const b = $('#detail .inv'); let r = p.autre; if (!r) { if (b) { b.disabled = true; b.lastChild.textContent = 'Calcul…'; } const { deja, ...d } = p.d;
+      try { r = await calculV('inverser', { pts: p.pts.map(q => q.slice(0, 3)), demande: d, connu: histo && { lignes: histo.autour(boite(d.centre, emprise(d))), carres: [...histo.carres] } }); } catch (e) { console.warn(e); annonce(/reseau/.test(e.message) ? 'Inverser demande du réseau' : 'Impossible de respecter les sens uniques dans ce sens'); if (b) { b.disabled = false; b.lastChild.textContent = 'Inverser'; } return; } }
+    if (enSuivi || ed || !res.includes(p)) return; const av = Object.fromEntries(TRACE.map(k => [k, p[k] ?? null])); for (const k of TRACE) p[k] = r[k] ?? null; p.autre = av; p.relief = null; p.inverse = !p.inverse; conserver(p);
+    const i = visibles().indexOf(p); scene?.parcours(visibles()); if (sel === p.n) { scene?.choisir(i, false); lister(); choisir(i, false); } else { lister(); dessiner(); }
+  }
   function inverser(p) {
+    if (p.axes != null) return inverserRoute(p);
     const n = p.pts.length - 1; const R = [...p.pts].reverse(); p.pts = R.map((q, i) => { const a = [...q], o = R[i - 1]; if (o) { a[3] = o[3]; a[4] = o[4]; } return a; }); p.relief = null; p.inverse = !p.inverse; [p.plus, p.moins] = [p.moins, p.plus];
     p.blocs = p.blocs.map(b => ({ ...b, debut: n - b.fin, fin: n - b.debut, plus: b.moins, moins: b.plus, nom: { echauffement: 'retour', retour: 'echauffement' }[b.nom] || b.nom })).reverse(); p.guide = null; conserver(p);
     const i = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(i, false); lister(); choisir(i, false);
@@ -212,7 +221,7 @@
   // Fait partir la boucle d'un autre de ses points. Une côte de la séance n'est jamais coupée : on part alors de son pied.
   function departIci(p, i) {
     const n = p.pts.length - 1, c = p.blocs.find(b => b.nom === 'cote' && i > b.debut && i < b.fin); if (c) i = c.debut; i = Math.max(0, i) % n; if (!i) return;
-    p.guide = null; p.origine ||= p.pts[0]; p.pts = [...p.pts.slice(i, n), p.pts[n], ...p.pts.slice(1, i + 1)]; p.relief = null;
+    p.guide = null; p.autre = null; p.origine ||= p.pts[0]; p.pts = [...p.pts.slice(i, n), p.pts[n], ...p.pts.slice(1, i + 1)]; p.relief = null;
     const L = []; for (const b of p.blocs) if (i > b.debut && i < b.fin) L.push({ ...b, debut: i }, { ...b, fin: i }); else L.push({ ...b });
     L.forEach(b => { if (b.debut >= i) { b.debut -= i; b.fin -= i; } else { b.debut += n - i; b.fin += n - i; } }); L.sort((a, b) => a.debut - b.debut || a.fin - b.fin);
     // Les morceaux voisins hors côte se rejoignent, puis reprennent leur nom selon leur place
@@ -257,11 +266,11 @@
     const conf = NIV.map(([k, n, c]) => [n, c, p.confiance[k] || 0]).filter(x => x[2] > .004), som = conf.reduce((s, x) => s + x[2], 0); let nc = 0;
     const e = document.createElement('article'); e.style.setProperty('--c', p.couleur);
     e.innerHTML = `<div class="dt"><i></i><h1${p.titre ? ' class="long"' : ''}>${xml(nomDe(p))}</h1><button class="nm" aria-label="Changer le nom" title="Changer le nom">${FL('M4 20l1-5L16 4l4 4L9 19zM13.500 6.500l4 4')}</button>${p.titre ? '' : `<small>sur ${res.length}</small>`}<span class="nav"><button class="rt" aria-label="Tous les parcours" title="Tous les parcours">${FL('M4 7h16M4 12h16M4 17h16')}</button><button class="av" aria-label="Parcours précédent">${FL('M15 5l-7 7 7 7')}</button><button class="ap" aria-label="Parcours suivant">${FL('M9 5l7 7-7 7')}</button></span></div><div class="gros"><span><b>${fr(p.km, 1)}</b>km</span><span><b>${fr(p.plus)}</b>m D+</span><span><b>${duree(p)}</b>environ</span>${p.axes == null ? `<span><b>${fr(p.route * 100)}<em> %</em></b>route</span>` : `<span><b>${fr(p.axes * 100, p.axes < .0995 ? 1 : 0)}<em> %</em></b>grands axes</span>`}</div>
-      <p class="p">${depart(p)}</p>${p.axes == null ? '' : `<p class="p">Routes goudronnées, sens uniques respectés.${p.axes * p.km < .05 ? '' : ` ${fr(p.axes * p.km, 1)} km sur de grands axes.`} L'IGN ne donne pas le trafic : une petite route peut être passante.</p>`}${p.initial ? '<p class="p mod">Tracé modifié par toi. <button class="lien rtb">Rétablir l\'original</button></p>' : ''}
+      <p class="p">${depart(p)}</p>${p.axes == null ? '' : `<p class="p">Routes goudronnées, sens uniques respectés.${p.axes * p.km < .05 ? '' : ` ${fr(p.axes * p.km, 1)} km sur de grands axes.`}${p.inverse && p.contourne > 20 ? ` Sens inversé : ${p.contourne < 950 ? fr(Math.ceil(p.contourne / 10) * 10) + ' m' : fr(p.contourne / 1000, 1) + ' km'} de tracé différent à cause des sens uniques.` : ''}${p.inverse && p.autre && Parcours.dist(p.pts[0], p.autre.pts[0]) > 50 ? ` Le départ est décalé de ${fr(Parcours.dist(p.pts[0], p.autre.pts[0]))} m.` : ''} L'IGN ne donne pas le trafic : une petite route peut être passante.</p>`}${p.importe && p.velo && p.inverse ? '<p class="avert">Sens inversé : ce GPX peut te faire prendre des sens uniques à l\'envers. Vérifie avant de partir.</p>' : ''}${p.initial ? '<p class="p mod">Tracé modifié par toi. <button class="lien rtb">Rétablir l\'original</button></p>' : ''}
       ${p.decale && cotes.length ? '<p class="avert">Départ déplacé : l\'échauffement et le retour au calme peuvent ne plus correspondre à ta séance.</p>' : ''}${p.inverse && cotes.length ? '<p class="avert">Sens inversé : les côtes de la séance se courent en descente.</p>' : p.manque.length ? `<p class="avert">Pas entièrement respecté : ${p.manque.map(dire).join(', ')}.</p>` : ''}${p.importe && p.libre * p.km > .1 ? `<p class="avert">Hors des routes et chemins connus de l'IGN sur ${mL(p)}.</p>` : p.libre && !p.importe ? `<p class="avert">Tracé libre sur ${mL(p)} : passage non vérifié. Terrain privé, clôture ou falaise possibles.</p>` : ''}${p.coteRepetee ? '<p class="avert">Une même côte est répétée.</p>' : ''}
       <div class="cadre"><div class="s vues" role="group" aria-label="Couleurs du profil"${p.axes == null ? '' : ' hidden'}>${Object.entries(VUES).map(([k, n]) => `<button type="button" data-v="${k}">${n}</button>`).join('')}</div><svg class="profil" viewBox="0 0 360 146" role="img" aria-label="Profil, de ${fr(a)} à ${fr(z)} mètres d'altitude"><g class="gr">${grille}</g><g class="fond"></g>${cotes.map((b, i) => `<rect x="${X(cum[b.debut])}" y="2" width="${Math.max(3, X(cum[b.fin]) - X(cum[b.debut]))}" height="4" rx="2" fill="#1d2b25"/>`).join('')}<g class="cur" visibility="hidden"><line y1="${HT - 6}" y2="${B}"/><circle r="4"/></g></svg>
       <p class="lu"></p><div class="deux ici"${p.decale ? '' : ' hidden'}><button class="ch2 orig"${p.decale ? '' : ' hidden'}>Départ d'origine</button><button class="ch2 part" hidden>Partir de ce point</button></div><ul class="leg lv"></ul><p class="note" hidden></p></div>
-      <div class="acts"><button class="inv"${p.axes == null ? '' : ' hidden'}><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h15M15 5l4 4-4 4M20 16H5M9 12.500l-4 3.500 4 4"/></svg>Inverser</button><a class="go gpx" ><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Télécharger le GPX</a></div>
+      <div class="acts"><button class="inv"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h15M15 5l4 4-4 4M20 16H5M9 12.500l-4 3.500 4 4"/></svg>Inverser</button><a class="go gpx" ><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Télécharger le GPX</a></div>
       ${scene ? `<div class="duo">${p.d?.centre && !p.importe && p.axes == null ? `<button class="ch2 edt">${FL('M4 20l1-5L16 4l4 4L9 19zM13.500 6.500l4 4')}Modifier</button>` : ''}${navigator.geolocation ? `<button class="ch2 su">${FL('M20 4 4 11l7 2 2 7z')}${typeVelo(p) ? 'Suivre à vélo' : 'Suivre ma position'}</button>` : ''}</div>` : ''}
       <button class="ch2 pl gdr"></button>
       ${Hors.possible() ? `<label class="f c hc"><span>Garder la carte hors réseau<small></small></span><input type="checkbox"${E.garderCarte ? ' checked' : ''}></label>` : ''}
@@ -310,7 +319,7 @@
   const redessiner = p => { conserver(p); const k = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(k, false); lister(); choisir(k, false); };
   const messageE = (t, ko) => { if (!V('edJeter').hidden && ed?.r) t = 'Abandonner tes modifications ?'; V('edMsg').textContent = t; V('edMsg').classList.toggle('ko', !!ko); };
   function editer(p) {
-    if (ed || enSuivi || !scene?.etat) return; const w = new Worker('travailleur.js?v=35'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
+    if (ed || enSuivi || !scene?.etat) return; const w = new Worker('travailleur.js?v=36'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
     if (!document.body.classList.contains('grand')) { history.pushState({ grand: 1 }, ''); grand(true); } document.body.classList.add('edite'); V('editeur').hidden = false; V('styles').hidden = true; choixE(false); V('aimant').checked = true; aimantE(); plierE(); tracerE(p);
     V('edKm').textContent = fr(p.km, 1); V('edPlus').textContent = fr(p.plus); V('edRoute').textContent = fr(p.route * 100) + ' %'; V('edAvert').hidden = true; V('edRetour').disabled = V('edSuppr').disabled = V('edOui').disabled = true; messageE('Chargement des chemins');
     const panne = m => { if (ed !== moi) return; moi.occupe = true; moi.panne = true; scene.editer(null); messageE(m, true); V('edOui').disabled = V('edRetour').disabled = V('edSuppr').disabled = true; };
@@ -518,7 +527,7 @@
   // ---------- Vélo : calculs à part, pour ne jamais bloquer l'écran ----------
   let ouvV = null, nV = 0; const attV = new Map();
   function calculV(action, a, suivi) {
-    if (!ouvV) { ouvV = new Worker('travailleur.js?v=35'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
+    if (!ouvV) { ouvV = new Worker('travailleur.js?v=36'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
     return new Promise((oui, non) => { attV.set(++nV, { oui, non, suivi }); ouvV.postMessage({ type: 'velo', action, id: nV, a }); });
   }
   const guideOk = (p, v) => p.guide && p.guide.vtt === (v === 'vtt') && !p.guide.incomplet, ll = p => p.pts.map(q => [q[0], q[1]]);
