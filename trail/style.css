@@ -87,6 +87,7 @@ input[type=checkbox]:checked::after{transform:translateX(18px)}
 #rayon{margin-bottom:2px}
 .cherche~.p{margin-bottom:10px}
 .s{display:flex;background:var(--ch);border-radius:12px;padding:3px}
+.g>#zone{margin:10px 10px 2px}
 .s button{flex:1;min-height:38px;padding:0 4px;border-radius:9px;color:var(--d);font-weight:600}
 .s button[aria-pressed=true]{background:#fff;color:var(--n);box-shadow:0 1px 3px #0002}
 [data-c=sport]{margin-bottom:10px}

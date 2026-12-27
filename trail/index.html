@@ -6,10 +6,10 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#fbfbf8">
 <title>Traces trail</title>
-<link rel="icon" type="image/svg+xml" href="icone.svg?v=40">
+<link rel="icon" type="image/svg+xml" href="icone.svg?v=41">
 <link rel="preload" href="vendor/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css?v=1">
-<link rel="stylesheet" href="style.css?v=40">
+<link rel="stylesheet" href="style.css?v=41">
 </head>
 <body>
 <div id="vue">
@@ -49,7 +49,7 @@
     <div id="props" hidden></div>
     <button type="button" class="ch2 pl" id="placer"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.500-6-6.500-11a6.500 6.500 0 0 1 13 0c0 5-6.500 11-6.500 11z"/><circle cx="12" cy="10" r="2.300"/></svg>Placer un point sur la carte</button>
     <div class="s" id="exact"><button type="button" data-v="0">Partir d'ici exactement</button><button type="button" data-v="1">Dans les environs</button></div>
-    <div class="g"><label class="f"><span>Rayon autour du départ</span><output for="rayon"></output><input type="range" id="rayon" min=".5" max="10" step=".5"></label></div>
+    <div class="g"><div class="s" id="zone"><button type="button" data-v="vol">À vol d'oiseau</button><button type="button" data-v="voiture">En voiture</button></div><label class="f" id="minL"><span>Temps de route maximum<small id="isoDit" role="status"></small></span><output for="minutes"></output><input type="range" id="minutes" min="5" max="60" step="5"></label><label class="f" id="rayL"><span>Rayon autour du départ</span><output for="rayon"></output><input type="range" id="rayon" min=".5" max="10" step=".5"></label></div>
 
     <h2>Activité</h2>
     <div class="s" data-c="sport"><button type="button" data-v="trail">Trail</button><button type="button" data-v="course">Course</button><button type="button" data-v="velo">Vélo</button></div>
@@ -121,13 +121,13 @@
 </main>
 </div>
 <script src="vendor/three.min.js"></script>
-<script src="parcours.js?v=40"></script><script src="boucles.js?v=40"></script>
-<script src="cache.js?v=40"></script>
-<script src="historique.js?v=40"></script>
-<script src="hors.js?v=40"></script>
-<script src="suivi.js?v=40"></script>
-<script src="sorties.js?v=40"></script><script src="sauvegarde.js?v=40"></script>
-<script type="module" src="scene.js?v=40"></script>
-<script defer src="app.js?v=40"></script>
+<script src="parcours.js?v=41"></script><script src="boucles.js?v=41"></script><script src="isochrone.js?v=41"></script>
+<script src="cache.js?v=41"></script>
+<script src="historique.js?v=41"></script>
+<script src="hors.js?v=41"></script>
+<script src="suivi.js?v=41"></script>
+<script src="sorties.js?v=41"></script><script src="sauvegarde.js?v=41"></script>
+<script type="module" src="scene.js?v=41"></script>
+<script defer src="app.js?v=41"></script>
 </body>
 </html>

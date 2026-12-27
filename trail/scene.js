@@ -51,6 +51,7 @@ function style(nom, D, o) {
   C.push({ id: 'teinte-bord', type: 'line', source: 'teinte', filter: ['has', 'bord'], ...rond, paint: { 'line-color': ['case', ['has', 'cote'], '#ffc21a', '#15302a'], 'line-gap-width': 4.4, 'line-width': ['case', ['has', 'cote'], 3, 1.8], 'line-opacity': o.alpha ?? 1 } });
   C.push({ id: 'teinte', type: 'line', source: 'teinte', filter: ['has', 'c'], layout: { 'line-join': 'round', 'line-cap': 'butt' }, paint: { 'line-color': ['get', 'c'], 'line-width': 5, 'line-opacity': o.alpha ?? 1 } });
   C.push({ id: 'tr-cote', type: 'line', source: 'tr', filter: ['has', 'cote'], ...rond, paint: { 'line-color': '#ffc21a', 'line-width': 5.5, 'line-opacity': ['case', etat('fort'), o.alpha ?? 1, 0] } });
+  C.push({ id: 'iso-f', type: 'fill', source: 'iso', paint: { 'fill-color': '#e8782f', 'fill-opacity': c.photo ? .16 : .1 } }, { id: 'iso', type: 'line', source: 'iso', layout: { 'line-join': 'round' }, paint: { 'line-color': c.jour && !c.photo ? '#c9541a' : '#ffb27d', 'line-width': 2 } });
   C.push({ id: 'zones-f', type: 'fill', source: 'zones', paint: { 'fill-color': '#24573f', 'fill-opacity': .16 } }, { id: 'detour-bord', type: 'line', source: 'detour', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 12 } }, { id: 'detour', type: 'line', source: 'detour', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1769d2', 'line-width': 7 } }, { id: 'lien', type: 'line', source: 'lien', paint: { 'line-color': '#1668d6', 'line-width': 4, 'line-dasharray': [1.5, 1.5] } }, { id: 'zones', type: 'line', source: 'zones', paint: { 'line-color': c.jour && !c.photo ? '#24573f' : '#9fe0bd', 'line-width': 2, 'line-dasharray': [3, 2] } });
   if (!c.photo) C.push({ id: 'maisons', source: 'ign', 'source-layer': 'bati_surf', type: 'fill-extrusion', minzoom: 14, layout: { visibility: vis(!o.leger) }, filter: ['match', s, ['CIMETIERE_SURF', 'CIMETIERE_MILI_SURF', 'NECROPOLE_NATIONALE', 'BARRAGE_SURF', 'ECLUSE_SURF', 'RESERVOIR_EAU_SURF', 'PECHERIE_SURF'], false, true], paint: { 'fill-extrusion-color': c.mur, 'fill-extrusion-height': ['*', EX, ['match', ['slice', s, 0, 6], ['EGLISE', 'CHATEA', 'FORTIF'], 16, ['BATI_P', 'MAIRIE'], 10, ['BATI_C', 'BATI_I', 'HANGAR'], 8, 6.5]], 'fill-extrusion-opacity': .95 } });
   // Noms
@@ -76,7 +77,7 @@ function style(nom, D, o) {
       ign: { type: 'vector', tiles: ['https://data.geopf.fr/tms/1.0.0/PLAN.IGN/{z}/{x}/{y}.pbf'], maxzoom: 18 },
       photo: { type: 'raster', tiles: [WMTS('ORTHOIMAGERY.ORTHOPHOTOS') + '&FORMAT=image/jpeg'], tileSize: 256, maxzoom: 19 },
       plan: { type: 'raster', tiles: [WMTS('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2') + '&FORMAT=image/png'], tileSize: 256, maxzoom: 18 },
-      mnt, pente: mnt, hist: { type: 'geojson', data: D.hist, tolerance: .5 }, carres: { type: 'geojson', data: D.carres }, grille: { type: 'geojson', data: D.grille }, tr: { type: 'geojson', data: D.tr, tolerance: .2 }, teinte: { type: 'geojson', data: D.teinte, tolerance: .2 }, sens: { type: 'geojson', data: D.sens, tolerance: .2 }, zones: { type: 'geojson', data: D.zones }, lien: { type: 'geojson', data: D.lien }, detour: { type: 'geojson', data: D.detour },
+      mnt, pente: mnt, hist: { type: 'geojson', data: D.hist, tolerance: .5 }, carres: { type: 'geojson', data: D.carres }, grille: { type: 'geojson', data: D.grille }, tr: { type: 'geojson', data: D.tr, tolerance: .2 }, teinte: { type: 'geojson', data: D.teinte, tolerance: .2 }, sens: { type: 'geojson', data: D.sens, tolerance: .2 }, zones: { type: 'geojson', data: D.zones }, iso: { type: 'geojson', data: D.iso }, lien: { type: 'geojson', data: D.lien }, detour: { type: 'geojson', data: D.detour },
     },
     terrain: { source: 'mnt', exaggeration: EX }, sky: { 'sky-color': c.ciel, 'horizon-color': c.brume, 'fog-color': c.brume, 'fog-ground-blend': .7, 'horizon-fog-blend': .6, 'sky-horizon-blend': .7 },
     light: { anchor: 'map', position: [1.2, 315, 45], intensity: .35 }, layers: C,
@@ -85,7 +86,7 @@ function style(nom, D, o) {
 
 function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, tete = () => 0, surFond = () => {}, surCarte, surTrace = () => {}, surCadre = () => {}, surSuivi = () => {}, style: nom0 = 'nature', leger: leger0 = false, centre = [2.6, 46.6] }) {
   let nom = P[nom0] ? nom0 : 'nature', leger = leger0, R = [], sel = -1, vol = null, posee = null, vise = null, cadre = false, suivi = null, edition = null, libre = false, pret = false, premier = true, base = null, cible = null, avant = null, aVerifier = 0, recues = 0;
-  const D = { hist: vide(), carres: vide(), grille: vide(), tr: vide(), teinte: vide(), sens: vide(), zones: vide(), lien: vide(), detour: vide() }, opt = { traces: false, carres: false, alpha: 1 }, calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const D = { hist: vide(), carres: vide(), grille: vide(), tr: vide(), teinte: vide(), sens: vide(), zones: vide(), iso: vide(), lien: vide(), detour: vide() }, opt = { traces: false, carres: false, alpha: 1 }, calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const etatStyle = () => ({ ...opt, leger });
   const carte = new L.Map({ container: boite.querySelector('#carte'), style: style(nom, D, etatStyle()), center: centre, zoom: 12.4, pitch: 50, bearing: 28.6, maxPitch: 78, minZoom: 3, maxZoom: 18.5, attributionControl: false, clickTolerance: 7, boxZoom: false, canvasContextAttributes: { antialias: true }, pixelRatio: leger ? 1 : Math.min(2, devicePixelRatio) });
   const cv = carte.getCanvas(); cv.setAttribute('aria-label', "Carte 3D. Un appui place le départ ou choisit un parcours.");
@@ -139,7 +140,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
   const teinter = (p, l) => { teintes = l ? { p, l } : null; tracer(); };
   function transparence(v) { opt.alpha = 1 - v / 100; if (!carte.getLayer('tr')) return; for (const k of ['tr-bord', 'tr']) carte.setPaintProperty(k, 'line-opacity', opTrace(opt.alpha)); for (const k of ['teinte-bord', 'teinte']) carte.setPaintProperty(k, 'line-opacity', opt.alpha); carte.setPaintProperty('tr-cote', 'line-opacity', ['case', ['boolean', ['feature-state', 'fort'], false], opt.alpha, 0]); carte.setPaintProperty('tr-fleche', 'icon-opacity', Math.min(1, opt.alpha + .2)); }
   function tracer() {
-    montrerDeparts();
+    montrerDeparts(); montrerIso();
     if (carte.getSource('tr')) for (const f of D.tr.features) { const a = Math.floor(f.id / 100) === sel, t = a && teintePrete && !!teint(); carte.setFeatureState({ source: 'tr', id: f.id }, { fort: a && !vise && !cadre && !t, cache: !!vise || cadre || t || (sel >= 0 && !a) }); }
     peindreTeinte();
     const r = vise || cadre ? null : R[sel]; D.sens = r ? trait(1, suivi ? troncon(r, suivi.d) : r.p.pts, { couleur: teint() ? '#15302a' : r.p.couleur }) : vide(); if (r) fleche(teint() ? '#15302a' : r.p.couleur); carte.getSource('sens')?.setData(D.sens); decor.refaire();
@@ -155,7 +156,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
   const fov = () => carte.getVerticalFieldOfView() * RAD, ech = (lat, H) => TOUR * Math.cos(lat * RAD) * .5 * H / Math.tan(fov() / 2) / 512;
   const zoomDe = (d, lat) => Math.max(3, Math.min(18.5, Math.log2(ech(lat, boite.clientHeight || 1) / d)));
   const vue = () => { const c = carte.getCenter(); return { c: [c.lng, c.lat], az: -carte.getBearing() * RAD, el: (90 - carte.getPitch()) * RAD, d: ech(c.lat, boite.clientHeight || 1) / 2 ** carte.getZoom() }; };
-  let surMoi = false, oubli = 0;
+  let surMoi = false, oubli = 0, zoneV = null;
   function aller(q, doux = true) {
     cible = q; surMoi = false; const o = { center: q.c, zoom: zoomDe(q.d, q.c[1]), bearing: -q.az / RAD, pitch: Math.max(0, Math.min(78, 90 - q.el / RAD)) };
     if (carte.getCanvas().clientHeight !== boite.clientHeight || cv.clientWidth !== boite.clientWidth) carte.resize();
@@ -166,7 +167,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
   // Recule jusqu'à ce que tout le tracé tienne à l'écran, hors panneau du bas et boutons
   function cadrer(r, marge = 1.04, k = .36) {
     if (suivi) return centrer(); if (vise || cadre) return; vol = null; surVol(false); libre = false; const w = boite.clientWidth || 1, H = boite.clientHeight || 1, cache = Math.min(H * .7, bas() + 14), v = { az: azV, el: elV };
-    const l = r ? r.p.pts : R.length ? R.flatMap(q => q.p.pts.filter((_, i) => i % 3 === 0)) : null, b = [Infinity, Infinity, -Infinity, -Infinity], ga = (a, e) => { b[0] = Math.min(b[0], a); b[1] = Math.min(b[1], e); b[2] = Math.max(b[2], a); b[3] = Math.max(b[3], e); };
+    const l = r ? r.p.pts : R.length ? R.flatMap(q => q.p.pts.filter((_, i) => i % 3 === 0)) : zoneV ? zoneV[0] : null, b = [Infinity, Infinity, -Infinity, -Infinity], ga = (a, e) => { b[0] = Math.min(b[0], a); b[1] = Math.min(b[1], e); b[2] = Math.max(b[2], a); b[3] = Math.max(b[3], e); };
     if (l) for (const p of l) ga(p[0], p[1]); else if (base) { ga(base[0] + (base[2] - base[0]) * k, base[1] + (base[3] - base[1]) * k); ga(base[2] - (base[2] - base[0]) * k, base[3] - (base[3] - base[1]) * k); } else return;
     const c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], kx = M * Math.cos(c[1] * RAD), pts = (l || [[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]]).map(p => new T.Vector3((p[0] - c[0]) * kx, (p[2] || 0) * EX, (c[1] - p[1]) * M)), t = new T.Vector3(), q = new T.Vector3();
     const sol = () => { let m = Infinity, y = 0; for (const k of pts) { const d = (k.x - t.x) ** 2 + (k.z - t.z) ** 2; if (d < m) { m = d; y = k.y; } } t.y = l ? y : 0; }; sol();
@@ -228,12 +229,13 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
     opt.traces = !!(h && traces); opt.carres = !!(h && carres); montrerHist(); griller();
   }
   const voir = (id, o) => { if (carte.getLayer(id)) carte.setLayoutProperty(id, 'visibility', vis(o)); };
+  const montrerIso = () => { const o = sel < 0 && !sortie && !suivi && !vise && !cadre && !edition; voir('iso-f', o); voir('iso', o && !R.length); };
   const montrerHist = () => { const o = !sortie && !suivi; voir('hist', opt.traces && o); voir('carres', opt.carres && o); voir('grille', opt.carres && o); }; // caché pendant le guidage : il gênait la lecture de la route
 
   // ---------- Décor vivant ----------
   const decor = creerDecor(carte, { palette: () => P[nom], actif: () => !leger && !vise && !P[nom].photo, tracés: () => vise ? [] : sel >= 0 ? [R[sel]] : R, nuages: () => !R.length, calme });
   const poserDecor = () => { if (!carte.getLayer('decor') && carte.getLayer('n-rues')) carte.addLayer(decor.couche, 'n-rues'); };
-  carte.on('style.load', () => { poserDecor(); carte.getSource('tr')?.setData(D.tr); carte.getSource('teinte')?.setData(D.teinte); tracer(); carte.getSource('hist')?.setData(D.hist); carte.getSource('carres')?.setData(D.carres); carte.getSource('zones')?.setData(D.zones); montrerHist(); if (vise) fondVise(); });
+  carte.on('style.load', () => { poserDecor(); carte.getSource('tr')?.setData(D.tr); carte.getSource('teinte')?.setData(D.teinte); tracer(); carte.getSource('hist')?.setData(D.hist); carte.getSource('carres')?.setData(D.carres); carte.getSource('zones')?.setData(D.zones); carte.getSource('iso')?.setData(D.iso); montrerHist(); if (vise) fondVise(); });
   function habiller() { if (carte.getLayer('decor')) carte.removeLayer('decor'); carte.setStyle(style(nom, D, etatStyle()), { diff: true }); poserDecor(); tracer(); if (vise) fondVise(); }
 
   // ---------- Placement précis : vue du dessus, le point visé est au centre de l'écran ----------
@@ -285,7 +287,9 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
     // Suivi en direct. Décor figé pendant ce temps : moins de batterie
     // Mode économie : la carte n'est plus dessinée du tout
     dormir: o => { if (!suivi || !!suivi.dort === o) return; suivi.dort = o; if (o) carte.stop(); else { libre = false; surSuivi(true); centrer(); } },
-    sortie: o => { sortie = o; montrerPin(); montrerHist(); },
+    sortie: o => { sortie = o; montrerPin(); montrerHist(); montrerIso(); },
+    // Zone accessible en voiture : anneaux, ou rien
+    zoneVoiture: (z, cadrer1) => { zoneV = z; D.iso = z ? { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: z } } : vide(); carte.getSource('iso')?.setData(D.iso); montrerIso(); if (z && cadrer1 && !R.length && !suivi && !sortie) cadrer(null); },
     notes: (l, choisir) => { reperesN.splice(0).forEach(m => m.remove()); for (const n of l) { const m = repere(`<button type="button" class="rn" aria-label="Écouter la note ${n.n}">${n.n}</button>`, {}); m.getElement().style.pointerEvents = 'auto'; m.getElement().firstChild.onclick = e => { e.stopPropagation(); choisir?.(n); }; reperesN.push(m.setLngLat(n.p).addTo(carte)); } },
     detour: l => { D.detour = l ? trait(1, l, {}) : vide(); carte.getSource('detour')?.setData(D.detour); if (l && D.lien.properties) { D.lien = vide(); carte.getSource('lien')?.setData(D.lien); } },
     suivre: (o, large = 900) => {
@@ -386,7 +390,27 @@ function creerDecor(carte, { palette, actif, tracés, nuages: ciel, calme }) {
   }
 
   const bo = (g, c, d, p) => { const m = new T.Mesh(new T.BoxGeometry(...d), new T.MeshLambertMaterial({ color: c })); m.position.set(...p); g.add(m); };
-  const bete = t => { if (t === 'elan') return elan(); const g = new T.Group(), c = { vache: '#f4efe6', cerf: '#9a5b2c', sanglier: '#4a3b33' }[t], e = { vache: 9, cerf: 13, sanglier: 6 }[t]; bo(g, c, [22, 11, 10], [0, e + 5, 0]); for (const x of [-8, 8]) for (const z of [-3.5, 3.5]) bo(g, c, [2.6, e, 2.6], [x, e / 2, z]); if (t === 'cerf') { bo(g, c, [5, 13, 5], [11, e + 14, 0]); for (const z of [-4, 4]) bo(g, '#e0c9a0', [2, 12, 2], [12, e + 27, z]); } bo(g, c, [9, 7, 7], [t === 'cerf' ? 15 : 14, e + { vache: 9, cerf: 19, sanglier: 5 }[t], 0]); if (t === 'vache') bo(g, '#3a2a22', [9, 11.4, 10.4], [-3, e + 5, 0]); return g; };
+  // Un animal = un seul maillage coloré : bien moins de travail pour le téléphone que dix petites boîtes
+  const fondre = g => {
+    const P = [], N = [], C = [], I = [], k = new T.Vector3(); let n = 0;
+    for (const m of g.children) { const q = m.geometry, p = q.attributes.position, o = q.attributes.normal, c = m.material.color; for (const i of q.index.array) I.push(i + n); for (let i = 0; i < p.count; i++) { k.fromBufferAttribute(p, i).add(m.position); P.push(k.x, k.y, k.z); N.push(o.getX(i), o.getY(i), o.getZ(i)); C.push(c.r, c.g, c.b); } n += p.count; q.dispose(); m.material.dispose(); }
+    g.clear(); const q = new T.BufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute(P, 3)); q.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); q.setAttribute('color', new T.Float32BufferAttribute(C, 3)); q.setIndex(I); g.add(new T.Mesh(q, new T.MeshLambertMaterial({ vertexColors: true }))); return g;
+  };
+  // Lama : toison épaisse, long cou, oreilles dressées ; la robe varie
+  const lama = () => {
+    const g = new T.Group(), [c, p] = [['#efe4cf', '#d8c6a5'], ['#b98a58', '#8f6540'], ['#f7f3ea', '#cbbba3'], ['#6b4c38', '#4d3527']][Math.floor(Math.random() * 4)];
+    bo(g, c, [19, 11, 11], [0, 16, 0]); for (const x of [-7, 7]) for (const z of [-3.4, 3.4]) { bo(g, c, [4, 5, 4], [x, 9, z]); bo(g, p, [2.6, 8, 2.6], [x, 4, z]); }
+    bo(g, c, [6, 18, 6.5], [10.5, 26, 0]); bo(g, c, [8, 6.5, 6.5], [12.5, 37, 0]); bo(g, p, [4.5, 4, 5], [18, 36, 0]); bo(g, '#2b1f18', [1.4, 1.6, 7], [14.5, 38.5, 0]); for (const z of [-2.2, 2.2]) bo(g, c, [1.8, 6, 1.6], [10.5, 43, z]); bo(g, c, [4, 6, 4], [-11, 18, 0]);
+    g.scale.setScalar(.85); return g;
+  };
+  // Lapin : plus gros que nature, sinon il serait invisible
+  const lapin = () => {
+    const g = new T.Group(), c = ['#a98a68', '#8b7560', '#d9cbb4', '#6f5c4c'][Math.floor(Math.random() * 4)];
+    bo(g, c, [10, 7.5, 7], [0, 4.6, 0]); bo(g, c, [5, 5, 6.5], [-4, 3, 0]); bo(g, c, [6, 6, 5.6], [6.5, 9, 0]); bo(g, '#f7f3ea', [3.4, 3.4, 3.4], [-7, 5.5, 0]); for (const z of [-1.7, 1.7]) { bo(g, c, [1.8, 8, 1.7], [4.6, 15.5, z]); bo(g, '#e7b3a4', [.5, 6, .9], [5.7, 15.3, z]); bo(g, c, [4, 1.6, 2], [5, .8, z]); } bo(g, '#1c1512', [1.3, 1.3, 6.2], [7.4, 10, 0]);
+    g.scale.setScalar(.75); return g;
+  };
+  const bete = t => fondre(t === 'lama' ? lama() : t === 'lapin' ? lapin() : sauvage(t)), PRE = { vache: 1, lama: 1, lapin: 1 }, PAS = { vache: 3, lama: 4, elan: 5, lapin: 9 };
+  const sauvage = t => { if (t === 'elan') return elan(); const g = new T.Group(), c = { vache: '#f4efe6', cerf: '#9a5b2c', sanglier: '#4a3b33' }[t], e = { vache: 9, cerf: 13, sanglier: 6 }[t]; bo(g, c, [22, 11, 10], [0, e + 5, 0]); for (const x of [-8, 8]) for (const z of [-3.5, 3.5]) bo(g, c, [2.6, e, 2.6], [x, e / 2, z]); if (t === 'cerf') { bo(g, c, [5, 13, 5], [11, e + 14, 0]); for (const z of [-4, 4]) bo(g, '#e0c9a0', [2, 12, 2], [12, e + 27, z]); } bo(g, c, [9, 7, 7], [t === 'cerf' ? 15 : 14, e + { vache: 9, cerf: 19, sanglier: 5 }[t], 0]); if (t === 'vache') bo(g, '#3a2a22', [9, 11.4, 10.4], [-3, e + 5, 0]); return g; };
   // Petit élan : hautes pattes claires, bosse au garrot, gros museau, bois en palette ; un sur trois est un jeune, sans bois
   const elan = () => {
     const g = new T.Group(), c = '#6a4630', f = '#543624', p = '#b7a48c', jeune = Math.random() < .34;
@@ -399,9 +423,11 @@ function creerDecor(carte, { palette, actif, tracés, nuages: ciel, calme }) {
   function peupler(zo) {
     const { lire, R } = masque, prox = b => Math.hypot(b.x - og.x, b.y - og.y) < R * u * 1.1; for (const l of [betes, ois, nues]) for (let i = l.length - 1; i >= 0; i--) if (!prox(l[i])) { jeter(l[i].g); l.splice(i, 1); }
     const h = (x, y) => alt(new L.MercatorCoordinate(x, y));
-    for (const [t, n] of [['vache', 16], ['cerf', 9], ['sanglier', 6], ['elan', 8]]) for (let k = betes.filter(b => b.t === t).length, e = 0; k < n && e < 900; e++) {
-      const x = og.x + (Math.random() - .5) * R * u * 1.8, y = og.y + (Math.random() - .5) * R * u * 1.8, v = 90 * u, f = [[v, 0], [-v, 0], [0, v], [0, -v]].map(([a, b]) => lire(x + a, y + b)); if (lire(x, y) !== 0 || f.includes(-1) || (t === 'vache') === f.some(a => a > 0)) continue;
-      const p = 30 * u, a = [h(x + p, y), h(x - p, y), h(x, y + p), h(x, y - p)]; if (a.includes(null) || a[0] > 2000 * EX || Math.hypot(a[0] - a[1], a[2] - a[3]) / 60 / EX > .22) continue; const g = bete(t); vif.add(g); betes.push({ g, t, x, y, x0: x, y0: y, a: Math.random() * 6.3, p: Math.random() * 8, v: t === 'vache' ? 3 : t === 'elan' ? 5 : 7 }); k++;
+    for (const [t, n] of [['vache', 16], ['cerf', 9], ['sanglier', 6], ['elan', 8], ['lama', 7], ['lapin', 15]]) for (let k = betes.filter(b => b.t === t).length, e = 0; k < n && e < 900; e++) {
+      const x = og.x + (Math.random() - .5) * R * u * 1.8, y = og.y + (Math.random() - .5) * R * u * 1.8, v = 90 * u, f = [[v, 0], [-v, 0], [0, v], [0, -v]].map(([a, b]) => lire(x + a, y + b)); if (lire(x, y) !== 0 || f.includes(-1) || !!PRE[t] === f.some(a => a > 0)) continue;
+      const p = 30 * u, a = [h(x + p, y), h(x - p, y), h(x, y + p), h(x, y - p)]; if (a.includes(null) || a[0] > 2000 * EX || Math.hypot(a[0] - a[1], a[2] - a[3]) / 60 / EX > .22) continue; 
+      // Les lapins vont par trois
+      for (let i = 0; i < (t === 'lapin' ? 3 : 1); i++) { const g = bete(t), bx = x + (i ? (Math.random() - .5) * 44 * u : 0), by = y + (i ? (Math.random() - .5) * 44 * u : 0); vif.add(g); betes.push({ g, t, x: bx, y: by, x0: bx, y0: by, a: Math.random() * 6.3, p: Math.random() * 8, v: PAS[t] || 7 }); k++; }
     }
     for (let f = ois.length ? 3 : 0; f < 3; f++) { const cx = og.x + (Math.random() - .5) * R * u, cy = og.y + (Math.random() - .5) * R * u, z = h(cx, cy); if (z == null) continue; const ra = 250 + Math.random() * 400; for (let i = 0; i < (f ? 6 : 1); i++) { const g = new T.Group(), al = [-1, 1].map(k => { const q = new T.BufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute([10, 0, 0, -8, 0, 0, -4, 0, k * (f ? 26 : 42)], 3)); const m = new T.Mesh(q, new T.MeshBasicMaterial({ color: f ? '#22303a' : '#5b3a22', side: 2 })); g.add(m); return m; }); vif.add(g); const r = Math.ceil(i / 2); ois.push({ g, al, x: cx, y: cy, ra: ra + (i % 2 ? 1 : -1) * r * 26, d: r * 30 / ra, v: f ? .16 : .1, z: z + 330 + f * 50, s: f ? 9 : 2.5 }); } }
     if (palette().jour && zo < 13.6) for (let i = nues.length; i < 7; i++) { const g = new T.Group(), z = h(og.x, og.y) || 0; for (let j = 0; j < 5; j++) { const m = new T.Mesh(new T.IcosahedronGeometry(90 + Math.random() * 70, 1), new T.MeshLambertMaterial({ color: '#fff', transparent: true, opacity: .78, flatShading: true })); m.position.set(j * 115 - 230, (j % 2) * 35, Math.random() * 120 - 60); m.scale.y = .5; g.add(m); } vif.add(g); nues.push({ g, x: og.x + (Math.random() - .5) * R * u * 2, y: og.y + (Math.random() - .5) * R * u * 2, z: z + 1000 + (i % 3) * 160, v: 16 + i * 2 }); }
@@ -415,7 +441,7 @@ function creerDecor(carte, { palette, actif, tracés, nuages: ciel, calme }) {
       if (!occupe && t - dernier > 300 && t > attend) { dernier = t; occupe = true; semer().catch(e => console.warn(e)).finally(() => { occupe = false; }); }
       if (!fixe.g || !og || calme || fige) return false;
       vent.value += dt * 1.6; if (fixe.eau) { const m = fixe.eau.material.map; m.offset.y = (m.offset.y + dt * .28) % 1; } const rel = (g, x, y, z) => g.position.set((x - og.x) / u, z, (y - og.y) / u), loin = carte.getZoom() < 12.6;
-      for (const b of betes) { b.g.visible = !loin; b.p -= dt; if (b.p < -4) { b.p = 3 + Math.random() * 7; b.a = Math.hypot(b.x - b.x0, b.y - b.y0) > 60 * u ? Math.atan2(b.y0 - b.y, b.x0 - b.x) : Math.random() * 6.3; } if (b.p < 0) { b.x += Math.cos(b.a) * b.v * dt * u; b.y += Math.sin(b.a) * b.v * dt * u; } b.z = alt(new L.MercatorCoordinate(b.x, b.y)) ?? b.z ?? 0; rel(b.g, b.x, b.y, b.z + (b.p < 0 ? Math.abs(Math.sin(t / 160)) * 1.5 : 0)); b.g.rotation.y = -b.a; }
+      for (const b of betes) { b.g.visible = !loin; b.p -= dt; if (b.p < -4) { b.p = 3 + Math.random() * 7; b.a = Math.hypot(b.x - b.x0, b.y - b.y0) > 60 * u ? Math.atan2(b.y0 - b.y, b.x0 - b.x) : Math.random() * 6.3; } if (b.p < 0) { b.x += Math.cos(b.a) * b.v * dt * u; b.y += Math.sin(b.a) * b.v * dt * u; } b.z = alt(new L.MercatorCoordinate(b.x, b.y)) ?? b.z ?? 0; rel(b.g, b.x, b.y, b.z + (b.p < 0 ? Math.abs(Math.sin(t / (b.t === 'lapin' ? 120 : 160))) * (b.t === 'lapin' ? 5 : 1.5) : 0)); b.g.rotation.y = -b.a; }
       for (const o of ois) { const a = t / 1000 * o.v - o.d; rel(o.g, o.x + Math.cos(a) * o.ra * u, o.y + Math.sin(a) * o.ra * u, o.z + Math.sin(a * 3) * 25); o.g.rotation.y = -a - Math.PI / 2; const k = Math.sin(t / 1000 * o.s + o.d * 9) * .5 + .12; o.al[0].rotation.x = k; o.al[1].rotation.x = -k; }
       for (const n of nues) { n.x += dt * n.v * u; if (n.x > og.x + masque.R * u) n.x -= 2 * masque.R * u; rel(n.g, n.x, n.y, n.z); n.g.visible = ciel() && carte.getPitch() > 15 && carte.getZoom() < 13.8; }
       return true;

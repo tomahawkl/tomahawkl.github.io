@@ -228,12 +228,13 @@
     const cout = E => { const p = Math.abs(E.dz) / Math.max(E.l, 15); return E.l * PT[E.ty] * (E.rapide ? (o.vtt ? 2.5 : trail ? 1.6 : 3) : 1) * (o.vtt ? 1 + Math.max(0, p - .13) * 12 : 1) * (E.ty === ROUTE ? 1 : PN[E.niv]) * (E.tech && o.eviterTechnique ? 6 : 1) * (chasse && E.neuf ? .8 : 1) * (doux ? 1 + Math.min(8, (p / .07) ** 2) : 1 + Math.max(0, p - .25) * 6); };
     const pos = i => [g.X[i], g.Y[i]], auCentre = i => dist(o.centre, pos(i));
     // Départs possibles : le point demandé, puis d'autres points accessibles en voiture dans le rayon
-    const deps = []; let d0 = -1, m0 = Infinity;
-    for (let i = 0; i < g.X.length; i++) { if (!g.adj[i].length) continue; const d = auCentre(i); if (d < m0) { m0 = d; d0 = i; } }
-    if (d0 < 0 || m0 > 1500) throw new Error('Aucun chemin près de ce départ.');
+    // Zone en voiture : on ne part que d'une route située dedans
+    const permis = i => !o.zone || (g.adj[i].some(e => g.E[e].ty === ROUTE) && root.Isochrone.dedans(pos(i), o.zone)), deps = []; let d0 = -1, m0 = Infinity;
+    for (let i = 0; i < g.X.length; i++) { if (!g.adj[i].length) continue; const d = auCentre(i); if (d < m0 && (!o.zone || permis(i))) { m0 = d; d0 = i; } }
+    if (d0 < 0 || m0 > (o.zone ? 2500 : 1500)) throw new Error('Aucun chemin près de ce départ.');
     deps.push(d0);
     if (o.rayon > 300) {
-      const l = []; for (let i = 0; i < g.X.length; i++) if (g.adj[i].length > 1 && auCentre(i) < o.rayon && g.adj[i].some(e => g.E[e].ty === ROUTE)) l.push(i);
+      const l = []; for (let i = 0; i < g.X.length; i++) if (g.adj[i].length > 1 && auCentre(i) < o.rayon && g.adj[i].some(e => g.E[e].ty === ROUTE) && permis(i)) l.push(i);
       // En trail, on favorise les départs où un sentier touche la route
       const mixte = i => g.adj[i].some(e => g.E[e].ty !== ROUTE);
       for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(alea() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; }
