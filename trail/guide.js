@@ -116,10 +116,26 @@
   }
 
   // ---------- Rejoindre le parcours : au plus court, un demi-tour comptant comme 500 m de plus ----------
-  const DEMI = 500;
-  async function rejoindre({ p, marche = null, d = 0, ecart = 100, parti = true, pts, vtt = false }, lire) {
-    const rayon = Math.min(9000, Math.max(1500, ecart * 1.5 + 900)), { r } = await charger(P.tuiles(p, rayon), lire); if (!r.length) throw new Error('reseau');
-    const { xy, ll } = plan(pts[0]), R = ligne(pts.map(xy)), q = xy(p), g = reseau(r.flat().filter(f => f[6] < 2 && f[8].some(c => { const x = xy(c); return Math.abs(x[0] - q[0]) < rayon + 1500 && Math.abs(x[1] - q[1]) < rayon + 1500; })), xy);
+  const DEMI = 500, LOIN = 5400, MAXI = 40000;
+  // Loin du parcours : d'abord un itinéraire approché par les routes qui relient les villages, puis toutes les rues, mais seulement le long de cet itinéraire
+  async function couloir(p, vers, gros) {
+    const B = root.Boucles, l = P.dist(p, vers); if (l > MAXI) throw new Error('trop'); const c = [(p[0] + vers[0]) / 2, (p[1] + vers[1]) / 2], { r, rate } = await charger(B.tuiles(c, l / 2 + 4000), gros); if (!r.length) throw new Error('reseau');
+    const { xy } = plan(p), id = new Map(), pos = [], adj = [], vus = new Set(), noeud = q => { const k = q[0] + ',' + q[1]; let i = id.get(k); if (i === undefined) { id.set(k, i = pos.length); pos.push(xy(q)); adj.push([]); } return i; };
+    for (const [cle, imp, sens, , , pts] of r.flat()) { if (vus.has(cle)) continue; vus.add(cle); const Q = pts.map(xy), a = noeud(pts[0]), b = noeud(pts[pts.length - 1]); let m = 0; for (let i = 1; i < Q.length; i++) m += Math.hypot(Q[i][0] - Q[i - 1][0], Q[i][1] - Q[i - 1][1]); const k = m * [0, 3, 1.7, 1.15, 1][Math.min(4, imp)]; if (sens >= 0) adj[a].push([b, k, Q]); if (sens <= 0) adj[b].push([a, k, Q]); }
+    // Du point au réseau et du réseau au but : à vol d'oiseau, compté triple pour prendre la route la plus proche
+    const pres = q => pos.map((c, i) => [Math.hypot(c[0] - q[0], c[1] - q[1]), i]).sort((a, b) => a[0] - b[0]).slice(0, 12).filter(x => x[0] < 4000), z = xy(vers), D = new Map(), av = new Map(), fait = new Set(), T = [], fin = new Map(pres(z).map(([m, i]) => [i, m * 3]));
+    const poser = (c, n, o) => { if (c >= (D.get(n) ?? Infinity)) return; D.set(n, c); av.set(n, o); let i = T.length; T.push([c, n]); while (i) { const j = (i - 1) >> 1; if (T[j][0] <= T[i][0]) break; [T[i], T[j]] = [T[j], T[i]]; i = j; } };
+    const tirer = () => { const h = T[0], d = T.pop(); if (T.length) { T[0] = d; let i = 0; for (;;) { let j = 2 * i + 1; if (j >= T.length) break; if (j + 1 < T.length && T[j + 1][0] < T[j][0]) j++; if (T[i][0] <= T[j][0]) break; [T[i], T[j]] = [T[j], T[i]]; i = j; } } return h; };
+    for (const [m, i] of pres([0, 0])) poser(m * 3, i, null); let mieux = null; while (T.length) { const [c, n] = tirer(); if (fait.has(n)) continue; fait.add(n); if (mieux && c >= mieux.c) break; if (fin.has(n) && (!mieux || c + fin.get(n) < mieux.c)) mieux = { c: c + fin.get(n), n }; for (const [b, k, Q] of adj[n]) poser(c + k, b, [n, Q]); }
+    if (!mieux) throw new Error(rate ? 'reseau' : 'aucun'); const { ll } = plan(p), L = [[0, 0], z]; for (let n = mieux.n; av.get(n); n = av.get(n)[0]) L.push(...av.get(n)[1]);
+    // Un point au moins tous les 300 m, départ et arrivée reliés au réseau
+    const M2 = 900, G = new Set(), serre = (a, b) => { const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 300)); for (let i = 0; i <= n; i++) G.add([a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]); }; const debut = (() => { let n = mieux.n; while (av.get(n)) n = av.get(n)[0]; return pos[n]; })(); serre([0, 0], debut); serre(z, pos[mieux.n]); for (let n = mieux.n; av.get(n); n = av.get(n)[0]) { const Q = av.get(n)[1]; for (let i = 1; i < Q.length; i++) serre(Q[i - 1], Q[i]); }
+    const tu = new Map(), cases = new Set(); for (const q of G) { for (const t of P.tuiles(ll(q), M2)) tu.set(t.cle, t); const a = Math.floor(q[0] / M2), b = Math.floor(q[1] / M2); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) cases.add((a + i) * 1e5 + b + j); }
+    return { tuiles: [...tu.values()], dans: q => { const c = xy(q); return cases.has(Math.floor(c[0] / M2) * 1e5 + Math.floor(c[1] / M2)); } };
+  }
+  async function rejoindre({ p, marche = null, d = 0, ecart = 100, parti = true, pts, vtt = false }, lire, gros) {
+    const { xy, ll } = plan(pts[0]), R = ligne(pts.map(xy)), q = xy(p), rayon = Math.min(9000, Math.max(1500, ecart * 1.5 + 900)), cl = ecart > LOIN && gros ? await couloir(p, ll(R.en(parti ? d : 0)), gros) : null, { r, rate } = await charger(cl ? cl.tuiles : P.tuiles(p, rayon), lire); if (!r.length || cl && rate) throw new Error('reseau');
+    const g = reseau(r.flat().filter(f => f[6] < 2 && f[8].some(cl ? cl.dans : c => { const x = xy(c); return Math.abs(x[0] - q[0]) < rayon + 1500 && Math.abs(x[1] - q[1]) < rayon + 1500; })), xy);
     const cout = E => E.l * (vtt ? [1, 1, 1.25][E.ty] * (E.non ? 5 : 1) : [25, 7, 1][E.ty]) * (E.rap ? 1.6 : 1), permis = (e, n) => vtt && g.E[e].ty < ROUTE || sortDe(g, e, n);
     // Tronçon sous les roues : le plus proche, dans l'axe de la marche
     let dep = null; g.E.forEach((E, e) => { const [m, s] = E.li.proche(q); if (m > 150) return; const h = dir(E.li.en(s - 6), E.li.en(s + 6)), k = m + (marche == null ? 0 : 25 * (1 - Math.abs(Math.cos(tourne(h, marche) * RAD)))) + (E.ty < ROUTE && !vtt ? 20 : 0); if (!dep || k < dep.k) dep = { k, e, s, h }; }); if (!dep) throw new Error('loin');
