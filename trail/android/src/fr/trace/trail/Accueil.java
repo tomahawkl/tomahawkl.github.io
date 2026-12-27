@@ -132,14 +132,17 @@ public class Accueil extends Activity implements Suivi.Ecoute {
     @JavascriptInterface public String gpxRecu() { synchronized (Accueil.this) { String t = recu; recu = null; return t; } }
     @JavascriptInterface public void arreter() { runOnUiThread(() -> stopService(new Intent(Accueil.this, Suivi.class))); }
     @JavascriptInterface public void annoncer(String texte, String vibration) { runOnUiThread(() -> { if (Suivi.actif != null) Suivi.actif.annoncer(texte, vibration); }); }
-    @JavascriptInterface public void gpx(String nom, String contenu) {
+    @JavascriptInterface public void gpx(String nom, String contenu) { ranger(nom, contenu.getBytes(StandardCharsets.UTF_8), "application/gpx+xml"); }
+    /** Fichier binaire (.fit), transmis en base 64. */
+    @JavascriptInterface public void fichier(String nom, String b64, String type) { ranger(nom, android.util.Base64.decode(b64, android.util.Base64.DEFAULT), type); }
+    private void ranger(String nom, byte[] contenu, String type) {
       try {
-        ContentValues v = new ContentValues(); v.put(MediaStore.Downloads.DISPLAY_NAME, nom.replaceAll("[^A-Za-z0-9._-]", "-")); v.put(MediaStore.Downloads.MIME_TYPE, "application/gpx+xml");
+        ContentValues v = new ContentValues(); v.put(MediaStore.Downloads.DISPLAY_NAME, nom.replaceAll("[^A-Za-z0-9._-]", "-")); v.put(MediaStore.Downloads.MIME_TYPE, type);
         Uri u = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
-        try (OutputStream o = getContentResolver().openOutputStream(u)) { o.write(contenu.getBytes(StandardCharsets.UTF_8)); }
-        Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(u, "application/gpx+xml").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        runOnUiThread(() -> { Toast.makeText(Accueil.this, "GPX enregistré dans Téléchargements", Toast.LENGTH_LONG).show(); try { startActivity(Intent.createChooser(i, "Ouvrir le GPX avec")); } catch (Exception e) { /* le fichier reste dans Téléchargements */ } });
-      } catch (Exception e) { runOnUiThread(() -> Toast.makeText(Accueil.this, "GPX non enregistré : " + e.getMessage(), Toast.LENGTH_LONG).show()); }
+        try (OutputStream o = getContentResolver().openOutputStream(u)) { o.write(contenu); }
+        Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(u, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        runOnUiThread(() -> { Toast.makeText(Accueil.this, "Fichier enregistré dans Téléchargements", Toast.LENGTH_LONG).show(); if (type.contains("gpx")) try { startActivity(Intent.createChooser(i, "Ouvrir le GPX avec")); } catch (Exception e) { /* le fichier reste dans Téléchargements */ } });
+      } catch (Exception e) { runOnUiThread(() -> Toast.makeText(Accueil.this, "Fichier non enregistré : " + e.getMessage(), Toast.LENGTH_LONG).show()); }
     }
   }
 }

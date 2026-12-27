@@ -24,12 +24,19 @@
       if (a > 172) quoi = 'demi-tour'; else if (a > 135) quoi = 'virage serré ' + cote; else if (a > 55) quoi = cote; else if (Math.abs(rival) < 40 && autres.length) quoi = 'reste ' + (tourne(rival, t) > 0 ? 'à droite' : 'à gauche'); else if (a > 30) quoi = 'légèrement ' + cote;
       if (quoi && !(virages.length && cum[i] - virages[virages.length - 1].d < 12)) virages.push({ d: cum[i], quoi });
     }
-    let d = null, max = 0, sur = false, t0 = 0, ancre = null, prem = null, marche = null, loin = 0, hors = false, envers = 0;
+    let fil = [], doute = 0; // derniers points, et distance parcourue depuis que le cap du GPS les contredit
+    let d = null, max = 0, sur = false, t0 = 0, prem = null, marche = null, loin = 0, hors = false, envers = 0;
     return {
-      L, plus, cap, point, virages, xy, ll: d => { const [x, y] = point(d); return [pts[0][0] + x / kx, pts[0][1] + y / M]; },
+      L, plus, alt: d => { d = Math.max(0, Math.min(L, d)); const i = rang(d), u = (d - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1), a = pts[i - 1][2], b = pts[i][2]; return a == null || b == null ? null : a + (b - a) * u; }, cap, point, virages, xy, ll: d => { const [x, y] = point(d); return [pts[0][0] + x / kx, pts[0][1] + y / M]; },
       reprendre: (v, t = 0) => { d = max = v; sur = true; t0 = t; }, // t : heure du dernier point connu, pour ne pas chercher trop loin
       avancer({ p, precision = 10, t = Date.now(), cap: capGps = null, vitesse = null }) {
-        const q = xy(p); prem ||= q; ancre ||= q; const bouge = Math.hypot(q[0] - ancre[0], q[1] - ancre[1]); if (bouge > Math.max(18, precision)) { marche = (Math.atan2(q[0] - ancre[0], q[1] - ancre[1]) / RAD + 360) % 360; ancre = q; } if (vitesse > .8 && capGps != null && isFinite(capGps)) marche = capGps;
+        const q = xy(p); prem ||= q;
+        // Cap : jamais la boussole. Celui du GPS, contrôlé par la direction des derniers points ; s'il les contredit sur plus de 20 m, ce sont eux qui comptent.
+        if (precision <= 80) {
+          const av = fil[fil.length - 1]; if (av && t - av[2] > 30000) { fil = []; doute = 0; } const base = Math.max(velo ? 15 : 18, Math.min(40, precision * 1.5)), pas = av ? Math.hypot(q[0] - av[0], q[1] - av[1]) : 0; let j = fil.length - 1; while (j >= 0 && Math.hypot(q[0] - fil[j][0], q[1] - fil[j][1]) < base) j--;
+          const trace = j < 0 ? null : (Math.atan2(q[0] - fil[j][0], q[1] - fil[j][1]) / RAD + 360) % 360, gps = vitesse > .8 && capGps != null && isFinite(capGps); doute = gps && trace != null && ecartCap(capGps, trace) > 50 ? doute + pas : 0;
+          if (gps && doute < base * 1.4) marche = capGps; else if (trace != null && (gps || pas > .5)) marche = trace; fil.push([q[0], q[1], t]); if (fil.length > 60) fil.shift();
+        }
         const flou = precision > 80, seuil = Math.max(velo ? 28 : 35, Math.min(60, precision) * 1.3), dt = t0 ? Math.max(0, (t - t0) / 1000) : sur ? 3600 : 0; t0 = t; let r;
         // Au début, on cherche partout, départ favorisé. Ensuite, autour de la progression attendue : les croisements ne trompent pas.
         if (sur) { const av = Math.max(90, dt * VMAX), at = d + Math.min(dt, 3600) * (dt > 20 ? VMOY : 0); r = chercher(q, d - 100, d + av, v => 20 * Math.abs(v - at) / (av + 100), marche); if (!r || r.e > seuil) { const g = chercher(q, 0, L, v => 20 * Math.abs(v - at) / L, marche); if (g && (!r || g.e < 25 || g.e < r.e / 2)) r = g; } }

@@ -138,7 +138,7 @@
     e.preventDefault(); document.activeElement?.blur(); if (E.sport === 'velo') return; let d; try { d = demande(); erreur(''); } catch (t) { return erreur(String(t)); }
     couper(); vider(); recherche = null; V('versP').hidden = false; V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=29'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=30'); }
     ouvrier.onerror = () => { if (enPlus) return finPlus('Le calcul a échoué. Réessaie.'); ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return; if (enPlus) return recevoirPlus(data);
@@ -303,7 +303,7 @@
   const redessiner = p => { conserver(p); const k = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(k, false); lister(); choisir(k, false); };
   const messageE = (t, ko) => { if (!V('edJeter').hidden && ed?.r) t = 'Abandonner tes modifications ?'; V('edMsg').textContent = t; V('edMsg').classList.toggle('ko', !!ko); };
   function editer(p) {
-    if (ed || enSuivi || !scene?.etat) return; const w = new Worker('travailleur.js?v=29'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, Parcours.emprise(p.d) + 500);
+    if (ed || enSuivi || !scene?.etat) return; const w = new Worker('travailleur.js?v=30'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, Parcours.emprise(p.d) + 500);
     if (!document.body.classList.contains('grand')) { history.pushState({ grand: 1 }, ''); grand(true); } document.body.classList.add('edite'); V('editeur').hidden = false; V('styles').hidden = true; choixE(false); V('aimant').checked = true; aimantE(); plierE(); tracerE(p);
     V('edKm').textContent = fr(p.km, 1); V('edPlus').textContent = fr(p.plus); V('edRoute').textContent = fr(p.route * 100) + ' %'; V('edAvert').hidden = true; V('edRetour').disabled = V('edSuppr').disabled = V('edOui').disabled = true; messageE('Chargement des chemins');
     const panne = m => { if (ed !== moi) return; moi.occupe = true; moi.panne = true; scene.editer(null); messageE(m, true); V('edOui').disabled = V('edRetour').disabled = V('edSuppr').disabled = true; };
@@ -482,10 +482,10 @@
   const veiller = async () => { if (enSuivi?.dernier && !document.hidden) { scene.position(enSuivi.dernier); tracerEco(true); } if (enSuivi?.velo && natif?.ecran) return natif.ecran(true); if ((natif && !enSuivi?.velo) || !enSuivi || document.hidden || (enSuivi.veille && !enSuivi.veille.released)) return; const s = enSuivi; try { const w = await navigator.wakeLock.request('screen'); if (enSuivi === s) s.veille = w; else w.release(); } catch { s.sansVeille = true; } };
   document.addEventListener('visibilitychange', veiller);
   const messageS = (t, c = '') => { if (V('suMsg').textContent !== t) V('suMsg').textContent = t; V('suivi').dataset.e = c; if (enSuivi && (enSuivi.velo || E.eco)) tete({ msg: t, c }); };
-  function suivre(p, d, t, type = typeVelo(p)) {
-    if (enSuivi || ed || !scene?.etat) return; proposer(null); demanderArret(false); const s = enSuivi = { p, velo: type, calcul: Suivi.creer(p.pts, p.plus, type ? { velo: true, virages: guideOk(p, type) ? p.guide.virages : undefined } : {}), hors: false, note: 0, vu: 0, dits: new Map() }; if (d) { s.calcul.reprendre(d, t); s.d = d; }
+  function suivre(p, d, t, type = typeVelo(p), suite) {
+    if (enSuivi || ed || !scene?.etat) return; cacherS(); proposer(null); demanderArret(false); const s = enSuivi = { p, velo: type, calcul: Suivi.creer(p.pts, p.plus, type ? { velo: true, virages: guideOk(p, type) ? p.guide.virages : undefined } : {}), hors: false, note: 0, vu: 0, dits: new Map(), trace: Sorties.enregistreur({ nom: p.titre || nomParDefaut(p), sport: type ? 'velo' : p.d?.sport || E.sport, vtt: type === 'vtt' }, suite) }; peindreSorties(); if (d) { s.calcul.reprendre(d, t); s.d = d; }
     if (!document.body.classList.contains('grand')) { history.pushState({ grand: 1 }, ''); grand(true); } document.body.classList.add('suivi'); document.body.classList.toggle('velo', !!type); V('suivi').hidden = false; V('suRej').hidden = true; if (type) preparerVelo(s); V('styles').hidden = true; V('dessus').setAttribute('aria-pressed', false); V('suCentre').hidden = true;
-    chiffres({ reste: s.calcul.L - (d || 0), plusReste: p.plus - s.calcul.plus(d || 0), d: d || 0 }); messageS('Recherche de ta position'); scene.suivre(true, type ? 650 : 900); mettreEco(); veiller(); Cache.poser('suivi', { p: copieDe(p), velo: type, d: d || 0, t: Date.now() });
+    chiffres({ reste: s.calcul.L - (d || 0), plusReste: p.plus - s.calcul.plus(d || 0), d: d || 0 }); messageS('Recherche de ta position'); scene.suivre(true, type ? 650 : 900); mettreEco(); veiller(); Cache.poser('suivi', { p: copieDe(p), velo: type, d: d || 0, t: Date.now(), trace: s.trace.id });
     if (natif) natif.suivre(`${fr(p.km, 1)} km, ${fr(p.plus)} m D+`); else s.id = navigator.geolocation.watchPosition(g => recevoir(s, g), e => { if (enSuivi === s) messageS(e.code === 1 ? "Position refusée : autorise-la pour ce site dans le navigateur." : 'Signal GPS perdu, nouvel essai en cours.', 'ko'); }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
     s.garde = setInterval(() => { if (s.vu && Date.now() - s.vu > 25000 && !document.hidden) messageS('Signal GPS perdu, dernière position affichée.', 'ko'); }, 5000);
   }
@@ -494,7 +494,7 @@
   }
   function recevoir(s, g) {
     if (enSuivi !== s) return; const c = g.coords, e = s.calcul.avancer({ p: [c.longitude, c.latitude], precision: c.accuracy, t: g.timestamp, cap: c.heading, vitesse: c.speed }); s.vu = Date.now();
-    s.dernier = { ...e, p: [c.longitude, c.latitude] }; if (!document.hidden) scene.position(s.dernier); if (!e.hors) chiffres(e);
+    s.trace.ajouter([c.longitude, c.latitude], e.hors || e.flou ? null : s.calcul.alt(e.d), g.timestamp, c.speed, c.accuracy); s.dernier = { ...e, p: [c.longitude, c.latitude] }; if (!document.hidden) scene.position(s.dernier); if (!e.hors) chiffres(e);
     s.hors = e.hors; s.d = e.d; s.fini = e.fini; if (!e.hors && e.d > 40) s.parti = true; if (s.velo) { recevoirV(s, e, c, g.timestamp); return noter(s, e); }
     const cum = (s.p.relief ||= relief(s.p)).cum; guider(s, e, cum); const ici = s.p.blocs.find(b => b.nom === 'cote' && e.d >= cum[b.debut] && e.d < cum[b.fin]), suite = s.p.blocs.find(b => b.nom === 'cote' && cum[b.debut] > e.d && cum[b.debut] - e.d < 500), nom = s.p.inverse ? 'Descente' : 'Côte';
     if (e.flou) messageS(`GPS imprécis, à ${Math.round(e.precision)} m près`, 'ko');
@@ -503,15 +503,15 @@
     else if (e.virage) messageS(`${e.virage.quoi.replace(/^./, c => c.toUpperCase())} dans ${m10(Math.max(10, e.virage.d - e.d))}`); else if (ici) messageS(`${nom} : encore ${m10(cum[ici.fin] - e.d)}`); else if (suite) messageS(`${nom} dans ${m10(cum[suite.debut] - e.d)} : ${m10(suite.l)} à ${fr(suite.p * 100)} %`); else messageS('Sur le parcours', 'ok');
     if (E.eco) { tete({ e: s.dernier }); tracerEco(); } noter(s, e);
   }
-  const noter = (s, e) => { if (Date.now() - s.note > 20000) { s.note = Date.now(); e.fini ? Cache.oublier('suivi') : Cache.poser('suivi', { p: copieDe(s.p), velo: s.velo, d: e.d, t: Date.now() }); } };
+  const noter = (s, e) => { if (Date.now() - s.note > 20000) { s.note = Date.now(); e.fini ? Cache.oublier('suivi') : Cache.poser('suivi', { p: copieDe(s.p), velo: s.velo, d: e.d, t: Date.now(), trace: s.trace.id }); } };
   function arreter() {
-    const s = enSuivi; if (!s) return; enSuivi = null; if (natif) natif.arreter(); else navigator.geolocation.clearWatch(s.id); natif?.ecran?.(false); document.body.classList.remove('velo', 'eco'); V('vb').hidden = V('ligne').hidden = true; self.speechSynthesis?.cancel(); clearInterval(s.garde); s.veille?.release().catch(() => {}); const x = s.fini ? null : { p: copieDe(s.p), velo: s.velo, d: s.d || 0, t: Date.now(), fin: true }; if (x) Cache.poser('suivi', x); else Cache.oublier('suivi'); document.body.classList.remove('suivi'); V('suivi').hidden = true; scene.suivre(false); proposer(x); history.back();
+    const s = enSuivi; if (!s) return; enSuivi = null; if (natif) natif.arreter(); else navigator.geolocation.clearWatch(s.id); natif?.ecran?.(false); document.body.classList.remove('velo', 'eco'); V('vb').hidden = V('ligne').hidden = true; self.speechSynthesis?.cancel(); clearInterval(s.garde); s.veille?.release().catch(() => {}); const x = s.fini ? null : { p: copieDe(s.p), velo: s.velo, d: s.d || 0, t: Date.now(), fin: true, trace: s.trace.id }; s.trace.fermer(altitudes).then(m => { annonce(m ? 'Sortie enregistrée' : m === false ? "Sortie non enregistrée : plus de place sur l'appareil" : 'Sortie trop courte, non enregistrée'); peindreSorties(); }); if (x) Cache.poser('suivi', x); else Cache.oublier('suivi'); document.body.classList.remove('suivi'); V('suivi').hidden = true; scene.suivre(false); proposer(x); history.back();
   }
 
   // ---------- Vélo : calculs à part, pour ne jamais bloquer l'écran ----------
   let ouvV = null, nV = 0; const attV = new Map();
   function calculV(action, a, suivi) {
-    if (!ouvV) { ouvV = new Worker('travailleur.js?v=29'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
+    if (!ouvV) { ouvV = new Worker('travailleur.js?v=30'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
     return new Promise((oui, non) => { attV.set(++nV, { oui, non, suivi }); ouvV.postMessage({ type: 'velo', action, id: nV, a }); });
   }
   const guideOk = (p, v) => p.guide && p.guide.vtt === (v === 'vtt') && !p.guide.incomplet, ll = p => p.pts.map(q => [q[0], q[1]]);
@@ -616,6 +616,36 @@
   }
   addEventListener('resize', () => tracerEco(true));
 
+  // ---------- Sorties enregistrées pendant le suivi ----------
+  let sorties = [], vueS = null;
+  const altitudes = async l => { const r = await fetch(`https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json?lon=${l.map(p => p[0]).join('|')}&lat=${l.map(p => p[1]).join('|')}&resource=ign_rge_alti_wld&zonly=true`, { signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error('IGN ' + r.status); return (await r.json()).elevations.map(e => e.z ?? e); };
+  const fichierS = (m, ext) => `${m.nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').slice(0, 40).replace(/^-|-$/g, '') || 'sortie'}-${new Date(m.date - new Date(m.date).getTimezoneOffset() * 6e4).toISOString().slice(0, 16).replace(/[T:]/g, '-')}.${ext}`;
+  async function exporterS(m, ext) {
+    const l = await Sorties.lire(m), nom = fichierS(m, ext); if (!l.length) return annonce('Trace illisible');
+    if (ext === 'gpx' && natif) return natif.gpx(nom, Sorties.gpx(m, l)); const o = ext === 'gpx' ? Sorties.gpx(m, l) : Sorties.fit(m, l);
+    if (natif) { if (!natif.fichier) return annonce("Le .fit demande l'appli Android 1.2. Le .gpx marche déjà."); let b = ''; o.forEach(x => { b += String.fromCharCode(x); }); return natif.fichier(nom, btoa(b), 'application/octet-stream'); }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([o], { type: ext === 'gpx' ? 'application/gpx+xml' : 'application/octet-stream' })); a.download = nom; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  }
+  async function peindreSorties() {
+    sorties = await Sorties.lister(); const l = sorties.filter(m => m.id !== enSuivi?.trace.id); V('soP').hidden = !l.length; V('soP').textContent = `Mes sorties enregistrées (${l.length})`; if (!l.length) V('soListe').hidden = true; V('soP').setAttribute('aria-expanded', !V('soListe').hidden);
+    // Suivi coupé sans arrêt propre : le bilan se fait à l'affichage
+    for (const m of l) if (!m.fini) { const t = await Sorties.lire(m); Object.assign(m, Sorties.bilan(t)); }
+    V('soListe').replaceChildren(...l.map(m => {
+      const d = document.createElement('div'), q = s => d.querySelector(s), min = Math.round(m.s / 60); d.className = 'zo'; d.innerHTML = `<input class="zn" value="${xml(m.nom)}" maxlength="60" aria-label="Nom de la sortie"><small>${new Date(m.date).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })}, ${fr(m.km, 1)} km, ${fr(m.plus)} m D+, ${min < 60 ? min + ' min' : Math.floor(min / 60) + ' h ' + String(min % 60).padStart(2, '0')}</small><div class="za"><button type="button" class="zv">${vueS === m.id ? 'Masquer' : 'Voir'}</button><button type="button" class="zg">.gpx</button><button type="button" class="zf">.fit</button><button type="button" class="zx">Supprimer</button></div>`;
+      const n = q('.zn'); n.onchange = () => { m.nom = n.value.trim() || m.nom; n.value = m.nom; Sorties.noter(m); }; n.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); n.blur(); } };
+      q('.zg').onclick = () => exporterS(m, 'gpx'); q('.zf').onclick = () => exporterS(m, 'fit'); q('.zv').onclick = () => voirS(m);
+      q('.zx').onclick = async e => { const b = e.currentTarget; if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Confirmer'; setTimeout(() => { delete b.dataset.s; b.textContent = 'Supprimer'; }, 4000); return; } if (vueS === m.id) cacherS(); await Sorties.supprimer(m); peindreSorties(); };
+      return d;
+    }));
+  }
+  const cacherS = () => { if (vueS) { vueS = null; scene?.detour(null); } };
+  async function voirS(m) {
+    if (!scene?.etat) return erreur("La carte n'est pas encore prête."); if (vueS === m.id) { cacherS(); return peindreSorties(); } const l = await Sorties.lire(m); if (l.length < 2) return; const b = [180, 90, -180, -90]; l.forEach(q => { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); });
+    couper(); vider(); poser(0, false); await montrer(b, true); vueS = m.id; scene.detour(l.map(q => q.slice(0, 2))); peindreSorties();
+  }
+  V('soP').onclick = () => { V('soListe').hidden = !V('soListe').hidden; V('soP').setAttribute('aria-expanded', !V('soListe').hidden); };
+  addEventListener('pagehide', () => enSuivi?.trace.sauver()); document.addEventListener('visibilitychange', () => { if (document.hidden) enSuivi?.trace.sauver(); });
+
   // ---------- Import d'un GPX ----------
   async function importer(texte, fichier = '') {
     if (enSuivi || ed) return; erreur(''); const x = new DOMParser().parseFromString(texte, 'application/xml'), L = (r, n) => [...r.getElementsByTagNameNS('*', n)], lire = l => l.map(q => { const z = L(q, 'ele')[0]; return [parseFloat(q.getAttribute('lon')), parseFloat(q.getAttribute('lat')), z ? parseFloat(z.textContent) : NaN]; });
@@ -638,13 +668,13 @@
   V('suCentre').onclick = () => scene.recadrer();
   // Suivi arrêté trop tôt, ou appli fermée par Android en pleine sortie : on propose de reprendre là où on en était
   const meme = x => res.find(r => r.pts === x.p.pts); // même tracé, même sens, même départ
-  const reprendre = () => { const x = pause; if (!scene?.etat) erreur("La carte n'est pas encore prête."); else if (x) suivre(meme(x) || ouvrir(x.p), x.d, x.t, x.velo || null); return !!enSuivi; };
+  const reprendre = () => { const x = pause; if (!scene?.etat) erreur("La carte n'est pas encore prête."); else if (x) suivre(meme(x) || ouvrir(x.p), x.d, x.t, x.velo || null, sorties.find(m => m.id === x.trace)); return !!enSuivi; };
   function proposer(x) {
     pause = x; const b = V('reprise'), t = x && `Reprendre le suivi à ${fr(x.d / 1000, 1)} km`; b.hidden = !x; if (x) b.textContent = `${t} sur ${fr(x.p.km, 1)}`; b.onclick = reprendre;
     const vieux = document.querySelector('#detail .rs'), su = document.querySelector('#detail .su'); if (vieux) vieux.replaceWith();
     if (x && su && meme(x)?.n === sel) { const r = document.createElement('button'); r.className = 'go rs'; r.textContent = t; r.onclick = reprendre; su.parentNode.before(r); }
   }
-  Cache.lire('suivi').then(x => { if (!x || enSuivi) return; if (Date.now() - x.t > (x.fin ? 3 : 12) * 36e5) return Cache.oublier('suivi'); proposer(x); const go = reprendre;
+  peindreSorties().then(() => Cache.lire('suivi')).then(x => { if (!x || enSuivi) return; if (Date.now() - x.t > (x.fin ? 3 : 12) * 36e5) return Cache.oublier('suivi'); proposer(x); const go = reprendre;
     // Page rechargée par Android pendant la sortie : le service tourne encore, on reprend sans rien demander
     if (natif?.actif?.()) { const r = setInterval(() => { if (enSuivi || (scene?.etat && go())) clearInterval(r); }, 500); } });
   // Appelé par l'appli Android à chaque position, écran éteint compris ; rend 1 pour prouver que le calcul tourne toujours

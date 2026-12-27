@@ -9,7 +9,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2315302a'/><path d='M4 25 13 9l5 8 3-4 7 12z' fill='%23e5481d'/></svg>">
 <link rel="preload" href="vendor/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css?v=1">
-<link rel="stylesheet" href="style.css?v=29">
+<link rel="stylesheet" href="style.css?v=30">
 </head>
 <body>
 <div id="vue">
@@ -42,6 +42,7 @@
     <div class="tete"><h1>Ma sortie</h1><button type="button" class="lien" data-n="p" id="versP" hidden>Parcours<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
     <button type="button" class="ch2 pl" id="reprise" hidden></button>
     <button type="button" class="ch2 pl" id="mesP" hidden></button>
+    <button type="button" class="ch2 pl" id="soP" aria-controls="soListe" hidden></button><div class="g" id="soListe" hidden></div>
     <button type="button" class="ch2 pl nv imp">Importer un GPX</button><input type="file" id="fichier" hidden aria-label="Fichier GPX">
     <h2 class="nv"><label for="lieu">Départ</label></h2>
     <div class="cherche nv"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg><input id="lieu" type="search" autocomplete="off" enterkeyhint="search" placeholder="Ville, lieu ou adresse avec numéro"><button type="button" id="ici" aria-label="Partir de ma position" title="Ma position"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.500" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div>
@@ -107,12 +108,13 @@
 </main>
 </div>
 <script src="vendor/three.min.js"></script>
-<script src="parcours.js?v=29"></script>
-<script src="cache.js?v=29"></script>
-<script src="historique.js?v=29"></script>
-<script src="hors.js?v=29"></script>
-<script src="suivi.js?v=29"></script>
-<script type="module" src="scene.js?v=29"></script>
-<script defer src="app.js?v=29"></script>
+<script src="parcours.js?v=30"></script>
+<script src="cache.js?v=30"></script>
+<script src="historique.js?v=30"></script>
+<script src="hors.js?v=30"></script>
+<script src="suivi.js?v=30"></script>
+<script src="sorties.js?v=30"></script>
+<script type="module" src="scene.js?v=30"></script>
+<script defer src="app.js?v=30"></script>
 </body>
 </html>
