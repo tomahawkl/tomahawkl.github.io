@@ -120,7 +120,7 @@
   // ---------- Recherche de parcours ----------
   let ouvrier = null, id = 0;
   const erreur = t => { V('err').textContent = t; V('err').hidden = !t; };
-  const onglet = o => { document.body.dataset.o = o; $$('[data-o]').forEach(e => { if (e !== document.body) e.hidden = e.dataset.o !== o; }); $('main').scrollTop = 0; };
+  const onglet = o => { if (o !== 's' && document.body.dataset.o === 's') listeS(); document.body.dataset.o = o; $$('[data-o]').forEach(e => { if (e !== document.body) e.hidden = e.dataset.o !== o; }); $('main').scrollTop = 0; };
   $$('[data-n]').forEach(b => b.onclick = () => { onglet(b.dataset.n); if (haut === 0) poser(1); });
   function demande() {
     if (E.dmin > E.dmax) throw 'Le dénivelé minimum dépasse le maximum.';
@@ -138,7 +138,7 @@
     e.preventDefault(); document.activeElement?.blur(); if (E.sport === 'velo') return; let d; try { d = demande(); erreur(''); } catch (t) { return erreur(String(t)); }
     couper(); vider(); recherche = null; V('versP').hidden = false; V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=31'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=32'); }
     ouvrier.onerror = () => { if (enPlus) return finPlus('Le calcul a échoué. Réessaie.'); ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return; if (enPlus) return recevoirPlus(data);
@@ -303,7 +303,7 @@
   const redessiner = p => { conserver(p); const k = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(k, false); lister(); choisir(k, false); };
   const messageE = (t, ko) => { if (!V('edJeter').hidden && ed?.r) t = 'Abandonner tes modifications ?'; V('edMsg').textContent = t; V('edMsg').classList.toggle('ko', !!ko); };
   function editer(p) {
-    if (ed || enSuivi || !scene?.etat) return; const w = new Worker('travailleur.js?v=31'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, Parcours.emprise(p.d) + 500);
+    if (ed || enSuivi || !scene?.etat) return; const w = new Worker('travailleur.js?v=32'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, Parcours.emprise(p.d) + 500);
     if (!document.body.classList.contains('grand')) { history.pushState({ grand: 1 }, ''); grand(true); } document.body.classList.add('edite'); V('editeur').hidden = false; V('styles').hidden = true; choixE(false); V('aimant').checked = true; aimantE(); plierE(); tracerE(p);
     V('edKm').textContent = fr(p.km, 1); V('edPlus').textContent = fr(p.plus); V('edRoute').textContent = fr(p.route * 100) + ' %'; V('edAvert').hidden = true; V('edRetour').disabled = V('edSuppr').disabled = V('edOui').disabled = true; messageE('Chargement des chemins');
     const panne = m => { if (ed !== moi) return; moi.occupe = true; moi.panne = true; scene.editer(null); messageE(m, true); V('edOui').disabled = V('edRetour').disabled = V('edSuppr').disabled = true; };
@@ -483,7 +483,7 @@
   document.addEventListener('visibilitychange', veiller);
   const messageS = (t, c = '') => { if (V('suMsg').textContent !== t) V('suMsg').textContent = t; V('suivi').dataset.e = c; if (enSuivi && (enSuivi.velo || ecoVu())) tete({ msg: t, c }); };
   function suivre(p, d, t, type = typeVelo(p), suite) {
-    if (enSuivi || ed || !scene?.etat) return; cacherS(); proposer(null); demanderArret(false); const s = enSuivi = { p, velo: type, calcul: Suivi.creer(p.pts, p.plus, type ? { velo: true, virages: guideOk(p, type) ? p.guide.virages : undefined } : {}), hors: false, note: 0, vu: 0, dits: new Map(), trace: Sorties.enregistreur({ nom: p.titre || nomParDefaut(p), sport: type ? 'velo' : p.d?.sport || E.sport, vtt: type === 'vtt' }, suite) }; peindreSorties(); if (d) { s.calcul.reprendre(d, t); s.d = d; }
+    if (enSuivi || ed || !scene?.etat) return; cacherS(); proposer(null); demanderArret(false); const s = enSuivi = { p, velo: type, calcul: Suivi.creer(p.pts, p.plus, type ? { velo: true, virages: guideOk(p, type) ? p.guide.virages : undefined } : {}), hors: false, note: 0, vu: 0, dits: new Map(), trace: Sorties.enregistreur({ v: 2, prevu: +p.km.toFixed(1), nom: p.titre && !/, \d+,\d km$/.test(p.titre) ? p.titre : nomS(type ? 'velo' : p.d?.sport || E.sport), sport: type ? 'velo' : p.d?.sport || E.sport, vtt: type === 'vtt' }, suite) }; peindreSorties(); if (d) { s.calcul.reprendre(d, t); s.d = d; }
     if (!document.body.classList.contains('grand')) { history.pushState({ grand: 1 }, ''); grand(true); } document.body.classList.add('suivi'); document.body.classList.toggle('velo', !!type); V('suivi').hidden = false; V('suRej').hidden = true; if (type) preparerVelo(s); V('styles').hidden = true; V('dessus').setAttribute('aria-pressed', false); V('suCentre').hidden = true;
     chiffres({ reste: s.calcul.L - (d || 0), plusReste: p.plus - s.calcul.plus(d || 0), d: d || 0 }); messageS('Recherche de ta position'); scene.suivre(true, type ? 650 : 900); if (!type) calculV('avance', { pts: ll(p), pied: true }).catch(() => {}); natif?.verrou?.(true); mettreEco(); veiller(); Cache.poser('suivi', { p: copieDe(p), velo: type, d: d || 0, t: Date.now(), trace: s.trace.id });
     if (natif) natif.suivre(`${fr(p.km, 1)} km, ${fr(p.plus)} m D+`); else s.id = navigator.geolocation.watchPosition(g => recevoir(s, g), e => { if (enSuivi === s) messageS(e.code === 1 ? "Position refusée : autorise-la pour ce site dans le navigateur." : 'Signal GPS perdu, nouvel essai en cours.', 'ko'); }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
@@ -511,7 +511,7 @@
   // ---------- Vélo : calculs à part, pour ne jamais bloquer l'écran ----------
   let ouvV = null, nV = 0; const attV = new Map();
   function calculV(action, a, suivi) {
-    if (!ouvV) { ouvV = new Worker('travailleur.js?v=31'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
+    if (!ouvV) { ouvV = new Worker('travailleur.js?v=32'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
     return new Promise((oui, non) => { attV.set(++nV, { oui, non, suivi }); ouvV.postMessage({ type: 'velo', action, id: nV, a }); });
   }
   const guideOk = (p, v) => p.guide && p.guide.vtt === (v === 'vtt') && !p.guide.incomplet, ll = p => p.pts.map(q => [q[0], q[1]]);
@@ -641,10 +641,15 @@
   }
   const finirNote = () => { const m = mic; if (!m) return Promise.resolve(); if (!m.rec) { m.annule = true; return Promise.resolve(); } if (m.rec.state !== 'inactive') m.rec.stop(); return m.fin; };
   V('suMic').onclick = noteVocale; boutonMic(); document.addEventListener('visibilitychange', () => { if (document.hidden) finirNote(); });
-  let lecture = null; const taire = () => { if (lecture) { lecture.a.pause(); URL.revokeObjectURL(lecture.a.src); lecture.b.textContent = lecture.t; lecture = null; } };
+  let lecture = null; const taire = () => { if (lecture) { const { a, b } = lecture; lecture = null; a.onended = a.onerror = a.onpause = null; a.pause(); URL.revokeObjectURL(a.src); b.innerHTML = JOUER; b.classList.remove('on'); V('lecteur').hidden = true; } };
+  // Lecteur posé sur la carte ; la durée vient de la note : les fichiers enregistrés par le téléphone ne la contiennent pas
+  function peindreL() { if (!lecture) return; const { a, n, tire } = lecture, t = tire ?? Math.min(a.currentTime, n.s); V('leP').innerHTML = a.paused ? JOUER : PAUSE; V('leP').ariaLabel = a.paused ? 'Reprendre' : 'Pause'; V('leT').textContent = `${mmss(t)} / ${mmss(n.s)}`; if (tire == null) V('leB').value = t; V('leB').setAttribute('aria-valuetext', `${mmss(t)} sur ${mmss(n.s)}`); if (!a.paused) requestAnimationFrame(peindreL); }
   async function ecouter(m, n, b) {
-    const deja = lecture?.b === b; taire(); if (deja) return; const son = await Cache.lire(`note:${m.id}:${n.n}`); if (!son) return annonce('Note illisible'); const a = new Audio(URL.createObjectURL(son)); lecture = { a, b, t: b.textContent }; b.textContent = 'Arrêter'; a.onended = taire; a.onerror = () => { taire(); annonce('Lecture impossible'); }; a.play().catch(() => {});
+    const deja = lecture?.b === b; taire(); if (deja) return; const son = await Cache.lire(`note:${m.id}:${n.n}`); if (!son) return annonce('Note illisible'); taire(); const a = new Audio(URL.createObjectURL(son)); lecture = { a, b, n, tire: null }; b.innerHTML = STOP; b.classList.add('on');
+    V('leN').textContent = `Note ${n.n}`; V('leB').max = Math.max(n.s, .1); V('leB').value = 0; V('lecteur').hidden = false; a.onended = taire; a.onplay = a.onpause = peindreL; a.onerror = () => { taire(); annonce('Lecture impossible'); }; peindreL(); a.play().catch(() => {});
   }
+  V('leP').onclick = () => { const a = lecture?.a; if (a) a.paused ? a.play().catch(() => {}) : a.pause(); }; V('leX').onclick = taire;
+  V('leB').oninput = () => { if (lecture) { lecture.tire = +V('leB').value; peindreL(); } }; V('leB').onchange = () => { if (!lecture) return; const { a, n } = lecture, t = Math.min(+V('leB').value, Math.max(0, n.s - .15)); lecture.tire = null; a.currentTime = t; peindreL(); };
   async function exporterNote(m, n) { const son = await Cache.lire(`note:${m.id}:${n.n}`); if (son) deposer(fichierS(m, /mp4/.test(son.type) ? 'm4a' : 'webm').replace(/\.(\w+)$/, `-note-${n.n}.$1`), new Uint8Array(await son.arrayBuffer()), son.type.split(';')[0]); }
 
   // ---------- Sorties enregistrées pendant le suivi ----------
@@ -660,25 +665,49 @@
     if (natif) { if (!natif.fichier) return annonce("Ce fichier demande l'appli Android 1.3. Le .gpx marche déjà."); let b = ''; o.forEach(x => { b += String.fromCharCode(x); }); return natif.fichier(nom, btoa(b), type); }
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([o], { type })); a.download = nom; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   }
+  // Page « Mes sorties » : une liste, puis une fiche par sortie ; la trace s'affiche sur la carte avec la fiche
+  const dureeS = m => { const n = Math.round(m.s / 60); return n < 60 ? n + ' min' : `${Math.floor(n / 60)} h ${String(n % 60).padStart(2, '0')}`; }, quandS = (m, long) => { const d = new Date(m.date); return `${d.toLocaleDateString('fr-FR', long ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric', month: 'short' })}, ${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`.replace(/^./, c => c.toUpperCase()); };
+  const allureS = m => m.km < .1 || !m.s ? ['–', m.sport === 'velo' ? 'km/h' : 'min/km'] : m.sport === 'velo' ? [fr(m.km / m.s * 3600, 1), 'km/h'] : (t => [`${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, 'min/km'])(Math.round(m.s / m.km));
+  const nomS = (sport, t = Date.now()) => { const h = new Date(t).getHours(); return `${{ velo: 'Vélo', course: 'Course' }[sport] || 'Trail'} ${h < 5 ? 'de nuit' : h < 12 ? 'du matin' : h < 14 ? 'de midi' : h < 18 ? "de l'après-midi" : 'du soir'}`; };
+  const cadreS = l => { const b = [180, 90, -180, -90]; l.forEach(q => { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); }); return b; };
+  // Dessin de la trace pour la liste, calculé une fois
+  function formeS(l) { if (l.length < 2) return ''; const b = cadreS(l), k = Math.cos(b[1] * Math.PI / 180), w = (b[2] - b[0]) * k, h = b[3] - b[1], e = 40 / (Math.max(w, h) || 1), n = Math.min(60, l.length); return Array.from({ length: n }, (_, i) => l[Math.round(i * (l.length - 1) / (n - 1))]).map(q => `${(24 + ((q[0] - b[0]) * k - w / 2) * e).toFixed(1)},${(24 - (q[1] - b[1] - h / 2) * e).toFixed(1)}`).join(' '); }
+  const confirmer = (b, f) => { const h = b.innerHTML; b.onclick = () => { if (b.dataset.s) return f(); b.dataset.s = 1; b.textContent = 'Confirmer'; setTimeout(() => { delete b.dataset.s; b.innerHTML = h; }, 4000); }; };
+  const JOUER = FL('M8 5.500v13l10.500-6.500z'), STOP = FL('M7.500 7.500h9v9h-9z'), PAUSE = FL('M9 6v12M15 6v12'), BAS = FL('M12 4v11M7 11l5 5 5-5M5 20h14'), CORB = FL('M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13');
   async function peindreSorties() {
-    sorties = await Sorties.lister(); const l = sorties.filter(m => m.id !== enSuivi?.trace.id); V('soP').hidden = !l.length; V('soP').textContent = `Mes sorties enregistrées (${l.length})`; if (!l.length) V('soListe').hidden = true; V('soP').setAttribute('aria-expanded', !V('soListe').hidden);
-    // Suivi coupé sans arrêt propre : le bilan se fait à l'affichage
-    for (const m of l) if (!m.fini) { const t = await Sorties.lire(m); Object.assign(m, Sorties.bilan(t)); }
-    V('soListe').replaceChildren(...l.map(m => {
-      const d = document.createElement('div'), q = s => d.querySelector(s), min = Math.round(m.s / 60); d.className = 'zo'; d.dataset.id = m.id; d.innerHTML = `<input class="zn" value="${xml(m.nom)}" maxlength="60" aria-label="Nom de la sortie"><small>${new Date(m.date).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })}, ${fr(m.km, 1)} km, ${fr(m.plus)} m D+, ${min < 60 ? min + ' min' : Math.floor(min / 60) + ' h ' + String(min % 60).padStart(2, '0')}</small><div class="za"><button type="button" class="zv">${vueS === m.id ? 'Masquer' : 'Voir'}</button><button type="button" class="zg">.gpx</button><button type="button" class="zf">.fit</button><button type="button" class="zx">Supprimer</button></div>${(m.notes || []).map(n => `<div class="za nt" data-n="${n.n}"><small>Note ${n.n}, km ${fr(n.d / 1000, 1)}, ${mmss(n.s)}</small><button type="button" class="ne">Écouter</button><button type="button" class="nf" aria-label="Télécharger la note ${n.n}">Fichier</button><button type="button" class="nx" aria-label="Supprimer la note ${n.n}">Supprimer</button></div>`).join('')}`;
-      d.querySelectorAll('.nt').forEach(e => { const n = m.notes.find(x => x.n === +e.dataset.n); e.querySelector('.ne').onclick = ev => ecouter(m, n, ev.currentTarget); e.querySelector('.nf').onclick = () => exporterNote(m, n); e.querySelector('.nx').onclick = async ev => { const b = ev.currentTarget; if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Confirmer'; setTimeout(() => { delete b.dataset.s; b.textContent = 'Supprimer'; }, 4000); return; } taire(); await Sorties.oterNote(m, n.n); if (vueS === m.id) scene?.notes(m.notes); peindreSorties(); }; });
-      const n = q('.zn'); n.onchange = () => { m.nom = n.value.trim() || m.nom; n.value = m.nom; Sorties.noter(m); }; n.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); n.blur(); } };
-      q('.zg').onclick = () => exporterS(m, 'gpx'); q('.zf').onclick = () => exporterS(m, 'fit'); q('.zv').onclick = () => voirS(m);
-      q('.zx').onclick = async e => { const b = e.currentTarget; if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Confirmer'; setTimeout(() => { delete b.dataset.s; b.textContent = 'Supprimer'; }, 4000); return; } if (vueS === m.id) cacherS(); await Sorties.supprimer(m); peindreSorties(); };
-      return d;
-    }));
+    sorties = (await Sorties.lister()).sort((a, b) => b.date - a.date); const l = sorties.filter(m => m.id !== enSuivi?.trace.id); V('soP').hidden = !l.length; V('soP').textContent = `Mes sorties (${l.length})`; if (!l.length && document.body.dataset.o === 's') onglet('r');
+    for (const m of l) {
+      // Premières versions : le nom reprenait la distance du parcours prévu, pas celle courue
+      let neuf = false; if (!m.v) { m.v = 2; const x = m.nom.match(/^.*, (\d+,\d) km$/); if (x) { m.prevu = +x[1].replace(',', '.'); m.nom = nomS(m.sport, m.date); } neuf = true; }
+      if (!m.fini || m.forme == null) { const t = await Sorties.lire(m); if (!m.fini) Object.assign(m, Sorties.bilan(t)); m.forme = formeS(t); neuf = neuf || m.fini; } if (neuf) Sorties.noter({ ...m });
+    }
+    V('soResume').textContent = `${l.length} sortie${l.length > 1 ? 's' : ''}, ${fr(l.reduce((a, m) => a + m.km, 0), 1)} km, gardée${l.length > 1 ? 's' : ''} sur cet appareil.`;
+    let mois = ''; const E2 = []; for (const m of l) {
+      const t = new Date(m.date).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }).replace(/^./, c => c.toUpperCase()); if (t !== mois) { mois = t; const h = document.createElement('h2'); h.textContent = t; E2.push(h); }
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'k so'; b.dataset.id = m.id; b.innerHTML = `<svg class="fo" viewBox="0 0 48 48" aria-hidden="true"><polyline points="${m.forme}"/></svg><span><strong class="kn">${xml(m.nom)}</strong><small>${quandS(m)}</small><small class="ch">${fr(m.km, 1)} km, ${fr(m.plus)} m D+, ${dureeS(m)}${m.notes?.length ? `, ${m.notes.length} note${m.notes.length > 1 ? 's' : ''}` : ''}</small></span>${FL('M9 5l7 7-7 7')}`; b.onclick = () => ficheS(m); E2.push(b);
+    } V('soListe').replaceChildren(...E2);
   }
-  const cacherS = () => { if (vueS) { vueS = null; scene?.detour(null); scene?.notes([]); } };
-  async function voirS(m) {
-    if (!scene?.etat) return erreur("La carte n'est pas encore prête."); if (vueS === m.id) { cacherS(); return peindreSorties(); } const l = await Sorties.lire(m); if (l.length < 2) return; const b = [180, 90, -180, -90]; l.forEach(q => { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); });
-    couper(); vider(); poser(0, false); await montrer(b, true); vueS = m.id; scene.detour(l.map(q => q.slice(0, 2))); scene.notes(m.notes || [], n => { const b = document.querySelector(`#soListe [data-id="${m.id}"] .nt[data-n="${n.n}"] .ne`); if (b) ecouter(m, n, b); }); peindreSorties();
+  function listeS() { cacherS(); V('soFiche').hidden = true; V('soFiche').replaceChildren(); V('soTete').hidden = V('soListe').hidden = V('soResume').hidden = false; $('main').scrollTop = 0; }
+  async function ficheS(m) {
+    const l = await Sorties.lire(m), e = V('soFiche'), [al, un] = allureS(m), alt = l.length > 2 && m.km > .2 && l.every(q => q[2] != null); cacherS();
+    let prof = ''; if (alt) { const r = relief({ pts: l }), h = Math.max(60, r.z - r.a), X = d => d / r.L * 360, Y = v => 84 - (v - r.a) / h * 74; prof = `<div class="cadre"><svg class="profil" viewBox="0 0 360 90" role="img" aria-label="Profil, de ${fr(r.a)} à ${fr(r.z)} mètres">${bandes(r, 120, X, Y, 90)}</svg><p class="lu">De ${fr(r.a)} à ${fr(r.z)} m d'altitude</p></div>`; }
+    e.innerHTML = `<div class="tete"><button type="button" class="lien rtS">${FL('M15 5l-7 7 7 7')}Mes sorties</button></div><div class="dt"><h1 class="long">${xml(m.nom)}</h1><button type="button" class="nm" aria-label="Changer le nom" title="Changer le nom">${FL('M4 20l1-5L16 4l4 4L9 19zM13.500 6.500l4 4')}</button></div><p class="p">${quandS(m, true)}${m.prevu ? `. Parcours prévu : ${fr(m.prevu, 1)} km` : ''}</p>
+      <div class="gros"><span><b>${fr(m.km, 1)}</b>km</span><span><b>${fr(m.plus)}</b>m D+</span><span><b>${dureeS(m)}</b>durée</span><span><b>${al}</b>${un}</span></div>${prof}
+      ${m.notes?.length ? `<h2>Notes vocales</h2><div class="g">${m.notes.map(n => `<div class="nt" data-n="${n.n}"><button type="button" class="ne" aria-label="Écouter la note ${n.n}">${JOUER}</button><span><strong>Note ${n.n}</strong><small>Au km ${fr(n.d / 1000, 1)}, ${mmss(n.s)}</small></span><button type="button" class="nf" aria-label="Télécharger la note ${n.n}">${BAS}</button><button type="button" class="nx" aria-label="Supprimer la note ${n.n}">${CORB}</button></div>`).join('')}</div>` : ''}
+      <h2>Télécharger</h2><div class="duoS"><button type="button" class="ch2 zf">${BAS}<span>.fit<small>Garmin, Strava</small></span></button><button type="button" class="ch2 zg">${BAS}<span>.gpx<small>Toutes les applis</small></span></button></div>
+      <button type="button" class="zx">Supprimer cette sortie</button>`;
+    const q = s => e.querySelector(s); q('.rtS').onclick = listeS; q('.zf').onclick = () => exporterS(m, 'fit'); q('.zg').onclick = () => exporterS(m, 'gpx'); confirmer(q('.zx'), async () => { taire(); listeS(); await Sorties.supprimer(m); peindreSorties(); });
+    q('.nm').onclick = () => { const h = q('h1'), i = document.createElement('input'); i.className = 'nomme'; i.maxLength = 60; i.value = m.nom; i.ariaLabel = 'Nom de la sortie'; i.enterKeyHint = 'done'; q('.dt').classList.add('ecrit'); h.replaceWith(i); i.focus(); let fini = false; const clore = async o => { if (fini) return; fini = true; if (o && i.value.trim()) { m.nom = i.value.trim().replace(/\s+/g, ' '); await Sorties.noter({ ...m }); } h.textContent = m.nom; i.replaceWith(h); q('.dt').classList.remove('ecrit'); peindreSorties(); }; i.onblur = () => clore(true); i.onkeydown = v => { if (v.key === 'Enter') { v.preventDefault(); i.blur(); } if (v.key === 'Escape') { v.stopPropagation(); clore(false); } }; };
+    e.querySelectorAll('.nt').forEach(d => { const n = m.notes.find(x => x.n === +d.dataset.n); d.querySelector('.ne').onclick = () => ecouter(m, n, d.querySelector('.ne')); d.querySelector('.nf').onclick = () => exporterNote(m, n); confirmer(d.querySelector('.nx'), async () => { taire(); await Sorties.oterNote(m, n.n); await peindreSorties(); ficheS(m); }); });
+    V('soTete').hidden = V('soListe').hidden = V('soResume').hidden = true; e.hidden = false; $('main').scrollTop = 0; if (haut !== 1) poser(1, false); montrerS(m, l);
   }
-  V('soP').onclick = () => { V('soListe').hidden = !V('soListe').hidden; V('soP').setAttribute('aria-expanded', !V('soListe').hidden); };
+  // La trace seule sur la carte ; les parcours trouvés reviennent en quittant la page
+  async function montrerS(m, l) {
+    if (!scene?.etat || l.length < 2) return; const b = cadreS(l), y = Math.max(0, .004 - (b[3] - b[1])) / 2, x = Math.max(0, .006 - (b[2] - b[0])) / 2; vueS = m.id; scene.sortie(true); scene.parcours([]); V('vol').hidden = true; await montrer([b[0] - x, b[1] - y, b[2] + x, b[3] + y], true); if (vueS !== m.id) return;
+    scene.detour(l.map(q => q.slice(0, 2))); scene.notes(m.notes || [], n => { const b = V('soFiche').querySelector(`.nt[data-n="${n.n}"] .ne`); if (b) ecouter(m, n, b); });
+  }
+  const cacherS = () => { taire(); if (!vueS) return; vueS = null; if (!scene) return; scene.sortie(false); scene.detour(null); scene.notes([]); if (res.length) { dessiner(); V('vol').hidden = sel < 0; if (sel < 0) scene.tout(); } };
+  V('soP').onclick = () => { onglet('s'); listeS(); if (haut === 0) poser(1); };
   addEventListener('pagehide', () => enSuivi?.trace.sauver()); document.addEventListener('visibilitychange', () => { if (document.hidden) enSuivi?.trace.sauver(); });
 
   // ---------- Import d'un GPX ----------

@@ -108,7 +108,8 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
   const pin = repere('<svg width="30" height="38" viewBox="0 0 30 38" style="display:block;filter:drop-shadow(0 1px 2px #0006)"><path d="M15 37S2 24.500 2 14.500a13 13 0 0 1 26 0C28 24.500 15 37 15 37z" fill="#15302a" stroke="#fff" stroke-width="2"/><circle cx="15" cy="14.500" r="5" fill="#fff"/></svg>', { anchor: 'bottom', opacityWhenCovered: '0.45' });
   const boule = repere('<div style="width:18px;height:18px;border-radius:50%;background:#15302a;border:3.500px solid #fff;box-shadow:0 1px 4px #0007"></div>', { opacityWhenCovered: '0.35' });
   const moi = repere('<svg width="44" height="44" viewBox="0 0 44 44" style="display:block"><path class="cap" d="M22 2 30 15H14z" fill="#1668d6" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><circle cx="22" cy="22" r="9" fill="#1668d6" stroke="#fff" stroke-width="3.500"/></svg>', { rotationAlignment: 'map', pitchAlignment: 'map' });
-  const montrerPin = () => { if (posee && !vise && !cadre && !suivi && !edition) pin.setLngLat(posee).addTo(carte); else pin.remove(); };
+  let sortie = false; // une sortie enregistrée est affichée : ni épingle de départ, ni historique, et un appui ne change rien
+  const montrerPin = () => { if (posee && !vise && !cadre && !suivi && !edition && !sortie) pin.setLngLat(posee).addTo(carte); else pin.remove(); };
 
   // ---------- Parcours ----------
   // Tous les tracés restent chargés : choisir un parcours ne change que leur apparence, c'est immédiat
@@ -184,6 +185,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
 
   carte.on('move', () => { if (cadre) surCadre(); });
   carte.on('click', e => {
+    if (sortie) return;
     if (cadre || suivi || e.originalEvent?.target.closest?.('.poi')) return;
     if (vise) return surPoint([e.lngLat.lng, e.lngLat.lat]);
     const { x, y } = e.point, pres = (r, pas) => { let m = Infinity, k = -1; for (let i = 0; i < r.p.pts.length; i += pas) { const q = carte.project([r.p.pts[i][0], r.p.pts[i][1]]), d = Math.hypot(q.x - x, q.y - y); if (d < m) { m = d; k = i; } } return [m, k]; };
@@ -213,7 +215,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
     opt.traces = !!(h && traces); opt.carres = !!(h && carres); montrerHist(); griller();
   }
   const voir = (id, o) => { if (carte.getLayer(id)) carte.setLayoutProperty(id, 'visibility', vis(o)); };
-  const montrerHist = () => { voir('hist', opt.traces); voir('carres', opt.carres); voir('grille', opt.carres); };
+  const montrerHist = () => { voir('hist', opt.traces && !sortie); voir('carres', opt.carres && !sortie); voir('grille', opt.carres && !sortie); };
 
   // ---------- Décor vivant ----------
   const decor = creerDecor(carte, { palette: () => P[nom], actif: () => !leger && !vise && !P[nom].photo, tracés: () => vise ? [] : sel >= 0 ? [R[sel]] : R, nuages: () => !R.length, calme });
@@ -270,6 +272,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
     // Suivi en direct. Décor figé pendant ce temps : moins de batterie
     // Mode économie : la carte n'est plus dessinée du tout
     dormir: o => { if (!suivi || !!suivi.dort === o) return; suivi.dort = o; if (o) carte.stop(); else { libre = false; surSuivi(true); centrer(); } },
+    sortie: o => { sortie = o; montrerPin(); montrerHist(); },
     notes: (l, choisir) => { reperesN.splice(0).forEach(m => m.remove()); for (const n of l) { const m = repere(`<button type="button" class="rn" aria-label="Écouter la note ${n.n}">${n.n}</button>`, {}); m.getElement().style.pointerEvents = 'auto'; m.getElement().firstChild.onclick = e => { e.stopPropagation(); choisir?.(n); }; reperesN.push(m.setLngLat(n.p).addTo(carte)); } },
     detour: l => { D.detour = l ? trait(1, l, {}) : vide(); carte.getSource('detour')?.setData(D.detour); if (l && D.lien.properties) { D.lien = vide(); carte.getSource('lien')?.setData(D.lien); } },
     suivre: (o, large = 900) => {

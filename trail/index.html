@@ -9,7 +9,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2315302a'/><path d='M4 25 13 9l5 8 3-4 7 12z' fill='%23e5481d'/></svg>">
 <link rel="preload" href="vendor/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css?v=1">
-<link rel="stylesheet" href="style.css?v=31">
+<link rel="stylesheet" href="style.css?v=32">
 </head>
 <body>
 <div id="vue">
@@ -31,6 +31,7 @@
   <div id="suivi" hidden><button id="suRej" class="go" hidden></button><p id="suMsg" role="status"></p><div class="vn"><span class="vv"><b id="veV">–</b>km/h</span><span><b id="veR"></b>km restants</span><button type="button" id="veI" aria-label="Changer cette information"><b></b><span></span></button></div><div class="gros"><span><b id="suReste"></b>km restants</span><span><b id="suPlus"></b>m D+ restants</span><span><b id="suTemps"></b>environ</span></div><progress id="suPart" max="1" value="0" aria-label="Avancement"></progress><div class="deux"><button type="button" class="ch2" id="suVerrou">Déverrouiller</button><button id="suStop" class="ch2">Arrêter</button><button id="suFin" class="ch2" hidden>Confirmer l'arrêt</button><button id="suSuite" class="go" hidden>Reprendre</button><button type="button" class="ch2 alertes"></button><button type="button" id="suMic" class="ch2"></button><button type="button" id="suEco" class="ch2" aria-pressed="false">Éco</button><button id="suCentre" class="go" hidden>Me recentrer</button></div></div>
   <div id="editeur" hidden><p id="edMsg" role="status"></p><div class="gros"><span><b id="edKm"></b>km</span><span><b id="edPlus"></b>m D+</span><span><b id="edRoute"></b>route</span><button id="edPlier" class="ch2" aria-controls="edProfil"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button></div><svg id="edProfil" viewBox="0 0 360 92" role="img" aria-label="Profil du tracé modifié"></svg><p id="edAvert" hidden></p><label class="f c" id="edAimant"><span>Suivre les chemins<small></small></span><input type="checkbox" id="aimant" checked></label><div class="deux" id="edGestes"><button id="edRetour" class="ch2" disabled><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg>Annuler</button><button id="edSuppr" class="ch2" disabled><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>Supprimer le point</button></div><div class="deux"><button id="edNon" class="ch2">Quitter</button><button id="edOui" class="go" disabled>Garder ce tracé</button><button id="edJeter" class="ch2" hidden>Abandonner</button><button id="edSuite" class="go" hidden>Continuer</button></div></div>
   <div id="etatCarte" role="status" hidden></div>
+  <div id="lecteur" role="group" aria-label="Lecture de la note vocale" hidden><button type="button" id="leP"></button><div><span><strong id="leN"></strong><small id="leT"></small></span><input type="range" id="leB" min="0" step="0.1" value="0" aria-label="Avancer ou reculer"></div><button type="button" id="leX" aria-label="Arrêter la lecture"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div id="fiche" hidden><button id="prec" aria-label="Parcours précédent">‹</button><button id="fiches"></button><button id="suiv" aria-label="Parcours suivant">›</button></div>
   <div id="src">IGN, © contributeurs OpenStreetMap, relief Mapzen</div>
 </div>
@@ -41,8 +42,7 @@
   <form id="reglages" data-o="r" novalidate>
     <div class="tete"><h1>Ma sortie</h1><button type="button" class="lien" data-n="p" id="versP" hidden>Parcours<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
     <button type="button" class="ch2 pl" id="reprise" hidden></button>
-    <button type="button" class="ch2 pl" id="mesP" hidden></button>
-    <button type="button" class="ch2 pl" id="soP" aria-controls="soListe" hidden></button><div class="g" id="soListe" hidden></div>
+    <div class="duoP"><button type="button" class="ch2 pl" id="mesP" hidden></button><button type="button" class="ch2 pl" id="soP" hidden></button></div>
     <button type="button" class="ch2 pl nv imp">Importer un GPX</button><input type="file" id="fichier" hidden aria-label="Fichier GPX">
     <h2 class="nv"><label for="lieu">Départ</label></h2>
     <div class="cherche nv"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg><input id="lieu" type="search" autocomplete="off" enterkeyhint="search" placeholder="Ville, lieu ou adresse avec numéro"><button type="button" id="ici" aria-label="Partir de ma position" title="Ma position"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.500" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div>
@@ -105,16 +105,22 @@
     <div id="detail"></div>
     <div id="liste"></div>
   </section>
+  <section data-o="s" id="mesSorties" hidden>
+    <div class="tete" id="soTete"><h1>Mes sorties</h1><button type="button" class="lien" data-n="r">Réglages<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
+    <p class="p" id="soResume"></p>
+    <div id="soListe"></div>
+    <article id="soFiche" hidden></article>
+  </section>
 </main>
 </div>
 <script src="vendor/three.min.js"></script>
-<script src="parcours.js?v=31"></script>
-<script src="cache.js?v=31"></script>
-<script src="historique.js?v=31"></script>
-<script src="hors.js?v=31"></script>
-<script src="suivi.js?v=31"></script>
-<script src="sorties.js?v=31"></script>
-<script type="module" src="scene.js?v=31"></script>
-<script defer src="app.js?v=31"></script>
+<script src="parcours.js?v=32"></script>
+<script src="cache.js?v=32"></script>
+<script src="historique.js?v=32"></script>
+<script src="hors.js?v=32"></script>
+<script src="suivi.js?v=32"></script>
+<script src="sorties.js?v=32"></script>
+<script type="module" src="scene.js?v=32"></script>
+<script defer src="app.js?v=32"></script>
 </body>
 </html>
