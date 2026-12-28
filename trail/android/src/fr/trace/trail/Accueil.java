@@ -67,6 +67,7 @@ public class Accueil extends Activity implements Suivi.Ecoute {
   private void teinter(boolean o) {
     int c = o ? Color.rgb(19, 26, 23) : Color.rgb(251, 251, 248); android.view.Window w = getWindow(); w.setStatusBarColor(c); w.setNavigationBarColor(c); w.getDecorView().setBackgroundColor(c); if (page != null) page.setBackgroundColor(c);
     View d = w.getDecorView(); int f = d.getSystemUiVisibility(), clair = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR; d.setSystemUiVisibility(o ? f & ~clair : f | clair);
+    if (Build.VERSION.SDK_INT >= 30 && w.getInsetsController() != null) { int m = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS; w.getInsetsController().setSystemBarsAppearance(o ? 0 : m, m); }
   }
 
   private void creerPage() {
