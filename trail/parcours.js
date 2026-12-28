@@ -219,12 +219,12 @@
 
   function hasard(g) { return () => (g = (g * 16807) % 2147483647) / 2147483647; }
 
-  /* demande : { sport:'trail'|'course', centre:[lon,lat], rayon (m), km, dplus:[min,max], routeMax (0..1, trail), nb,
+  /* demande : { sport:'trail'|'course'|'rando', centre:[lon,lat], rayon (m), km, dplus:[min,max], routeMax (0..1, trail), nb,
        seance: null | { echauffement (km), retour (km), nb, lmin, lmax, pmin, pmax, repeter }, graine } */
   function calculer(g, o, suivi = () => {}) {
     const t0 = Date.now(), alea = hasard(o.graine || 7), trail = o.sport !== 'course', Dm = o.km * 1000, s = o.seance, nb = o.nb || 15;
     const routeMax = trail ? o.routeMax ?? .1 : 1, dMoy = (o.dplus[0] + o.dplus[1]) / 2, doux = !!s || dMoy / o.km < 18, neuf = g.connu && o.inedit ? 1 : 0, chasse = !!(g.connu && o.tuiles);
-    const PT = trail ? [o.vtt ? 1.15 : 1, o.vtt ? 1 : 1.05, 2 + 6 * (1 - Math.min(1, routeMax * 1.6))] : [9, 5, 1], PN = [1, 1, 1.25, 2.4];
+    const PT = trail ? [o.vtt ? 1.15 : 1, o.vtt ? 1 : 1.05, 2 + 6 * (1 - Math.min(1, routeMax * 1.6))] : [9, 5, 1], PN = o.sport === 'rando' ? [1, .8, 1.35, 2.6] : [1, 1, 1.25, 2.4];
     const cout = E => { const p = Math.abs(E.dz) / Math.max(E.l, 15); return E.l * PT[E.ty] * (E.rapide ? (o.vtt ? 2.5 : trail ? 1.6 : 3) : 1) * (o.vtt ? 1 + Math.max(0, p - .13) * 12 : 1) * (E.ty === ROUTE ? 1 : PN[E.niv]) * (E.tech && o.eviterTechnique ? 6 : 1) * (chasse && E.neuf ? .8 : 1) * (doux ? 1 + Math.min(8, (p / .07) ** 2) : 1 + Math.max(0, p - .25) * 6); };
     const pos = i => [g.X[i], g.Y[i]], auCentre = i => dist(o.centre, pos(i));
     // Départs possibles : le point demandé, puis d'autres points accessibles en voiture dans le rayon

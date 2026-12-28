@@ -6,10 +6,10 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#fbfbf8">
 <title>Traces trail</title>
-<link rel="icon" type="image/svg+xml" href="icone.svg?v=53">
+<link rel="icon" type="image/svg+xml" href="icone.svg?v=54">
 <link rel="preload" href="vendor/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css?v=1">
-<link rel="stylesheet" href="style.css?v=53">
+<link rel="stylesheet" href="style.css?v=54">
 </head>
 <body>
 <script>try{const r=JSON.parse(localStorage.getItem('trail-reglages'));if(r&&(r.sombre||r.style==='nuit'))document.body.classList.add('sombre')}catch{}</script>
@@ -53,27 +53,25 @@
     <div class="s" id="exact"><button type="button" data-v="0">Partir d'ici exactement</button><button type="button" data-v="1">Dans les environs</button></div>
     <div class="g"><div class="s" id="zone"><button type="button" data-v="vol">À vol d'oiseau</button><button type="button" data-v="voiture">En voiture</button></div><label class="f" id="minL"><span>Temps de route maximum<small id="isoDit" role="status"></small></span><output for="minutes"></output><input type="range" id="minutes" min="5" max="60" step="1" data-pas="5"></label><label class="f" id="rayL"><span>Rayon autour du départ</span><output for="rayon"></output><input type="range" id="rayon" min=".5" max="10" step=".1" data-pas=".5"></label></div>
 
-    <h2>Activité</h2>
-    <div class="s" data-c="sport"><button type="button" data-v="trail">Trail</button><button type="button" data-v="course">Course</button><button type="button" data-v="velo">Vélo</button></div>
-    <div data-si="velo"><div class="s" data-c="velo"><button type="button" data-v="route">Route</button><button type="button" data-v="vtt">VTT</button></div>
+    <div class="s act" id="act" role="group" aria-label="Activité"><button type="button" data-v="trail" aria-label="Trail"><svg viewBox="0 0 32 30" aria-hidden="true"><path fill="currentColor" transform="translate(4.24 23.46) scale(.0245)" d="M535-70v-209l-108-99-36 159q-3 12-13 18.5t-22 4.5l-208-43q-11-2-18-12t-5-22q2-12 12.5-18t21.5-4l171 34 73-369-100 47v104q0 13-8.5 21.5T273-449q-13 0-21.5-8.5T243-479v-125q0-9 5-16.5t13-11.5l146-61q32-14 45.5-17.5T480-714q20 0 35.5 8.5T542-680l42 67q23 37 60 65.5t86 36.5q13 2 21.5 10.5T760-479q0 12-8.5 21t-20.5 7q-57-6-102.5-36.5T543-573l-39 158 81 75q5 5 7.5 10.5T595-318v248q0 13-8.5 21.5T565-40q-13 0-21.5-8.5T535-70Zm-46.5-705.5Q467-797 467-827t21.5-51.5Q510-900 540-900t51.5 21.5Q613-857 613-827t-21.5 51.5Q570-754 540-754t-51.5-21.5Z"/><path d="M2 27.500l6-4 4 2.500 6-5 5 4 3-2 4 3.500" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Trail</span></button><button type="button" data-v="course" aria-label="Course sur route"><svg viewBox="0 0 32 30" aria-hidden="true"><path fill="currentColor" transform="translate(4.24 25.46) scale(.0245)" d="M535-70v-209l-108-99-36 159q-3 12-13 18.5t-22 4.5l-208-43q-11-2-18-12t-5-22q2-12 12.5-18t21.5-4l171 34 73-369-100 47v104q0 13-8.5 21.5T273-449q-13 0-21.5-8.5T243-479v-125q0-9 5-16.5t13-11.5l146-61q32-14 45.5-17.5T480-714q20 0 35.5 8.5T542-680l42 67q23 37 60 65.5t86 36.5q13 2 21.5 10.5T760-479q0 12-8.5 21t-20.5 7q-57-6-102.5-36.5T543-573l-39 158 81 75q5 5 7.5 10.5T595-318v248q0 13-8.5 21.5T565-40q-13 0-21.5-8.5T535-70Zm-46.5-705.5Q467-797 467-827t21.5-51.5Q510-900 540-900t51.5 21.5Q613-857 613-827t-21.5 51.5Q570-754 540-754t-51.5-21.5Z"/><path d="M3 27.500h26" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Course</span></button><button type="button" data-v="rando" aria-label="Randonnée"><svg viewBox="0 0 32 30" aria-hidden="true"><path fill="currentColor" transform="translate(4.24 23.46) scale(.0245)" d="M420-379 351-65q-2 11-11 18t-20 7q-15 0-24.5-11.5T289-77l114-583q5-24 23-37t38-13q20 0 37.5 9t28.5 26l39 64q19 32 52.5 57t78.5 39v-55q0-8 6-14t14-6q8 0 14 6t6 14v510q0 8-6 14t-14 6q-8 0-14-6t-6-14v-394q-51-11-96-39t-80-69l-29 145 76 72q5 5 7 10.5t2 11.5v253q0 13-8.5 21.5T550-40q-13 0-21.5-8.5T520-70v-214l-100-95Zm-150-69-46-9q-12-2-18.5-12.5T201-492l30-157q5-29 31-44.5t57-9.5q12 2 19 13t5 23l-38 195q-2 12-12.5 19t-22.5 5Zm208.5-327.5Q457-797 457-827t21.5-51.5Q500-900 530-900t51.5 21.5Q603-857 603-827t-21.5 51.5Q560-754 530-754t-51.5-21.5Z"/><path d="M2 27.500l6-4 4 2.500 6-5 5 4 3-2 4 3.500" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Rando</span></button><button type="button" data-v="route" aria-label="Vélo de route"><svg viewBox="0 0 32 30" aria-hidden="true"><path fill="currentColor" transform="translate(4.24 25.46) scale(.0245)" d="M195-80q-81 0-138-57T0-275q0-81 57-138t138-57q81 0 138 57t57 138q0 81-57 138T195-80Zm96-99q39-39 39-96t-39-96q-39-39-96-39t-96 39q-39 39-39 96t39 96q39 39 96 39t96-39Zm242-481L422-548l72 78q8 8 12 19t4 22v193q0 13-8.5 21.5T480-206q-13 0-21.5-8.5T450-236v-170L315-525q-11-9-16-22t-5-27q0-14 5.5-26t15.5-22l119-119q11-11 24.5-16t28.5-5q15 0 28.5 5t24.5 16l78 78q26 26 58.5 43t68.5 22q12 2 19.5 12t5.5 22q-2 12-12 19.5t-22 5.5q-46-6-88-27t-75-54l-40-40Zm34.5-115.5Q546-797 546-827t21.5-51.5Q589-900 619-900t51.5 21.5Q692-857 692-827t-21.5 51.5Q649-754 619-754t-51.5-21.5ZM765-80q-81 0-138-57t-57-138q0-81 57-138t138-57q81 0 138 57t57 138q0 81-57 138T765-80Zm96-99q39-39 39-96t-39-96q-39-39-96-39t-96 39q-39 39-39 96t39 96q39 39 96 39t96-39Z"/><path d="M3 27.500h26" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Route</span></button><button type="button" data-v="vtt" aria-label="VTT"><svg viewBox="0 0 32 30" aria-hidden="true"><path fill="currentColor" transform="translate(4.24 23.46) scale(.0245)" d="M195-80q-81 0-138-57T0-275q0-81 57-138t138-57q81 0 138 57t57 138q0 81-57 138T195-80Zm96-99q39-39 39-96t-39-96q-39-39-96-39t-96 39q-39 39-39 96t39 96q39 39 96 39t96-39Zm242-481L422-548l72 78q8 8 12 19t4 22v193q0 13-8.5 21.5T480-206q-13 0-21.5-8.5T450-236v-170L315-525q-11-9-16-22t-5-27q0-14 5.5-26t15.5-22l119-119q11-11 24.5-16t28.5-5q15 0 28.5 5t24.5 16l78 78q26 26 58.5 43t68.5 22q12 2 19.5 12t5.5 22q-2 12-12 19.5t-22 5.5q-46-6-88-27t-75-54l-40-40Zm34.5-115.5Q546-797 546-827t21.5-51.5Q589-900 619-900t51.5 21.5Q692-857 692-827t-21.5 51.5Q649-754 619-754t-51.5-21.5ZM765-80q-81 0-138-57t-57-138q0-81 57-138t138-57q81 0 138 57t57 138q0 81-57 138T765-80Zm96-99q39-39 39-96t-39-96q-39-39-96-39t-96 39q-39 39-39 96t39 96q39 39 96 39t96-39Z"/><path d="M2 27.500l6-4 4 2.500 6-5 5 4 3-2 4 3.500" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></svg><span>VTT</span></button></div>
+    <div data-si="velo">
     <div class="g"><label class="f"><span>Distance</span><output for="kmv"></output><input type="range" id="kmv" min="15" max="150" step="1"></label>
     <div class="f"><span>Dénivelé positif</span><span class="duo"><input id="dminv" type="number" inputmode="numeric" min="0" max="6000" step="50" aria-label="Dénivelé minimum en mètres"> à <input id="dmaxv" type="number" inputmode="numeric" min="0" max="6000" step="50" aria-label="Dénivelé maximum en mètres"> m</span></div>
     <label class="f" data-sv="vtt"><span>Route goudronnée au maximum</span><output for="routev"></output><input type="range" id="routev" min="0" max="100" step="1" data-pas="5"></label>
-    <label class="f c" data-sv="vtt"><span>Éviter les passages techniques</span><input type="checkbox" id="techv"></label>
-    <div class="f"><span>Vitesse sur le plat<small>Sert à estimer l'heure d'arrivée</small></span><span class="duo"><input id="vplat" type="number" inputmode="decimal" min="8" max="45" step="1" aria-label="Vitesse sur le plat en kilomètres par heure"> km/h</span></div></div>
+    <label class="f c" data-sv="vtt"><span>Éviter les passages techniques</span><input type="checkbox" id="techv"></label></div>
     <p class="p" data-sv="route">Uniquement du goudron, sens uniques respectés. Les grands axes sont évités autant que possible.</p><p class="p" data-sv="vtt">Chemins et sentiers d'abord. Les escaliers et les voies interdites sont écartés.</p></div>
     <div class="g nv"><label class="f"><span>Distance</span><output for="km"></output><input type="range" id="km" min="5" max="100" step="1"></label>
     <div class="f"><span>Dénivelé positif</span><span class="duo"><input id="dmin" type="number" inputmode="numeric" min="0" max="6000" step="50" aria-label="Dénivelé minimum en mètres"> à <input id="dmax" type="number" inputmode="numeric" min="0" max="6000" step="50" aria-label="Dénivelé maximum en mètres"> m</span></div>
-    <label class="f" data-si="trail"><span>Route goudronnée au maximum</span><output for="route"></output><input type="range" id="route" min="0" max="100" step="1" data-pas="5"></label>
-    <label class="f c" data-si="trail"><span>Éviter les passages techniques</span><input type="checkbox" id="tech"></label></div>
+    <label class="f" data-si="trail rando"><span>Route goudronnée au maximum</span><output for="route"></output><input type="range" id="route" min="0" max="100" step="1" data-pas="5"></label>
+    <label class="f c" data-si="trail rando"><span>Éviter les passages techniques</span><input type="checkbox" id="tech"></label></div>
     <p class="p" data-si="course">Au moins 95 % de route goudronnée.</p>
 
     <div id="neufs" hidden><h2>Nouveauté</h2>
     <div class="g"><label class="f c"><span>Inédit d'abord<small>Là où tu n'es jamais passé</small></span><input type="checkbox" id="inedit"></label>
     <label class="f c"><span>Nouvelles tuiles d'abord<small>Les carrés de carte où tu n'es jamais passé. Un rayon plus grand en donne davantage.</small></span><input type="checkbox" id="tuiles"></label></div><p class="p" id="neufDit"></p></div>
 
-    <h2 class="nv">Séance</h2>
-    <div class="g nv"><label class="f c"><span>Suivre une séance avec des côtes</span><input type="checkbox" id="seance"></label>
+    <h2 class="nv ns">Séance</h2>
+    <div class="g nv ns"><label class="f c"><span>Suivre une séance avec des côtes</span><input type="checkbox" id="seance"></label>
     <div id="seanceDetail">
       <div class="f"><span>Échauffement calme</span><span class="duo"><input id="ech" type="number" inputmode="numeric" min="0" max="90" aria-label="Échauffement en minutes"> min</span></div>
       <div class="f"><span>Nombre de côtes</span><span class="duo"><input id="nbc" type="number" inputmode="numeric" min="1" max="8" aria-label="Nombre de côtes"></span></div>
@@ -81,8 +79,12 @@
       <div class="f"><span>Pente</span><span class="duo"><input id="pmin" type="number" inputmode="decimal" min="2" max="35" aria-label="Pente minimum en pourcent"> à <input id="pmax" type="number" inputmode="decimal" min="3" max="40" aria-label="Pente maximum en pourcent"> %</span></div>
       <div class="f"><span>Retour au calme</span><span class="duo"><input id="ret" type="number" inputmode="numeric" min="0" max="90" aria-label="Retour au calme en minutes"> min</span></div>
       <label class="f c"><span>Répéter une côte s'il n'y a pas mieux</span><input type="checkbox" id="rep"></label>
-    </div>
-    <div class="f"><span>Mon allure à plat</span><span class="duo"><input id="allure" type="number" inputmode="decimal" min="3" max="12" step=".1" aria-label="Allure en minutes par kilomètre"> min/km</span></div></div>
+    </div></div>
+
+    <h2>Temps estimé</h2>
+    <div class="g"><label class="f c" id="mesL" hidden><span>D'après mes sorties<small id="mesDit"></small></span><input type="checkbox" id="mesure"></label>
+    <div class="f" id="alL"><span>Mon allure à plat</span><span class="duo"><input id="allure" type="number" inputmode="decimal" min="3" max="12" step=".1" aria-label="Allure en minutes par kilomètre"> min/km</span></div>
+    <div class="f" id="vpL"><span>Ma vitesse sur le plat</span><span class="duo"><input id="vplat" type="number" inputmode="decimal" min="2" max="45" step=".5" aria-label="Vitesse sur le plat en kilomètres par heure"> km/h</span></div></div>
 
     <h2>Si tout n'est pas possible</h2>
     <div class="g" id="exig"></div>
@@ -122,13 +124,13 @@
 <div id="choixM" hidden role="group" aria-label="Sélection"><div><b id="chN" role="status"></b><button type="button" class="lien" id="chTout">Tout choisir</button></div><div class="deux"><button type="button" class="ch2" id="chNon">Annuler</button><button type="button" class="go" id="chOui">Supprimer</button></div></div>
 </div>
 <script src="vendor/three.min.js"></script>
-<script src="parcours.js?v=53"></script><script src="boucles.js?v=53"></script><script src="isochrone.js?v=53"></script>
-<script src="cache.js?v=53"></script>
-<script src="historique.js?v=53"></script>
-<script src="hors.js?v=53"></script>
-<script src="suivi.js?v=53"></script>
-<script src="sorties.js?v=53"></script><script src="sauvegarde.js?v=53"></script>
-<script type="module" src="scene.js?v=53"></script>
-<script defer src="app.js?v=53"></script>
+<script src="parcours.js?v=54"></script><script src="boucles.js?v=54"></script><script src="isochrone.js?v=54"></script>
+<script src="cache.js?v=54"></script>
+<script src="historique.js?v=54"></script>
+<script src="hors.js?v=54"></script>
+<script src="suivi.js?v=54"></script>
+<script src="sorties.js?v=54"></script><script src="sauvegarde.js?v=54"></script>
+<script type="module" src="scene.js?v=54"></script>
+<script defer src="app.js?v=54"></script>
 </body>
 </html>

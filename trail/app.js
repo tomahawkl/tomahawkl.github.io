@@ -10,8 +10,8 @@
   const NIV = [['frequente', 'Fréquenté', '#0f7a4d'], ['balise', 'Balisé', '#4aa36b'], ['connu', 'Connu', '#d9b13b'], ['a_verifier', 'À vérifier', '#d4551f']];
 
   // ---------- Réglages, gardés sur l'appareil ----------
-  const DEFAUT = { nom: 'Saint-Dié-des-Vosges', centre: [6.9497, 48.2889], rayon: 3, autour: 3, zone: 'vol', minutes: 20, sport: 'trail', modele: 'arome', km: 12, dmin: 200, dmax: 400, route: 10, tech: false, seance: false, ech: 20, nbc: 2, lmin: 300, lmax: 500, pmin: 10, pmax: 15, ret: 15, rep: true, allure: 6.5, style: 'nature', velo: 'route', vplatRoute: 26, vplatVtt: 16, kmRoute: 60, dminRoute: 400, dmaxRoute: 1000, kmVtt: 25, dminVtt: 200, dmaxVtt: 800, routeVtt: 30, infoVelo: 'heure', infoEco: 'km', infoPied: 'duree', eco: false, inedit: true, tuiles: false, transp: 0, vue: 'pente', profilEd: true, traces: false, carres: false, exig: { seance: 1, distance: 1, dplus: 1, route: 1 }, garderCarte: false, sombre: false, alertes: self.Natif ? 'tout' : 'vibre', leger: navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '') };
-  let E = structuredClone(DEFAUT);
+  const DEFAUT = { nom: 'Saint-Dié-des-Vosges', centre: [6.9497, 48.2889], rayon: 3, autour: 3, zone: 'vol', minutes: 20, sport: 'trail', modele: 'arome', km: 12, dmin: 200, dmax: 400, route: 10, tech: false, seance: false, ech: 20, nbc: 2, lmin: 300, lmax: 500, pmin: 10, pmax: 15, ret: 15, rep: true, allure: 6.5, style: 'nature', velo: 'route', vplatRoute: 26, vplatVtt: 16, kmRoute: 60, dminRoute: 400, dmaxRoute: 1000, kmVtt: 25, dminVtt: 200, dmaxVtt: 800, routeVtt: 30, vrando: 4.5, mesure: true, infoVelo: 'heure', infoEco: 'km', infoPied: 'duree', eco: false, inedit: true, tuiles: false, transp: 0, vue: 'pente', profilEd: true, traces: false, carres: false, exig: { seance: 1, distance: 1, dplus: 1, route: 1 }, garderCarte: false, sombre: false, alertes: self.Natif ? 'tout' : 'vibre', leger: navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '') };
+  let E = structuredClone(DEFAUT), histo = null;
   try { const s = JSON.parse(localStorage.getItem('trail-reglages')); if (s) { E = { ...E, ...s, exig: { ...E.exig, ...s.exig } }; if ('voix' in E) { if (!s.alertes) E.alertes = E.voix ? 'tout' : 'vibre'; delete E.voix; } if ('neuf' in E) { E.inedit = E.neuf !== 'non'; E.tuiles = E.neuf === 'tuiles'; delete E.neuf; } if (E.style === 'nuit') { E.style = 'nature'; E.sombre = true; } } } catch { /* réglages illisibles : valeurs par défaut */ }
   const garder = () => { try { localStorage.setItem('trail-reglages', JSON.stringify(E)); } catch { /* stockage refusé */ } };
   const CURS = { rayon: v => '± ' + fr(v, v % 1 ? 1 : 0) + ' km', minutes: v => v + ' min', km: v => v + ' km', route: v => v + ' %', transp: v => v + ' %' };
@@ -23,18 +23,22 @@
   V('exig').innerHTML = CRIT.map(([k, n]) => `<div class="cr" data-k="${k}"><span>${n}</span><div class="s" data-e="${k}">${['Exigé', 'Souhaité', 'Peu importe'].map((t, i) => `<button type="button" data-v="${2 - i}">${t}</button>`).join('')}</div></div>`).join('');
   // Distance et dénivelé retenus à part pour la route et le VTT
   const deV = k => E[k + (E.velo === 'vtt' ? 'Vtt' : 'Route')], cleV = k => k + (E.velo === 'vtt' ? 'Vtt' : 'Route'), BORNES = { route: [15, 150], vtt: [10, 60] };
-  const vplat = (v = E.velo) => v === 'vtt' ? E.vplatVtt : E.vplatRoute;
+  // Temps d'une activité : minutes par kilomètre à plat (a) et pour 100 m de montée (b), mesurés dans l'historique ou d'après les réglages
+  const CLEV = { rando: 'vrando', route: 'vplatRoute', vtt: 'vplatVtt' }, BORNEV = { rando: [2, 8], route: [8, 45], vtt: [8, 45] }, genre = () => E.sport === 'velo' ? E.velo : E.sport;
+  const mesureDe = g => E.mesure && histo?.allures?.[g], rythme = g => mesureDe(g) || (CLEV[g] ? { a: 60 / E[CLEV[g]], b: { rando: 10, route: 60 / 14, vtt: 6 }[g] } : { a: E.allure, b: E.allure });
+  const temps = (km, plus, g) => { const r = rythme(g); return km * r.a + plus / 100 * r.b; }, pied = p => ['trail', 'course', 'rando'].find(s => s === p?.d?.sport) || (E.sport === 'velo' ? 'trail' : E.sport), mnKm = v => { const t = Math.round(v * 60); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
   function peindre() {
     for (const k in CURS) { V(k).value = E[k]; $(`output[for=${k}]`).textContent = CURS[k](E[k]); }
     for (const k of NOMBRES) if (document.activeElement !== V(k)) V(k).value = E[k];
-    document.body.dataset.sport = E.sport; if (document.activeElement !== V('vplat')) V('vplat').value = vplat(); $$('[data-c=velo] button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === E.velo));
-    for (const k of ['eco', 'tech', 'seance', 'rep', 'leger', 'inedit', 'tuiles', 'traces', 'carres']) V(k).checked = E[k];
-    $$('[data-c=sport] button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === E.sport));
+    document.body.dataset.sport = E.sport; const g = genre(), m = histo?.allures?.[g]; if (document.activeElement !== V('vplat') && CLEV[g]) V('vplat').value = E[CLEV[g]];
+    V('mesL').hidden = !m; V('alL').hidden = !!CLEV[g] || !!(m && E.mesure); V('vpL').hidden = !CLEV[g] || !!(m && E.mesure); if (m) V('mesDit').textContent = `${CLEV[g] ? fr(60 / m.a, 1) + '\u00a0km/h' : mnKm(m.a) + '\u00a0/km'} à plat, plus ${fr(m.b, 1)}\u00a0min par 100\u00a0m de montée. ${m.n} sorties, écart habituel de ${fr(m.ec * 100)}\u00a0%.`;
+    for (const k of ['eco', 'mesure', 'tech', 'seance', 'rep', 'leger', 'inedit', 'tuiles', 'traces', 'carres']) V(k).checked = E[k];
+    $$('#act button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === g));
     V('neufDit').textContent = E.inedit && E.tuiles ? "D'abord les nouvelles tuiles puis, à égalité, les chemins inédits. Ta demande passe toujours avant." : E.inedit || E.tuiles ? 'Ta demande passe toujours avant.' : 'Tes anciennes sorties ne changent rien au classement.';
-    $$('[data-si]').forEach(e => e.hidden = e.dataset.si !== E.sport); $$('[data-sv]').forEach(e => e.hidden = e.dataset.sv !== E.velo);
+    $$('[data-si]').forEach(e => e.hidden = !e.dataset.si.split(' ').includes(E.sport)); $$('[data-sv]').forEach(e => e.hidden = e.dataset.sv !== E.velo);
     [V('kmv').min, V('kmv').max] = BORNES[E.velo]; V('kmv').value = deV('km'); $('output[for=kmv]').textContent = deV('km') + ' km'; for (const k of ['dmin', 'dmax']) if (document.activeElement !== V(k + 'v')) V(k + 'v').value = deV(k); V('routev').value = E.routeVtt; $('output[for=routev]').textContent = E.routeVtt + ' %'; V('techv').checked = E.tech;
     $$('#exact button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.v === '0') === !E.rayon)); V('rayon').closest('.g').hidden = !E.rayon; $$('#zone button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === E.zone)); V('minL').hidden = E.zone !== 'voiture'; V('rayL').hidden = !V('minL').hidden;
-    V('seanceDetail').hidden = !E.seance; $('[data-k=seance]').hidden = !E.seance || E.sport === 'velo'; $('[data-k=route]').hidden = E.sport === 'velo' && E.velo === 'route';
+    V('seanceDetail').hidden = !E.seance; $('[data-k=seance]').hidden = !E.seance || E.sport === 'velo' || E.sport === 'rando'; $('[data-k=route]').hidden = E.sport === 'velo' && E.velo === 'route';
     $$('[data-e]').forEach(s => [...s.children].forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === E.exig[s.dataset.e])));
     V('vue').dataset.style = E.style; $$('#styles button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === E.style));
     if (document.activeElement !== V('lieu')) V('lieu').value = E.nom;
@@ -49,12 +53,12 @@
   $$('#zone button').forEach(b => b.onclick = () => change({ zone: b.dataset.v }));
   for (const k in CURS) V(k).oninput = e => change({ [k]: +e.target.value });
   for (const k of NOMBRES) V(k).onchange = e => { const i = e.target, v = parseFloat(i.value.replace(',', '.')); i.blur(); change(isFinite(v) ? { [k]: Math.min(+i.max, Math.max(+i.min, v)) } : {}); };
-  for (const k of ['eco', 'tech', 'seance', 'rep', 'inedit', 'tuiles']) V(k).onchange = e => change({ [k]: e.target.checked });
+  for (const k of ['eco', 'mesure', 'tech', 'seance', 'rep', 'inedit', 'tuiles']) V(k).onchange = e => change({ [k]: e.target.checked });
   $$('#exact button').forEach(b => b.onclick = () => change(b.dataset.v === '0' ? { autour: E.rayon || E.autour, rayon: 0 } : { rayon: E.rayon || E.autour || 3 }));
-  $$('[data-c=sport] button').forEach(b => b.onclick = () => change({ sport: b.dataset.v })); $$('[data-c=velo] button').forEach(b => b.onclick = () => change({ velo: b.dataset.v }));
+  $$('#act button').forEach(b => b.onclick = () => { const v = b.dataset.v; change(v === 'route' || v === 'vtt' ? { sport: 'velo', velo: v } : { sport: v }); });
   V('kmv').oninput = e => change({ [cleV('km')]: +e.target.value }); V('routev').oninput = e => change({ routeVtt: +e.target.value }); V('techv').onchange = e => change({ tech: e.target.checked });
   for (const k of ['dmin', 'dmax']) V(k + 'v').onchange = e => { const i = e.target, v = parseFloat(i.value.replace(',', '.')); i.blur(); change(isFinite(v) ? { [cleV(k)]: Math.min(+i.max, Math.max(+i.min, v)) } : {}); };
-  V('vplat').onchange = e => { const v = parseFloat(e.target.value.replace(',', '.')); e.target.blur(); change(isFinite(v) ? { [E.velo === 'vtt' ? 'vplatVtt' : 'vplatRoute']: Math.min(45, Math.max(8, v)) } : {}); };
+  V('vplat').onchange = e => { const v = parseFloat(e.target.value.replace(',', '.')); e.target.blur(); const g = genre(), [min, max] = BORNEV[g] || []; change(isFinite(v) && min ? { [CLEV[g]]: Math.min(max, Math.max(min, v)) } : {}); };
   // Curseurs : seul le rond répond, et seulement à un geste horizontal. Toucher la barre ou faire défiler la page ne change rien
   let tireC = null;
   for (const c of $$('label input[type=range]')) {
@@ -171,11 +175,11 @@
   function demande() {
     if (E.sport === 'velo') { const vtt = E.velo === 'vtt'; if (deV('dmin') > deV('dmax')) throw 'Le dénivelé minimum dépasse le maximum.'; return { nom: E.nom, sport: 'velo', velo: E.velo, vtt, centre: E.centre, rayon: E.rayon * 1000, km: deV('km'), dplus: [deV('dmin'), deV('dmax')], routeMax: vtt ? E.routeVtt / 100 : 1, nb: 15, inedit: E.inedit, tuiles: E.tuiles, eviterTechnique: vtt && E.tech, exigences: E.exig, graine: 1 + Math.floor(Math.random() * 1e6), seance: null }; }
     if (E.dmin > E.dmax) throw 'Le dénivelé minimum dépasse le maximum.';
-    if (E.seance && (E.lmin >= E.lmax || E.pmin >= E.pmax)) throw 'Longueur et pente des côtes : le minimum doit être plus petit que le maximum.';
-    const kmE = E.ech / E.allure, kmR = E.ret / E.allure;
-    if (E.seance && kmE + kmR + E.nbc * E.lmin / 1000 > E.km) throw `La séance ne tient pas dans ${E.km} km : augmente la distance ou réduis la séance.`;
-    return { nom: E.nom, sport: E.sport, centre: E.centre, rayon: E.rayon * 1000, km: E.km, dplus: [E.dmin, E.dmax], routeMax: E.route / 100, nb: 15, inedit: E.inedit, tuiles: E.tuiles, eviterTechnique: E.sport === 'trail' && E.tech, exigences: E.exig, graine: 1 + Math.floor(Math.random() * 1e6),
-      seance: E.seance ? { echauffement: Math.max(.3, kmE), retour: kmR, nb: Math.round(E.nbc), lmin: E.lmin, lmax: E.lmax, pmin: E.pmin / 100, pmax: E.pmax / 100, repeter: E.rep } : null };
+    const seance = E.seance && E.sport !== 'rando'; if (seance && (E.lmin >= E.lmax || E.pmin >= E.pmax)) throw 'Longueur et pente des côtes : le minimum doit être plus petit que le maximum.';
+    const kmE = E.ech / rythme(E.sport).a, kmR = E.ret / rythme(E.sport).a;
+    if (seance && kmE + kmR + E.nbc * E.lmin / 1000 > E.km) throw `La séance ne tient pas dans ${E.km} km : augmente la distance ou réduis la séance.`;
+    return { nom: E.nom, sport: E.sport, centre: E.centre, rayon: E.rayon * 1000, km: E.km, dplus: [E.dmin, E.dmax], routeMax: E.route / 100, nb: 15, inedit: E.inedit, tuiles: E.tuiles, eviterTechnique: E.sport !== 'course' && E.tech, exigences: E.exig, graine: 1 + Math.floor(Math.random() * 1e6),
+      seance: seance ? { echauffement: Math.max(.3, kmE), retour: kmR, nb: Math.round(E.nbc), lmin: E.lmin, lmax: E.lmax, pmin: E.pmin / 100, pmax: E.pmax / 100, repeter: E.rep } : null };
   }
   let enPlus = null; // recherche de parcours supplémentaires en cours : { part }
   const attendre = o => { V('attente').hidden = !o; };
@@ -187,7 +191,7 @@
     if (scene?.meteo.on) meteo(false);
     couper(); vider(); recherche = null; V('versP').hidden = false; V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=53'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=54'); }
     ouvrier.onerror = () => { if (enPlus) return finPlus('Le calcul a échoué. Réessaie.'); ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return; if (enPlus) return recevoirPlus(data);
@@ -227,8 +231,8 @@
   const nomDe = p => p.titre || `Parcours ${p.n}`;
   const visibles = () => res.filter(p => tous || !p.hors);
   function dessiner() { try { scene?.parcours(visibles()); scene?.choisir(visibles().findIndex(p => p.n === sel)); } catch (e) { console.warn(e); } }
-  const heuresVelo = (km, plus, v) => km / vplat(v) + plus / (v === 'vtt' ? 1000 : 1400), typeVelo = p => p.velo || (E.sport === 'velo' ? E.velo : null);
-  const minutes = p => { const v = typeVelo(p); return Math.round((v ? heuresVelo(p.km, p.plus, v) * 60 : (p.km + p.plus / 100) * E.allure) / 5) * 5; };
+  const heuresVelo = (km, plus, v) => temps(km, plus, v) / 60, typeVelo = p => p.velo || (E.sport === 'velo' ? E.velo : null);
+  const minutes = p => { return Math.round(temps(p.km, p.plus, typeVelo(p) || pied(p)) / 5) * 5; };
   const duree = p => { const m = minutes(p); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); };
   // Temps de route jusqu'au départ, sans trafic (IGN). Une demande à la fois : le service en limite le nombre
   const loinDe = p => p.importe && !p.decale ? 0 : Parcours.dist((p.d.source || p.d).centre, p.pts[0]), enAuto = p => `Départ à ${fr(loinDe(p) / 1000, 1)} km${p.auto?.de === p.pts[0].slice(0, 2).join() ? `, ${p.auto.m} min en voiture` : ''}`;
@@ -383,7 +387,7 @@
   const redessiner = p => { conserver(p); const k = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(k, false); lister(); choisir(k, false); };
   const messageE = (t, ko) => { if (!V('edJeter').hidden && ed?.r) t = 'Abandonner tes modifications ?'; V('edMsg').textContent = t; V('edMsg').classList.toggle('ko', !!ko); };
   function editer(p) {
-    if (ed || enSuivi || !scene?.etat) return; if (scene.meteo.on) meteo(false); const w = new Worker('travailleur.js?v=53'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
+    if (ed || enSuivi || !scene?.etat) return; if (scene.meteo.on) meteo(false); const w = new Worker('travailleur.js?v=54'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
     if (!estGrand()) grand(true); document.body.classList.add('edite'); V('editeur').hidden = false; V('styles').hidden = true; choixE(false); V('aimant').checked = true; aimantE(); plierE(); tracerE(p);
     V('edKm').textContent = fr(p.km, 1); V('edPlus').textContent = fr(p.plus); V('edRoute').textContent = fr(p.route * 100) + ' %'; V('edAvert').hidden = true; V('edRetour').disabled = V('edSuppr').disabled = V('edOui').disabled = true; messageE('Chargement des chemins');
     const panne = m => { if (ed !== moi) return; moi.occupe = true; moi.panne = true; scene.editer(null); messageE(m, true); V('edOui').disabled = V('edRetour').disabled = V('edSuppr').disabled = true; };
@@ -599,7 +603,7 @@
     s.garde = setInterval(() => { if (s.vu && Date.now() - s.vu > 25000 && !document.hidden) messageS('Signal GPS perdu, dernière position affichée.', 'ko'); }, 5000);
   }
   function chiffres(e) {
-    const s = enSuivi; if (s.velo) return chiffresV(e); const part = Math.max(0, e.reste) / s.calcul.L, m = Math.round((e.reste / 1000 + e.plusReste / 100) * E.allure); V('suReste').textContent = fr(e.reste / 1000, 1); V('suPlus').textContent = fr(e.plusReste); s.chiffres = e; const [a, b] = E.infoPied === 'heure' ? [heureA(new Date(Date.now() + m * 6e4)), 'arrivée'] : E.infoPied === 'moy' ? moyenne(s) : [m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'), 'environ']; V('suTemps').textContent = a; V('suI').lastChild.textContent = b; V('suPart').value = 1 - part;
+    const s = enSuivi; if (s.velo) return chiffresV(e); const part = Math.max(0, e.reste) / s.calcul.L, m = Math.round(temps(e.reste / 1000, e.plusReste, pied(s.p))); V('suReste').textContent = fr(e.reste / 1000, 1); V('suPlus').textContent = fr(e.plusReste); s.chiffres = e; const [a, b] = E.infoPied === 'heure' ? [heureA(new Date(Date.now() + m * 6e4)), 'arrivée'] : E.infoPied === 'moy' ? moyenne(s) : [m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'), 'environ']; V('suTemps').textContent = a; V('suI').lastChild.textContent = b; V('suPart').value = 1 - part;
   }
   // À vélo, tant que le parcours n'est pas commencé : tout reste à faire, et le trajet d'approche peut croiser la boucle sans la commencer
   function versDepart(s, e, g) {
@@ -628,7 +632,7 @@
   // ---------- Vélo : calculs à part, pour ne jamais bloquer l'écran ----------
   let ouvV = null, nV = 0; const attV = new Map();
   function calculV(action, a, suivi) {
-    if (!ouvV) { ouvV = new Worker('travailleur.js?v=53'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
+    if (!ouvV) { ouvV = new Worker('travailleur.js?v=54'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
     return new Promise((oui, non) => { attV.set(++nV, { oui, non, suivi }); ouvV.postMessage({ type: 'velo', action, id: nV, a }); });
   }
   const guideOk = (p, v) => p.guide && p.guide.vtt === (v === 'vtt') && !p.guide.incomplet, ll = p => p.pts.map(q => [q[0], q[1]]);
@@ -682,7 +686,7 @@
   // ---------- Suivi à vélo ----------
   // Information au choix : un appui passe à la suivante. En éco à vélo, elle remplace la distance restante, qui fait partie du tour
   const TOURS = { infoVelo: ['heure', 'moy', 'plus'], infoEco: ['km', 'heure', 'moy'], infoPied: ['duree', 'heure', 'moy'] }, cleI = s => !s.velo ? 'infoPied' : ecoVu() ? 'infoEco' : 'infoVelo', heureA = h => h.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  const moyenne = s => { const [a, u] = allureS({ ...s.trace.fait, sport: s.velo ? 'velo' : 'trail' }); return [a, u + ' de moyenne']; };
+  const moyenne = s => { const [a, u] = allureS({ ...s.trace.fait, sport: s.velo ? 'velo' : pied(s.p) }); return [a, u + ' de moyenne']; };
   V('veI').onclick = V('suI').onclick = () => { const s = enSuivi; if (!s) return; const k = cleI(s), l = TOURS[k]; change({ [k]: l[(l.indexOf(E[k]) + 1) % l.length] }); if (s.chiffres) chiffres(s.chiffres); };
   function chiffresV(e) {
     const s = enSuivi, v = s.v == null ? '–' : fr(s.v < .6 ? 0 : s.v * 3.6), d0 = e.hors ? s.d0 ?? e.d : s.d0 ??= e.d || 0, P0 = s.calcul.plus(d0), fait = heuresVelo((e.d - d0) / 1000, s.calcul.plus(e.d) - P0, s.velo); V('veV').textContent = v; V('veR').textContent = fr(e.reste / 1000, 1);
@@ -790,8 +794,8 @@
   }
   // Page « Mes traces » : une liste, puis une fiche par sortie ; la trace s'affiche sur la carte avec la fiche
   const dureeS = m => { const n = Math.round(m.s / 60); return n < 60 ? n + ' min' : `${Math.floor(n / 60)} h ${String(n % 60).padStart(2, '0')}`; }, quandS = (m, long) => { const d = new Date(m.date); return `${d.toLocaleDateString('fr-FR', long ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric', month: 'short' })}, ${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`.replace(/^./, c => c.toUpperCase()); };
-  const allureS = m => m.km < .1 || !m.s ? ['–', m.sport === 'velo' ? 'km/h' : 'min/km'] : m.sport === 'velo' ? [fr(m.km / m.s * 3600, 1), 'km/h'] : (t => [`${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, 'min/km'])(Math.round(m.s / m.km));
-  const nomS = (sport, t = Date.now()) => { const h = new Date(t).getHours(); return `${{ velo: 'Vélo', course: 'Course' }[sport] || 'Trail'} ${h < 5 ? 'de nuit' : h < 12 ? 'du matin' : h < 14 ? 'de midi' : h < 18 ? "de l'après-midi" : 'du soir'}`; };
+  const auKmh = m => m.sport === 'velo' || m.sport === 'rando', allureS = m => m.km < .1 || !m.s ? ['–', auKmh(m) ? 'km/h' : 'min/km'] : auKmh(m) ? [fr(m.km / m.s * 3600, 1), 'km/h'] : (t => [`${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, 'min/km'])(Math.round(m.s / m.km));
+  const nomS = (sport, t = Date.now()) => { const h = new Date(t).getHours(); return `${{ velo: 'Vélo', course: 'Course', rando: 'Randonnée' }[sport] || 'Trail'} ${h < 5 ? 'de nuit' : h < 12 ? 'du matin' : h < 14 ? 'de midi' : h < 18 ? "de l'après-midi" : 'du soir'}`; };
   const cadreS = l => { const b = [180, 90, -180, -90]; l.forEach(q => { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); }); return b; };
   // Dessin de la trace pour la liste, calculé une fois
   function formeS(l) { if (l.length < 2) return ''; const b = cadreS(l), k = Math.cos(b[1] * Math.PI / 180), w = (b[2] - b[0]) * k, h = b[3] - b[1], e = 40 / (Math.max(w, h) || 1), n = Math.min(60, l.length); return Array.from({ length: n }, (_, i) => l[Math.round(i * (l.length - 1) / (n - 1))]).map(q => `${(24 + ((q[0] - b[0]) * k - w / 2) * e).toFixed(1)},${(24 - (q[1] - b[1] - h / 2) * e).toFixed(1)}`).join(' '); }
@@ -893,11 +897,11 @@
   navigator.serviceWorker?.register('sw.js').catch(e => console.warn(e));
 
   // ---------- Historique Statshunters ----------
-  let histo = null, cle = null; try { cle = localStorage.getItem('trail-cle'); } catch { /* stockage refusé */ }
+  let cle = null; try { cle = localStorage.getItem('trail-cle'); } catch { /* stockage refusé */ }
   const etatH = (t, ko) => { V('hEtat').textContent = t; V('hEtat').classList.toggle('ko', !!ko); };
   function peindreH() {
     V('hSans').hidden = !!cle; V('hAvec').hidden = !cle; for (const k of ['traces', 'carres']) V(k).closest('label').hidden = !histo; V('neufs').hidden = !histo;
-    scene?.historique(histo, E.traces, E.carres);
+    scene?.historique(histo, E.traces, E.carres); peindre();
   }
   async function lireH() {
     if (!cle) return peindreH(); const c = cle; etatH('Lecture de ton historique');

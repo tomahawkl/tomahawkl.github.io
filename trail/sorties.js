@@ -49,7 +49,7 @@
   const xml = s => String(s).replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]);
   function gpx(m, l) {
     const seg = []; combler(l).forEach((q, i) => { if (!i || q[5]) seg.push([]); seg[seg.length - 1].push(`<trkpt lat="${q[1]}" lon="${q[0]}">${q[2] == null ? '' : `<ele>${q[2].toFixed(1)}</ele>`}<time>${new Date(q[3]).toISOString()}</time></trkpt>`); });
-    return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Traces trail" xmlns="http://www.topografix.com/GPX/1/1">\n<metadata><name>${xml(m.nom)}</name><time>${new Date(l[0][3]).toISOString()}</time></metadata>\n${(m.notes || []).map(n => `<wpt lat="${n.p[1]}" lon="${n.p[0]}"><time>${new Date(n.t).toISOString()}</time><name>Note vocale ${n.n}</name></wpt>\n`).join('')}<trk><name>${xml(m.nom)}</name><type>${m.sport === 'velo' ? 'cycling' : 'running'}</type>${seg.map(s => `<trkseg>\n${s.join('\n')}\n</trkseg>`).join('')}</trk>\n</gpx>\n`;
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Traces trail" xmlns="http://www.topografix.com/GPX/1/1">\n<metadata><name>${xml(m.nom)}</name><time>${new Date(l[0][3]).toISOString()}</time></metadata>\n${(m.notes || []).map(n => `<wpt lat="${n.p[1]}" lon="${n.p[0]}"><time>${new Date(n.t).toISOString()}</time><name>Note vocale ${n.n}</name></wpt>\n`).join('')}<trk><name>${xml(m.nom)}</name><type>${{ velo: 'cycling', rando: 'hiking' }[m.sport] || 'running'}</type>${seg.map(s => `<trkseg>\n${s.join('\n')}\n</trkseg>`).join('')}</trk>\n</gpx>\n`;
   }
 
   // Fichier d'activité FIT (Garmin). Types : 0 enum, 0x84 uint16, 0x85 sint32, 0x86 uint32, 0x8c uint32z
@@ -59,7 +59,7 @@
     const l = combler(brut), o = [], mot = (v, n) => { v = Math.round(v); for (let i = 0; i < n; i++) o.push(Math.floor(v / 2 ** (8 * i)) & 255); }, defs = {};
     // champs : [numéro, type, valeur]
     const ecrire = (loc, global, champs) => { const cle = global + ':' + champs.map(c => c[0]); if (defs[loc] !== cle) { defs[loc] = cle; o.push(0x40 | loc, 0, 0); mot(global, 2); o.push(champs.length); champs.forEach(([n, t]) => o.push(n, TAILLE[t], t)); } o.push(loc); champs.forEach(([, t, v]) => mot(v == null || !isFinite(v) ? VIDE[t] : v < 0 ? v + 2 ** 32 : v, TAILLE[t])); };
-    const T = ms => Math.floor(ms / 1000) - 631065600, demi = d => Math.round(d * 2 ** 31 / 180), a = l[0], z = l[l.length - 1], b = bilan(l), [sp, ss] = m.sport === 'velo' ? [2, m.vtt ? 8 : 7] : [1, m.sport === 'trail' ? 3 : 2], total = (z[3] - a[3]) / 1000;
+    const T = ms => Math.floor(ms / 1000) - 631065600, demi = d => Math.round(d * 2 ** 31 / 180), a = l[0], z = l[l.length - 1], b = bilan(l), [sp, ss] = m.sport === 'velo' ? [2, m.vtt ? 8 : 7] : m.sport === 'rando' ? [17, 0] : [1, m.sport === 'trail' ? 3 : 2], total = (z[3] - a[3]) / 1000;
     ecrire(0, 0, [[0, 0, 4], [1, 0x84, 255], [2, 0x84, 0], [3, 0x8c, T(a[3])], [4, 0x86, T(a[3])]]);
     const minuteur = (t, o) => ecrire(1, 21, [[253, 0x86, T(t)], [0, 0, 0], [1, 0, o ? 0 : 4]]); minuteur(a[3], true); let d = 0;
     l.forEach((q, i) => { const p = l[i - 1]; let v = q[4]; if (p) { if (q[5]) { minuteur(p[3], false); minuteur(q[3], true); } else { const e = dist(p, q); d += e; v ??= e / ((q[3] - p[3]) / 1000 || 1); } } ecrire(2, 20, [[253, 0x86, T(q[3])], [0, 0x85, demi(q[1])], [1, 0x85, demi(q[0])], [2, 0x84, q[2] == null ? null : (q[2] + 500) * 5], [5, 0x86, d * 100], [6, 0x84, v == null ? null : Math.min(65, v) * 1000]]); });
