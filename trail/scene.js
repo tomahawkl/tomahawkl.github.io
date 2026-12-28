@@ -287,6 +287,8 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
     finViser: () => { if (!vise) return; vise = null; carte.stop(); fondVise(); occuper('Chargement de la carte'); tracer(); montrerPin(); if (R[sel]) boule.addTo(carte); if (avant) aller(avant); libre = false; },
     // Suivi en direct. Décor figé pendant ce temps : moins de batterie
     // Mode économie : la carte n'est plus dessinée du tout
+    // Pixels par mètre du suivi, d'après le zoom choisi sur la carte : la vue éco garde le même recul
+    echelle: () => suivi?.p ? 512 * 2 ** zoomDe(suivi.large, suivi.p[1]) / (40075016.7 * Math.cos(suivi.p[1] * RAD)) : null,
     dormir: o => { if (!suivi || !!suivi.dort === o) return; suivi.dort = o; if (o) carte.stop(); else { libre = false; surSuivi(true); centrer(); } },
     sortie: o => { sortie = o; montrerPin(); montrerHist(); montrerIso(); },
     // Zone accessible en voiture : anneaux, ou rien
@@ -370,7 +372,7 @@ function creerMeteo(carte, { sombre, calme, dire, libre, panne }) {
     try {
       // D'abord la carte et les calculs en cours, ensuite seulement la météo
       while (!libre() || carte.isMoving() || !carte.areTilesLoaded()) { await new Promise(r => setTimeout(r, 300)); if (moi !== tour || !on) return; }
-      if (!self.Meteo) await new Promise((oui, non) => { const e = document.createElement('script'); e.src = 'meteo.js?v=58'; e.onload = oui; e.onerror = () => { e.remove(); non(new Error('reseau')); }; document.head.append(e); }); if (moi !== tour || !on) return;
+      if (!self.Meteo) await new Promise((oui, non) => { const e = document.createElement('script'); e.src = 'meteo.js?v=59'; e.onload = oui; e.onerror = () => { e.remove(); non(new Error('reseau')); }; document.head.append(e); }); if (moi !== tour || !on) return;
       const r = await Meteo.charger([co.lng, co.lat], z, modele, ctrl.signal, g); if (moi !== tour || !on) return; if (!g) { h = cible = Math.max(0, Math.min(r.n - 1, (Date.now() - r.h0) / 36e5)); } else if (g.h0 !== r.h0) { const e = (g.h0 - r.h0) / 36e5; h += e; cible += e; } h = Math.max(0, Math.min(r.n - 1, h)); cible = Math.max(0, Math.min(r.n - 1, cible)); g = r; calcul = 0; dire({ etat: 'ok', n: r.n, h0: r.h0, h: cible, modele }); carte.triggerRepaint(); } catch (e) { if (moi === tour && on) { if (g) modele = g.m; /* le ciel affiché reste celui de l'ancien modèle, le bouton aussi */ dire({ etat: e.message, modele }); } } finally { if (moi === tour) attendu = ''; }
   }
   carte.on('moveend', () => { clearTimeout(attente); if (on) attente = setTimeout(verifier, 450); });

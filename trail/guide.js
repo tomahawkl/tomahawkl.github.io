@@ -116,7 +116,7 @@
   }
 
   // ---------- Rejoindre le parcours : au plus court, un demi-tour comptant comme 500 m de plus ----------
-  const DEMI = 500, LOIN = 5400, MAXI = 40000;
+  const LOIN = 5400, MAXI = 40000;
   // Loin du parcours : d'abord un itinéraire approché par les routes qui relient les villages, puis toutes les rues, mais seulement le long de cet itinéraire
   async function couloir(p, vers, gros) {
     const B = root.Boucles, l = P.dist(p, vers); if (l > MAXI) throw new Error('trop'); const c = [(p[0] + vers[0]) / 2, (p[1] + vers[1]) / 2], { r, rate } = await charger(B.tuiles(c, l / 2 + 4000), gros); if (!r.length) throw new Error('reseau');
@@ -133,19 +133,21 @@
     const tu = new Map(), cases = new Set(); for (const q of G) { for (const t of P.tuiles(ll(q), M2)) tu.set(t.cle, t); const a = Math.floor(q[0] / M2), b = Math.floor(q[1] / M2); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) cases.add((a + i) * 1e5 + b + j); }
     return { tuiles: [...tu.values()], dans: q => { const c = xy(q); return cases.has(Math.floor(c[0] / M2) * 1e5 + Math.floor(c[1] / M2)); } };
   }
-  async function rejoindre({ p, marche = null, d = 0, ecart = 100, parti = true, pts, vtt = false }, lire, gros) {
-    const { xy, ll } = plan(pts[0]), R = ligne(pts.map(xy)), q = xy(p), rayon = Math.min(9000, Math.max(1500, ecart * 1.5 + 900)), cl = ecart > LOIN && gros ? await couloir(p, ll(R.en(parti ? d : 0)), gros) : null, { r, rate } = await charger(cl ? cl.tuiles : P.tuiles(p, rayon), lire); if (!r.length || cl && rate) throw new Error('reseau');
+  // pied : sens uniques ignorés, chemins et sentiers comme les rues, demi-tour presque gratuit, reprise jamais loin devant
+  async function rejoindre({ p, marche = null, d = 0, ecart = 100, parti = true, pts, vtt = false, pied = false }, lire, gros) {
+    if (pied && ecart > 5000) throw new Error('trop'); const DEMI = pied ? 40 : 500; if (pied) vtt = true;
+    const { xy, ll } = plan(pts[0]), R = ligne(pts.map(xy)), q = xy(p), rayon = Math.min(9000, pied ? Math.max(800, ecart * 1.5 + 600) : Math.max(1500, ecart * 1.5 + 900)), cl = ecart > LOIN && gros ? await couloir(p, ll(R.en(parti ? d : 0)), gros) : null, { r, rate } = await charger(cl ? cl.tuiles : P.tuiles(p, rayon), lire); if (!r.length || cl && rate) throw new Error('reseau');
     const g = reseau(r.flat().filter(f => f[6] < 2 && f[8].some(cl ? cl.dans : c => { const x = xy(c); return Math.abs(x[0] - q[0]) < rayon + 1500 && Math.abs(x[1] - q[1]) < rayon + 1500; })), xy);
-    const cout = E => E.l * (vtt ? [1, 1, 1.25][E.ty] * (E.non ? 5 : 1) : [25, 7, 1][E.ty]) * (E.rap ? 1.6 : 1), permis = (e, n) => vtt && g.E[e].ty < ROUTE || sortDe(g, e, n);
+    const cout = E => pied ? E.l * (E.rap ? 1.8 : 1) : E.l * (vtt ? [1, 1, 1.25][E.ty] * (E.non ? 5 : 1) : [25, 7, 1][E.ty]) * (E.rap ? 1.6 : 1), permis = (e, n) => pied || vtt && g.E[e].ty < ROUTE || sortDe(g, e, n);
     // Tronçon sous les roues : le plus proche, dans l'axe de la marche
     let dep = null; g.E.forEach((E, e) => { const [m, s] = E.li.proche(q); if (m > 150) return; const h = dir(E.li.en(s - 6), E.li.en(s + 6)), k = m + (marche == null ? 0 : 25 * (1 - Math.abs(Math.cos(tourne(h, marche) * RAD)))) + (E.ty < ROUTE && !vtt ? 20 : 0); if (!dep || k < dep.k) dep = { k, e, s, h }; }); if (!dep) throw new Error('loin');
     const D = new Map(), O = new Map(), F = [], E0 = g.E[dep.e], av = marche == null ? 0 : Math.abs(tourne(dep.h, marche)) < 90 ? 1 : -1, poser = (n, c, o) => { if (c < (D.get(n) ?? Infinity)) { D.set(n, c); O.set(n, o); F.push([c, n]); } };
-    for (const di of [1, -1]) { const n = di > 0 ? E0.b : E0.a, l = di > 0 ? E0.l - dep.s : dep.s, contre = E0.ty === ROUTE && E0.sens && E0.sens !== di; if (contre && av && av !== di) continue; poser(n, l * cout(E0) / E0.l + (av && av !== di ? DEMI : 0) + (contre ? 1000 : 0), { e: dep.e, dir: di, de: -1 }); }
+    for (const di of [1, -1]) { const n = di > 0 ? E0.b : E0.a, l = di > 0 ? E0.l - dep.s : dep.s, contre = !pied && E0.ty === ROUTE && E0.sens && E0.sens !== di; if (contre && av && av !== di) continue; poser(n, l * cout(E0) / E0.l + (av && av !== di ? DEMI : 0) + (contre ? 1000 : 0), { e: dep.e, dir: di, de: -1 }); }
     // Où reprendre : pas trop loin devant, pour ne pas sauter une partie du parcours, ni sur une autre branche de la boucle
-    const but = new Map(), viser = (a, b) => g.pos.forEach((c, n) => { const [m, x] = R.proche(c, a, b); if (m < 15 && x >= a - 1 && x <= b + 1) but.set(n, x); }); viser(...(parti ? [d - 400, d + Math.max(3000, ecart * 3)] : [0, 1500])); if (!but.size) viser(d, R.L); if (!but.size) viser(0, R.L);
+    const but = new Map(), viser = (a, b) => g.pos.forEach((c, n) => { const [m, x] = R.proche(c, a, b); if (m < 15 && x >= a - 1 && x <= b + 1) but.set(n, x); }); viser(...(parti ? [d - 400, d + Math.max(pied ? 800 : 3000, ecart * 3)] : [0, 1500])); if (!but.size) viser(d, R.L); if (!but.size) viser(0, R.L);
     let fin = null; const fait = new Set(); while (F.length) {
       let i = 0; for (let k = 1; k < F.length; k++) if (F[k][0] < F[i][0]) i = k; const [c, n] = F[i]; F[i] = F[F.length - 1]; F.pop(); if (fait.has(n)) continue; fait.add(n); if (fin && c >= fin.c) break; const o = O.get(n);
-      if (but.has(n)) { const x = but.get(n), E = g.E[o.e], arr = dir(E.li.en(o.dir > 0 ? E.l - 15 : 15), g.pos[n]), suite = dir(R.en(x), R.en(x + 20)), k = c + (parti ? Math.max(0, d - x) : 0) + (Math.abs(tourne(arr, suite)) > 150 ? DEMI : 0); if (!fin || k < fin.c) fin = { c: k, n, x, t: tourne(arr, suite) }; }
+      if (but.has(n)) { const x = but.get(n), E = g.E[o.e], arr = dir(E.li.en(o.dir > 0 ? E.l - 15 : 15), g.pos[n]), suite = dir(R.en(x), R.en(x + 20)), k = c + (parti ? Math.max(0, d - x) + (pied ? .2 * Math.max(0, x - d) : 0) : 0) + (Math.abs(tourne(arr, suite)) > 150 ? DEMI : 0); if (!fin || k < fin.c) fin = { c: k, n, x, t: tourne(arr, suite) }; }
       for (const e of g.adj[n]) { if (e === o.e || e === dep.e || !permis(e, n)) continue; const E = g.E[e]; poser(E.a === n ? E.b : E.a, c + cout(E), { e, dir: E.a === n ? 1 : -1, de: n }); }
     }
     if (!fin) throw new Error('aucun'); const et = []; for (let n = fin.n; n !== -1;) { const o = O.get(n); et.unshift({ e: o.e, dir: o.dir }); n = o.de; }

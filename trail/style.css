@@ -342,7 +342,7 @@ body:not(.grand)[data-p='2'] #vol{visibility:visible}
 .eco.velo #ligne{height:calc(100% - var(--tete,120px) - 202px)}
 .eco #vue{background:#000}
 .eco #carte{visibility:hidden}
-.eco .outils button:not(#nord),.verrou #calques,.eco #styles,.eco #etatCarte,.eco #src,.eco #suivi .alertes,.eco #suMsg,.eco #suPart,.eco #suCentre{display:none}
+.eco .outils button:not(#nord,#dessus),.verrou #calques,.eco #styles,.eco #etatCarte,.eco #src,.eco #suivi .alertes,.eco #suMsg,.eco #suPart,.eco #suCentre{display:none}
 .eco #vb,.eco #vb.bleu,.eco #vb.ko{background:#000;box-shadow:none;border-radius:0}
 .eco #vb.pres .vl{color:#ffe500}
 .eco #vb.bleu .vl{color:#5cc4ff}
@@ -506,4 +506,5 @@ body.grand #meteo:has(~#fiche[hidden]){bottom:calc(16px + env(safe-area-inset-bo
 .suivi #suivi .deux #suJeu .i,.suivi #suivi .deux .alertes .i,.suivi #suivi .deux #suMic .i{width:28px;height:28px}
 .eco .outils{top:calc(var(--tete,120px) + 12px)!important;background:#000;border:1.5px solid #8a8a8a;color:#fff;z-index:1}
 .suivi #suivi .deux #suEco{flex:1 0 60px}
+.eco #suivi .deux #suStop{min-width:96px}
 .verrou #suivi .deux>*{min-height:74px;font-size:17px;flex:1}

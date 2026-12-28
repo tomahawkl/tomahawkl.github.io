@@ -38,7 +38,7 @@ public class Accueil extends Activity implements Suivi.Ecoute {
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
-    IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF); f.addAction(Intent.ACTION_USER_PRESENT); registerReceiver(ecranEteint, f);
+    IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF); f.addAction(Intent.ACTION_USER_PRESENT); f.addAction(Intent.ACTION_SCREEN_ON); registerReceiver(ecranEteint, f);
     lireGpx(getIntent());
     // Nouveau circuit du bouton retour : ignoré tant qu'Android garde l'ancien, prêt le jour où il l'abandonne
     if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::reculer);
@@ -47,10 +47,19 @@ public class Accueil extends Activity implements Suivi.Ecoute {
 
   // Pendant le suivi, l'appli reste visible par-dessus l'écran verrouillé. La page passe en vue éco dès l'extinction, pour être prête au réveil.
   private boolean surVerrou;
-  private final BroadcastReceiver ecranEteint = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { boolean o = Intent.ACTION_SCREEN_OFF.equals(i.getAction()); if (o && surVerrou && !devant) revenir(); verrou(o); } };
+  private final BroadcastReceiver ecranEteint = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) {
+    boolean o = Intent.ACTION_SCREEN_OFF.equals(i.getAction()), allume = Intent.ACTION_SCREEN_ON.equals(i.getAction());
+    if (o && surVerrou && !devant) revenir();
+    // Android rate parfois le retour demandé à l'extinction : vérifié deux fois à l'allumage, sans jamais passer devant un appel
+    if (allume) { for (int d : new int[] {250, 1100}) attente.postDelayed(() -> { if (surVerrou && !visible && verrouille() && getSystemService(android.media.AudioManager.class).getMode() == android.media.AudioManager.MODE_NORMAL) revenir(); }, d); return; }
+    verrou(o);
+  } };
+  private final android.os.Handler attente = new android.os.Handler(android.os.Looper.getMainLooper());
+  private boolean visible;
   private boolean verrouille() { return getSystemService(KeyguardManager.class).isKeyguardLocked(); }
   private void verrou(boolean o) { if (surVerrou || !o) js("self.__verrou&&__verrou(" + (o ? 1 : 0) + ")", null); }
-  @Override protected void onResume() { super.onResume(); devant = true; getSystemService(android.app.NotificationManager.class).cancel(2); verrou(verrouille()); }
+  @Override protected void onResume() { super.onResume(); devant = visible = true; getSystemService(android.app.NotificationManager.class).cancel(2); verrou(verrouille()); }
+  @Override protected void onPause() { super.onPause(); visible = false; }
   @Override protected void onStop() { super.onStop(); if (getSystemService(android.os.PowerManager.class).isInteractive()) devant = false; }
 
   // Sortie en cours et une autre appli à l'écran : au verrouillage, l'appli repasse devant, pour que le prochain appui montre la vue éco.
