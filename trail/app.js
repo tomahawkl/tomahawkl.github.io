@@ -209,7 +209,7 @@
     if (scene?.meteo.on) meteo(false);
     couper(); vider(); recherche = null; V('versP').hidden = false; V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=60'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=61'); }
     ouvrier.onerror = () => { if (enPlus) return finPlus('Le calcul a échoué. Réessaie.'); ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return; if (enPlus) return recevoirPlus(data);
@@ -405,7 +405,7 @@
   const redessiner = p => { conserver(p); const k = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(k, false); lister(); choisir(k, false); };
   const messageE = (t, ko) => { if (!V('edJeter').hidden && ed?.r) t = 'Abandonner tes modifications ?'; V('edMsg').textContent = t; V('edMsg').classList.toggle('ko', !!ko); };
   function editer(p) {
-    if (ed || enSuivi || !scene?.etat) return; if (scene.meteo.on) meteo(false); const w = new Worker('travailleur.js?v=60'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
+    if (ed || enSuivi || !scene?.etat) return; if (scene.meteo.on) meteo(false); const w = new Worker('travailleur.js?v=61'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
     if (!estGrand()) grand(true); document.body.classList.add('edite'); V('editeur').hidden = false; V('styles').hidden = true; choixE(false); V('aimant').checked = true; aimantE(); plierE(); tracerE(p);
     V('edKm').textContent = fr(p.km, 1); V('edPlus').textContent = fr(p.plus); V('edRoute').textContent = fr(p.route * 100) + ' %'; V('edAvert').hidden = true; V('edRetour').disabled = V('edSuppr').disabled = V('edOui').disabled = true; messageE('Chargement des chemins');
     const panne = m => { if (ed !== moi) return; moi.occupe = true; moi.panne = true; scene.editer(null); messageE(m, true); V('edOui').disabled = V('edRetour').disabled = V('edSuppr').disabled = true; };
@@ -627,7 +627,7 @@
   const messageS = (t, c = '') => { if (enSuivi?.marche === 'pause') { t = "En pause : rien n'est enregistré"; c = ''; } if (V('suMsg').textContent !== t) V('suMsg').textContent = t; V('suivi').dataset.e = c; if (enSuivi && (enSuivi.velo || ecoVu())) tete({ msg: t, c }); };
   function suivre(p, d, t, type = typeVelo(p), suite) {
     if (enSuivi || ed || !scene?.etat) return; if (scene.meteo.on) meteo(false); cacherS(); proposer(null); demanderArret(false); const s = enSuivi = { p, velo: type, calcul: Suivi.creer(p.pts, p.plus, type ? { velo: true, virages: guideOk(p, type) ? p.guide.virages : undefined } : {}), hors: false, note: 0, vu: 0, dits: new Map(), marche: d || suite ? 'oui' : 'attente', trace: Sorties.enregistreur({ v: 2, prevu: +p.km.toFixed(1), nom: p.titre && !/, \d+,\d km$/.test(p.titre) ? p.titre : nomS(type ? 'velo' : p.d?.sport || E.sport), sport: type ? 'velo' : p.d?.sport || E.sport, vtt: type === 'vtt' }, suite) }; peindreSorties(); if (d) { s.calcul.reprendre(d, t); s.d = d; }
-    if (!estGrand()) grand(true); document.body.classList.add('suivi'); document.body.classList.toggle('velo', !!type); V('suivi').hidden = false; V('suRej').hidden = V('suAuto').hidden = true; if (type) preparerVelo(s); V('styles').hidden = true; V('dessus').setAttribute('aria-pressed', false); V('suCentre').hidden = true;
+    if (!estGrand()) grand(true); document.body.classList.add('suivi'); document.body.classList.toggle('velo', !!type); V('suivi').hidden = false; V('suRej').hidden = V('suNon').hidden = V('suAuto').hidden = true; if (type) preparerVelo(s); V('styles').hidden = true; V('dessus').setAttribute('aria-pressed', false); V('suCentre').hidden = true;
     chiffres({ reste: s.calcul.L - (d || 0), plusReste: p.plus - s.calcul.plus(d || 0), d: d || 0 }); messageS('Recherche de ta position'); scene.suivre(true, type ? 650 : 900); if (!type) calculV('avance', { pts: ll(p), pied: true }).catch(() => {}); natif?.verrou?.(true); mettreEco(); veiller(); boutonJeu(); if (s.marche === 'oui') retenir(s, d);
     if (natif) natif.suivre(`${fr(p.km, 1)} km, ${fr(p.plus)} m D+`); else s.id = navigator.geolocation.watchPosition(g => recevoir(s, g), e => { if (enSuivi === s) messageS(e.code === 1 ? "Position refusée : autorise-la pour ce site dans le navigateur." : 'Signal GPS perdu, nouvel essai en cours.', 'ko'); }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
     s.garde = setInterval(() => { if (s.vu && Date.now() - s.vu > 25000 && !document.hidden) messageS('Signal GPS perdu, dernière position affichée.', 'ko'); }, 5000);
@@ -659,14 +659,14 @@
     if (enSuivi !== s) return; const c = g.coords; let e = s.calcul.avancer({ p: [c.longitude, c.latitude], precision: c.accuracy, t: g.timestamp, cap: c.heading, vitesse: c.speed }); s.vu = Date.now(); if (s.velo && !s.parti) e = versDepart(s, e, g);
     e = terminer(s, e); rappeler(s, e, [c.longitude, c.latitude]); if (s.marche === 'oui') s.trace.ajouter([c.longitude, c.latitude], e.hors || e.flou || s.termine ? null : s.calcul.alt(e.d), g.timestamp, c.speed, c.accuracy); s.dernier = { ...e, p: [c.longitude, c.latitude], a: null }; poserSur(s, e, c.accuracy); tracerFait(s); if (!document.hidden) situer(s); if (!e.hors) chiffres(e);
     s.hors = e.hors; s.d = e.d; s.fini = e.fini; if (!e.hors && e.d > 40) s.parti = true; if (s.velo) { recevoirV(s, e, c, g.timestamp); return noter(s, e); }
-    // À pied, le chemin du retour se calcule seul, quelques secondes après l'écart
-    if (!e.flou) { if (!e.hors) { s.horsT = s.essais = s.retApres = 0; s.retour = ''; } else s.horsT ||= g.timestamp; }
-    avancerRetour(s, e, c, g.timestamp); if (e.hors && !e.flou && s.parti && !s.rejoint && !s.cherche && s.marche !== 'pause' && g.timestamp - s.horsT > 4000 && Date.now() > (s.retApres || 0)) rejoindre();
+    // Hors du parcours, le retour est proposé par un bouton : rien n'est calculé sans accord
+    if (!e.flou && !e.hors) { s.essais = 0; s.retour = ''; }
+    avancerRetour(s, e, c, g.timestamp);
     const j = s.rejoint; if (j && !e.flou) chiffres({ ...e, reste: Math.min(s.calcul.L, s.calcul.L - j.d + j.e.reste), plusReste: Math.max(0, s.calcul.plus(s.calcul.L) - s.calcul.plus(j.d)) });
     const cum = (s.p.relief ||= relief(s.p)).cum; guider(s, e, cum); const ici = s.p.blocs.find(b => b.nom === 'cote' && e.d >= cum[b.debut] && e.d < cum[b.fin]), suite = s.p.blocs.find(b => b.nom === 'cote' && cum[b.debut] > e.d && cum[b.debut] - e.d < 500), nom = s.p.inverse ? 'Descente' : 'Côte';
     if (e.flou) messageS(`GPS imprécis, à ${Math.round(e.precision)} m près`, 'ko');
     else if (e.hors && j) { const v = j.virages.find(v => v.d > j.e.d - 4), r = v ? m10(Math.max(10, v.d - j.e.d)) : ''; messageS(dosAu(j, e) ? `Fais demi-tour, parcours rejoint dans ${m10(Math.max(10, j.e.reste))}` : !v || v.rejoint ? `Parcours rejoint dans ${m10(Math.max(10, j.e.reste))}` : `${maj(v.quoi)} dans ${r}, parcours rejoint dans ${m10(Math.max(10, j.e.reste))}`); }
-    else if (e.hors) messageS(s.parti ? `Tu t'écartes : parcours à ${m10(e.ecart)}${e.cote ? ', sur ta ' + e.cote : ''}` : `Parcours à ${m10(e.ecart)} de toi à vol d'oiseau`, 'ko');
+    else if (e.hors) messageS(s.retour ? `${s.retour}. Parcours à ${m10(e.ecart)}` : s.parti ? `Tu t'écartes : parcours à ${m10(e.ecart)}${e.cote ? ', sur ta ' + e.cote : ''}` : `Parcours à ${m10(e.ecart)} de toi à vol d'oiseau`, 'ko');
     else if (e.fini) messageS(texteFin(s), 'ok'); else if (e.envers) messageS('Tu vas à contresens du parcours', 'ko');
     else if (e.virage) messageS(`${e.virage.quoi.replace(/^./, c => c.toUpperCase())} dans ${m10(Math.max(10, e.virage.d - e.d))}`); else if (ici) messageS(`${nom} : encore ${m10(cum[ici.fin] - e.d)}`); else if (suite) messageS(`${nom} dans ${m10(cum[suite.debut] - e.d)} : ${m10(suite.l)} à ${fr(suite.p * 100)} %`); else messageS('Sur le parcours', 'ok');
     boutonsRetour(s, s.dernier); if (ecoVu()) { tete({ e: s.dernier }); tracerEco(); } noter(s, e);
@@ -693,7 +693,7 @@
   // ---------- Vélo : calculs à part, pour ne jamais bloquer l'écran ----------
   let ouvV = null, nV = 0; const attV = new Map();
   function calculV(action, a, suivi) {
-    if (!ouvV) { ouvV = new Worker('travailleur.js?v=60'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
+    if (!ouvV) { ouvV = new Worker('travailleur.js?v=61'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
     return new Promise((oui, non) => { attV.set(++nV, { oui, non, suivi }); ouvV.postMessage({ type: 'velo', action, id: nV, a }); });
   }
   const guideOk = (p, v) => p.guide && p.guide.vtt === (v === 'vtt') && !p.guide.incomplet, ll = p => p.pts.map(q => [q[0], q[1]]);
@@ -744,7 +744,8 @@
     boutonsRetour(s, e);
   }
   function boutonsRetour(s, e) {
-    const rej = !!(e?.hors && !e.flou && !s.rejoint && (s.velo || (e.ecart <= 5000 && (!s.parti || s.retour)))), b = V('suRej'); if (b.hidden === rej) b.hidden = !rej; if (rej) { b.disabled = !!s.cherche; const t = s.cherche ? 'Calcul du retour' : s.parti ? 'Rejoindre le parcours' : 'Me guider vers le départ'; if (b.textContent !== t) b.textContent = t; }
+    const x = V('suNon'), non = !!(s.rejoint && !s.velo && !verrou); if (x.hidden === non) x.hidden = !non;
+    const rej = !!(e?.hors && !e.flou && !s.rejoint && (s.velo || e.ecart <= 5000)), b = V('suRej'); if (b.hidden === rej) b.hidden = !rej; if (rej) { b.disabled = !!s.cherche; const t = s.cherche ? 'Calcul du retour' : s.parti ? 'Rejoindre le parcours' : 'Me guider vers le départ'; if (b.textContent !== t) b.textContent = t; }
     const va = !!(e?.hors && !e.flou && !s.rejoint && !s.cherche && !s.parti && e.ecart > 1000), A = V('suAuto'); if (A.hidden === va) A.hidden = !va; if (va) { const u = maps(s.p); if (A.href !== u) A.href = u; }
     if (!s.arret) { const t = s.rejoint && s.velo ? 'Annuler' : s.termine ? 'Terminer' : 'Arrêter'; if (V('suStop').textContent !== t) V('suStop').textContent = t; }
   }
@@ -783,7 +784,7 @@
     if (s.retour) s.retour = ''; if (s.dits.delete('hors')) annoncer('De retour sur le parcours.', 'ok'); if (e.fini) return dire('fini', 'Arrivée. Parcours terminé.', 'fin'); if (e.envers) return dire('envers', 'Tu roules à contresens du parcours.', 'alerte', 60000); s.dits.delete('envers');
     annoncesV(s, e, s.calcul.virages, s.dits);
   }
-  // Retour au parcours, au plus court ; recalculé tout seul si on s'en écarte encore
+  // Retour au parcours, au plus court, sur demande ; une fois accepté, recalculé tout seul si on s'en écarte encore
   async function rejoindre() {
     const s = enSuivi, e = s?.dernier; if (!e || s.cherche || s.rejoint) return; s.cherche = true; s.retour = ''; if (s.velo || ecoVu()) tete({ e }); else boutonsRetour(s, e);
     try {
@@ -793,11 +794,12 @@
         const v = r.virages[0], pres = v.d <= 75 && !v.rejoint; if (Date.now() - (s.retDit || 0) > 45000) { s.retDit = Date.now(); if (pres) s.rejoint.dits.set('v0', 1); annoncer(`${r.demi ? 'Fais demi-tour. ' : ''}${s.parti ? 'Retour au parcours' : 'Départ du parcours'} dans ${mots(r.l)}${pres && v.d > 20 ? `, ${v.quoi} dans ${mots(v.d)}` : ''}.`, r.demi ? 'alerte' : 'ok'); } return boutonsRetour(s, s.dernier), ecoVu() && (tete({ e: s.dernier }), tracerEco(true));
       }
       s.rejoint.dits.set('v' + r.virages[0].d, 1); annoncer(`${r.demi ? 'Fais demi-tour. ' : ''}${s.parti ? 'Retour au parcours' : 'Départ du parcours'} dans ${mots(r.l)}.`, r.demi ? 'alerte' : 'ok');
-    } catch (x) { if (enSuivi !== s) return; s.cherche = false; s.retApres = Date.now() + 20000; s.retour = { reseau: 'Pas de réseau pour calculer le retour', loin: 'Aucune route tout près de toi', trop: s.velo ? 'Trop loin pour un guidage à vélo : 40 km au plus' : 'Trop loin pour un guidage à pied : 5 km au plus' }[x.message] || 'Aucun retour trouvé : suis la direction indiquée'; }
+    } catch (x) { if (enSuivi !== s) return; s.cherche = false; s.retour = { reseau: 'Pas de réseau pour calculer le retour', loin: 'Aucune route tout près de toi', trop: s.velo ? 'Trop loin pour un guidage à vélo : 40 km au plus' : 'Trop loin pour un guidage à pied : 5 km au plus' }[x.message] || 'Aucun retour trouvé : suis la direction indiquée'; }
     if (s.velo || ecoVu()) tete({ e: s.dernier }); else boutonsRetour(s, s.dernier); tracerEco(true);
   }
   function finRetour(s) { s.rejoint = null; scene.detour(null); }
   V('suRej').onclick = rejoindre;
+  V('suNon').onclick = () => { const s = enSuivi; if (!s?.rejoint) return; finRetour(s); s.dits.set('hors', Date.now()); messageS(`Parcours à ${m10(s.dernier.ecart)}`, 'ko'); if (ecoVu()) tete({ e: s.dernier }); else boutonsRetour(s, s.dernier); tracerEco(true); };
   // Le trajet en voiture ne doit pas entrer dans la trace de la sortie
   V('suAuto').onclick = () => setTimeout(arreter, 300);
 
@@ -816,10 +818,10 @@
   function tracerEco(force) {
     const s = enSuivi, e = s?.dernier; if (!e || !ecoVu() || document.hidden) return; const cv = V('ligne'), C = s.calcul, q = C.xy(e.a || e.p), route = e.hors || e.fini ? e.marche ?? 0 : C.cap(e.d), cap = s.nordE ? 0 : route, av = tracerEco.av; if (!force && av && av.r === !!s.rejoint && Math.hypot(q[0] - av.q[0], q[1] - av.q[1]) < 3 && Math.abs(((cap - av.cap) % 360 + 540) % 360 - 180) < 5) return; tracerEco.av = { q, cap, r: !!s.rejoint };
     $('#nord svg').style.transform = `rotate(${-cap}deg)`; const w = cv.clientWidth, h = cv.clientHeight, x = Math.min(2, devicePixelRatio); if (!w || !h) return; if (cv.width !== Math.round(w * x) || cv.height !== Math.round(h * x)) { cv.width = Math.round(w * x); cv.height = Math.round(h * x); } const g = cv.getContext('2d'); g.setTransform(x, 0, 0, x, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
-    // Même recul que la carte, élargi seulement s'il faut voir le parcours quitté
-    const k = Math.min(scene.echelle?.() || h / (s.velo ? 420 : 260), e.hors ? h / Math.min(4000, e.ecart * 2.8) : 9), pente = E.eco3d ? Math.SQRT1_2 : 0, long = h / k * (pente ? 2.2 : 1), pas = Math.max(6, 4 / k), a = cap * Math.PI / 180, F = h * 1.5;
+    // Toujours le recul de la carte, même hors du parcours
+    const k = scene.echelle?.() || h / (s.velo ? 420 : 260), pente = E.eco3d ? Math.SQRT1_2 : 0, long = h / k * (pente ? 2.2 : 1), pas = Math.max(6, 4 / (tracerEco.k = k)), a = cap * Math.PI / 180, F = h * 1.5;
     // En 3D, caméra penchée de 45° derrière la position ; la 3e valeur est la taille apparente
-    const X = p => { const dx = p[0] - q[0], dy = p[1] - q[1], u = (dx * Math.cos(a) - dy * Math.sin(a)) * k, v = (dx * Math.sin(a) + dy * Math.cos(a)) * k, f = pente ? F / Math.max(F * .3, F + v * pente) : 1; return [w / 2 + u * f, h * (e.hors || s.nordE ? .52 : .74) - v * f * (pente ? pente : 1), f]; };
+    const X = p => { const dx = p[0] - q[0], dy = p[1] - q[1], u = (dx * Math.cos(a) - dy * Math.sin(a)) * k, v = (dx * Math.sin(a) + dy * Math.cos(a)) * k, f = pente ? F / Math.max(F * .3, F + v * pente) : 1; return [w / 2 + u * f, h * (s.nordE || e.hors && !s.rejoint ? .52 : .74) - v * f * (pente ? pente : 1), f]; };
     const trait = (l, c, e, tirets) => { g.strokeStyle = c; if (pente && !tirets) { for (let i = 1; i < l.length; i++) { g.lineWidth = e * Math.min(1.6, (l[i][2] + l[i - 1][2]) / 2); g.beginPath(); g.moveTo(l[i - 1][0], l[i - 1][1]); g.lineTo(l[i][0], l[i][1]); g.stroke(); } return; } g.lineWidth = e; g.beginPath(); l.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); }, bout = (S, d0, d1) => { const l = []; for (let d = Math.max(0, d0); d <= Math.min(S.L, d1); d += pas) l.push(X(S.point(d))); return l; }; g.lineCap = g.lineJoin = 'round';
     const chev = (l, c) => { let m = 26; g.strokeStyle = c; g.lineWidth = 3.5; for (let i = 1; i < l.length; i++) { m += Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]); if (m < 44) continue; m = 0; const f = Math.atan2(l[i][1] - l[i - 1][1], l[i][0] - l[i - 1][0]), P = (r, o) => [l[i][0] + r * Math.cos(f + o), l[i][1] + r * Math.sin(f + o)]; g.beginPath(); g.moveTo(...P(6, 2.2)); g.lineTo(...P(5, 0)); g.lineTo(...P(6, -2.2)); g.stroke(); } };
     // Rues : larges ou étroites, chemins et sentiers en pointillé, toujours plus sombres que le parcours
@@ -1087,5 +1089,5 @@
   V('vol').onclick = () => scene?.survoler(o => V('vol').setAttribute('aria-pressed', o));
 
   peindre(); onglet('r'); vider(); poser(1, false); scene?.style(fondCarte()); scene?.alleger(E.leger); scene?.depart(E.centre); montrer(boite(E.centre, 5000)); peindreIso(); lireH(); relire();
-  self.__trail = { get etat() { return { scene: scene?.etat, n: res.length }; }, get parcours() { return res; }, get carte() { return scene; }, retour: () => enSuivi?.rejoint?.pts };
+  self.__trail = { get etat() { return { scene: scene?.etat, n: res.length }; }, get parcours() { return res; }, get carte() { return scene; }, retour: () => enSuivi?.rejoint?.pts, recul: () => tracerEco.k };
 })();

@@ -8,10 +8,10 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#fbfbf8">
 <title>Traces trail</title>
-<link rel="icon" type="image/svg+xml" href="icone.svg?v=60">
+<link rel="icon" type="image/svg+xml" href="icone.svg?v=61">
 <link rel="preload" href="vendor/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css?v=1">
-<link rel="stylesheet" href="style.css?v=60">
+<link rel="stylesheet" href="style.css?v=61">
 </head>
 <body>
 <script>try{const r=JSON.parse(localStorage.getItem('trail-reglages'));if(r&&(r.sombre||r.style==='nuit'))document.body.classList.add('sombre')}catch{}</script>
@@ -32,7 +32,7 @@
   <div id="cadre" hidden aria-hidden="true"></div>
   <div id="garder" hidden><p>Déplace et zoome la carte pour mettre ton secteur dans le cadre.</p><p id="gaPoids" role="status"></p><label class="f c"><span>Avec la photo aérienne<small>Pour le style Satellite</small></span><input type="checkbox" id="gaPhoto"></label><div class="deux"><button id="gaNon" class="ch2">Annuler</button><button id="gaOui" class="go">Enregistrer</button></div></div>
   <div id="vb" hidden role="status"></div><canvas id="ligne" hidden role="img" aria-label="Tracé à suivre, ta position en bas"></canvas>
-  <div id="suivi" hidden><button id="suRej" class="go" hidden></button><a id="suAuto" class="ch2" target="_blank" rel="noopener" hidden><span>Y aller en voiture<small>Ouvre Google Maps et arrête le suivi</small></span></a><p id="suMsg" role="status"></p><div class="vn"><span class="vv"><b id="veV">–</b>km/h</span><span><b id="veR"></b>km restants</span><button type="button" id="veI" aria-label="Changer cette information"><b></b><span></span></button></div><div class="gros"><span><b id="suReste"></b>km restants</span><span><b id="suPlus"></b>m D+ restants</span><button type="button" id="suI" aria-label="Changer cette information"><b id="suTemps"></b><span>environ</span></button></div><progress id="suPart" max="1" value="0" aria-label="Avancement"></progress><div class="deux"><button type="button" id="suJeu"></button><button type="button" class="ch2" id="suVerrou">Déverrouiller</button><button id="suStop" class="ch2">Arrêter</button><button id="suFin" class="ch2" hidden>Confirmer l'arrêt</button><button id="suSuite" class="go" hidden>Continuer</button><button type="button" class="ch2 alertes"></button><button type="button" id="suMic" class="ch2"></button><button type="button" id="suEco" class="ch2" aria-pressed="false">Éco</button><button id="suCentre" class="go" hidden>Me recentrer</button></div></div>
+  <div id="suivi" hidden><button id="suRej" class="go" hidden></button><button type="button" id="suNon" class="ch2" hidden>Arrêter le retour guidé</button><a id="suAuto" class="ch2" target="_blank" rel="noopener" hidden><span>Y aller en voiture<small>Ouvre Google Maps et arrête le suivi</small></span></a><p id="suMsg" role="status"></p><div class="vn"><span class="vv"><b id="veV">–</b>km/h</span><span><b id="veR"></b>km restants</span><button type="button" id="veI" aria-label="Changer cette information"><b></b><span></span></button></div><div class="gros"><span><b id="suReste"></b>km restants</span><span><b id="suPlus"></b>m D+ restants</span><button type="button" id="suI" aria-label="Changer cette information"><b id="suTemps"></b><span>environ</span></button></div><progress id="suPart" max="1" value="0" aria-label="Avancement"></progress><div class="deux"><button type="button" id="suJeu"></button><button type="button" class="ch2" id="suVerrou">Déverrouiller</button><button id="suStop" class="ch2">Arrêter</button><button id="suFin" class="ch2" hidden>Confirmer l'arrêt</button><button id="suSuite" class="go" hidden>Continuer</button><button type="button" class="ch2 alertes"></button><button type="button" id="suMic" class="ch2"></button><button type="button" id="suEco" class="ch2" aria-pressed="false">Éco</button><button id="suCentre" class="go" hidden>Me recentrer</button></div></div>
   <div id="editeur" hidden><p id="edMsg" role="status"></p><div class="gros"><span><b id="edKm"></b>km</span><span><b id="edPlus"></b>m D+</span><span><b id="edRoute"></b>route</span><button id="edPlier" class="ch2" aria-controls="edProfil"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button></div><svg id="edProfil" viewBox="0 0 360 92" role="img" aria-label="Profil du tracé modifié"></svg><p id="edAvert" hidden></p><label class="f c" id="edAimant"><span>Suivre les chemins<small></small></span><input type="checkbox" id="aimant" checked></label><div class="deux" id="edGestes"><button id="edRetour" class="ch2" disabled><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg>Annuler</button><button id="edSuppr" class="ch2" disabled><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>Supprimer le point</button></div><div class="deux"><button id="edNon" class="ch2">Quitter</button><button id="edOui" class="go" disabled>Garder ce tracé</button><button id="edJeter" class="ch2" hidden>Abandonner</button><button id="edSuite" class="go" hidden>Continuer</button></div></div>
   <div id="etatCarte" role="status" hidden></div>
   <div id="lecteur" role="group" aria-label="Lecture de la note vocale" hidden><button type="button" id="leP"></button><div><span><strong id="leN"></strong><small id="leT"></small></span><input type="range" id="leB" min="0" step="0.1" value="0" aria-label="Avancer ou reculer"></div><button type="button" id="leX" aria-label="Arrêter la lecture"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
@@ -134,15 +134,15 @@
 <div id="choixM" hidden role="group" aria-label="Sélection"><div><b id="chN" role="status"></b><button type="button" class="lien" id="chTout">Tout choisir</button></div><div class="deux"><button type="button" class="ch2" id="chNon">Annuler</button><button type="button" class="go" id="chOui">Supprimer</button></div></div>
 </div>
 <script src="vendor/three.min.js"></script>
-<script src="parcours.js?v=60"></script><script src="boucles.js?v=60"></script><script src="isochrone.js?v=60"></script>
-<script src="cache.js?v=60"></script>
-<script src="pentes.js?v=60"></script>
-<script src="historique.js?v=60"></script>
-<script src="hors.js?v=60"></script>
-<script src="suivi.js?v=60"></script>
-<script src="aimant.js?v=60"></script>
-<script src="sorties.js?v=60"></script><script src="sauvegarde.js?v=60"></script>
-<script type="module" src="scene.js?v=60"></script>
-<script defer src="app.js?v=60"></script>
+<script src="parcours.js?v=61"></script><script src="boucles.js?v=61"></script><script src="isochrone.js?v=61"></script>
+<script src="cache.js?v=61"></script>
+<script src="pentes.js?v=61"></script>
+<script src="historique.js?v=61"></script>
+<script src="hors.js?v=61"></script>
+<script src="suivi.js?v=61"></script>
+<script src="aimant.js?v=61"></script>
+<script src="sorties.js?v=61"></script><script src="sauvegarde.js?v=61"></script>
+<script type="module" src="scene.js?v=61"></script>
+<script defer src="app.js?v=61"></script>
 </body>
 </html>

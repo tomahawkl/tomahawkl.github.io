@@ -330,6 +330,7 @@ body:not(.grand)[data-p='2'] #vol{visibility:visible}
 .velo #suivi{left:0;right:0;bottom:0;max-width:560px;border-radius:26px 26px 0 0;padding:14px 18px calc(16px + env(safe-area-inset-bottom))}
 #suivi #suRej{min-height:92px;border-radius:24px;font-size:24px;font-weight:750;margin-bottom:12px}
 #suRej:disabled{opacity:.75}
+#suivi #suNon{min-height:56px;font-size:17px;margin-bottom:12px}.eco #suivi #suNon{background:#000;border:1.5px solid #8a8a8a}
 #suivi .deux>*{padding:0 9px;font-size:15px}
 #suivi #suEco{flex:0 1 72px}
 #suivi.choix #suEco{display:none}

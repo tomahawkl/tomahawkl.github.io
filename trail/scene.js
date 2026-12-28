@@ -188,7 +188,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
     carte.easeTo({ center: suivi.p, zoom: zoomDe(suivi.large, suivi.p[1]), bearing, pitch: Math.max(0, 90 - el / RAD), offset: [0, tete() + (H - bas() - tete()) * (suivi.nord ? .5 : tete() ? .74 : .66) - H / 2], duration: 900, easing: t => t, essential: true });
   }
   for (const e of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart']) carte.on(e, q => { if (suivi && q.originalEvent) { libre = true; surSuivi(false); } });
-  carte.on('zoomend', () => { if (suivi && libre) suivi.large = Math.max(250, Math.min(6000, vue().d)); });
+  carte.on('zoomend', () => { if (suivi && libre) suivi.large = Math.max(100, Math.min(20000, vue().d)); });
   // Le relief réel peut décaler un peu le tracé : contrôle une fois la carte chargée, puis recule si un bout dépasse
   function verifier() { const m = aVerifier; aVerifier = 0; const r = R[sel]; if (libre || vol || !r) return; const e = part(r, true); if (e < 1) cadrer(r, m + .07); }
   const part = (r, haut) => { const w = boite.clientWidth, H = boite.clientHeight, b = haut ? H - bas() : H; let n = 0; for (const p of r.p.pts) { const q = carte.project([p[0], p[1]]); if (q.x > 0 && q.x < w && q.y > 0 && q.y < b) n++; } return n / r.p.pts.length; };
@@ -374,7 +374,7 @@ function creerMeteo(carte, { sombre, calme, dire, libre, panne }) {
     try {
       // D'abord la carte et les calculs en cours, ensuite seulement la météo
       while (!libre() || carte.isMoving() || !carte.areTilesLoaded()) { await new Promise(r => setTimeout(r, 300)); if (moi !== tour || !on) return; }
-      if (!self.Meteo) await new Promise((oui, non) => { const e = document.createElement('script'); e.src = 'meteo.js?v=60'; e.onload = oui; e.onerror = () => { e.remove(); non(new Error('reseau')); }; document.head.append(e); }); if (moi !== tour || !on) return;
+      if (!self.Meteo) await new Promise((oui, non) => { const e = document.createElement('script'); e.src = 'meteo.js?v=61'; e.onload = oui; e.onerror = () => { e.remove(); non(new Error('reseau')); }; document.head.append(e); }); if (moi !== tour || !on) return;
       const r = await Meteo.charger([co.lng, co.lat], z, modele, ctrl.signal, g); if (moi !== tour || !on) return; if (!g) { h = cible = Math.max(0, Math.min(r.n - 1, (Date.now() - r.h0) / 36e5)); } else if (g.h0 !== r.h0) { const e = (g.h0 - r.h0) / 36e5; h += e; cible += e; } h = Math.max(0, Math.min(r.n - 1, h)); cible = Math.max(0, Math.min(r.n - 1, cible)); g = r; calcul = 0; dire({ etat: 'ok', n: r.n, h0: r.h0, h: cible, modele }); carte.triggerRepaint(); } catch (e) { if (moi === tour && on) { if (g) modele = g.m; /* le ciel affiché reste celui de l'ancien modèle, le bouton aussi */ dire({ etat: e.message, modele }); } } finally { if (moi === tour) attendu = ''; }
   }
   carte.on('moveend', () => { clearTimeout(attente); if (on) attente = setTimeout(verifier, 450); });
@@ -422,12 +422,12 @@ function creerMeteo(carte, { sombre, calme, dire, libre, panne }) {
 
 // ---------- Décor : arbres, rivières, animaux, oiseaux et nuages, semés autour du point regardé ----------
 function creerDecor(carte, { palette, actif, tracés, nuages: ciel, calme }) {
-  const sc = new T.Scene(), cam = new T.Camera(), vent = { value: 0 }, O = new T.Object3D(), nb = v => { const x = Math.sin(v) * 43758.5453; return x - Math.floor(x); }, mc = p => L.MercatorCoordinate.fromLngLat(Array.isArray(p) ? [p[0], p[1]] : p), alt = m => carte.queryTerrainElevation(m.toLngLat());
+  const sc = new T.Scene(), cam = new T.Camera(), vent = { value: 0 }, phase = { value: new T.Vector2() }, O = new T.Object3D(), nb = v => { const x = Math.sin(v) * 43758.5453; return x - Math.floor(x); }, mc = p => L.MercatorCoordinate.fromLngLat(Array.isArray(p) ? [p[0], p[1]] : p), alt = m => carte.queryTerrainElevation(m.toLngLat());
   const hemi = new T.HemisphereLight('#ffffff', '#8c9a78', 2.1), so = new T.DirectionalLight('#fff1d6', 1.6); so.position.set(-3, 4.5, -2.5); sc.add(hemi, so);
   const geo = [new T.ConeGeometry(6.5, 21, 6).translate(0, 10.5, 0), new T.IcosahedronGeometry(7.5, 0).translate(0, 9, 0)], fixe = { g: null, eau: null }, vif = new T.Group(); sc.add(vif);
-  let rd = null, og = null, u = 1, cle = '', essais = 0, attend = 0, travail = 0, arbres = 0, masque = null, reseau = null; const betes = [], ois = [], nues = [], roule = [], nage = [], saute = [];
+  let rd = null, og = null, u = 1, cle = '', essais = 0, attend = 0, travail = 0, arbres = 0, semis = 0, plants = null, enMarche = false, semeT = 0, masque = null, reseau = null; const betes = [], ois = [], nues = [], roule = [], nage = [], saute = [];
   const jeter = g => { g.traverse(m => { if (m.geometry && !geo.includes(m.geometry)) m.geometry.dispose(); m.material?.map?.dispose(); m.material?.dispose(); m.dispose?.(); }); g.parent?.remove(g); };
-  const vider = () => { travail++; if (fixe.g) jeter(fixe.g); fixe.g = fixe.eau = masque = reseau = null; arbres = 0; cle = ''; for (const l of [betes, ois, nues, roule, nage, saute]) { l.forEach(b => jeter(b.g)); l.length = 0; } };
+  const vider = () => { travail++; if (fixe.g) jeter(fixe.g); fixe.g = fixe.eau = masque = reseau = plants = null; arbres = 0; cle = ''; for (const l of [betes, ois, nues, roule, nage, saute]) { l.forEach(b => jeter(b.g)); l.length = 0; } };
 
   // Rivières IGN : leur tracé suit le courant
   const cours = (nom, b) => Cache.garder(`d:${nom}:${b}`, async () => { const r = await fetch(`${WFS}${nom}&PROPERTYNAME=geometrie,nature,persistance,sens_de_l_ecoulement,cpx_toponyme_de_cours_d_eau&BBOX=${b},urn:ogc:def:crs:OGC:1.3:CRS84`); if (!r.ok) throw new Error('IGN ' + r.status); return (await r.json()).features.map(f => [f.properties, f.geometry]); });
@@ -463,10 +463,11 @@ function creerDecor(carte, { palette, actif, tracés, nuages: ciel, calme }) {
   let der = null, neuves = false; carte.on('sourcedata', e => {
     if (e.sourceId !== 'ign' || !e.tile || !der || neuves) return; const t = e.tile.tileID?.canonical; if (!t) return; const n = 2 ** t.z, r = der.R * der.k; if (t.x / n < der.x + r && (t.x + 1) / n > der.x - r && t.y / n < der.y + r && (t.y + 1) / n > der.y - r) neuves = true;
   });
+  // En suivi, la zone est centrée sur la position : un virage ne la déplace pas.
   // Sème par petites tranches : la carte reste fluide pendant le travail
   async function semer() {
     const zo = carte.getZoom(); if (!actif() || zo < 12) { if (fixe.g || betes.length) { vider(); carte.triggerRepaint(); } return; }
-    const m = mc(carte.getCenter()), k = m.meterInMercatorCoordinateUnits(), pas = zo > 15.5 ? 24 : zo > 14.6 ? 36 : zo > 13.7 ? 56 : 88, R = pas * 54, av = carte.getPitch() > 25 ? R * .3 * k : 0, bg = carte.getBearing() * Math.PI / 180; m.x += Math.sin(bg) * av; m.y -= Math.cos(bg) * av; if (cle && der?.pas === pas && Math.hypot(m.x - der.x, m.y - der.y) / k < R * .22 && !(neuves && carte.areTilesLoaded())) return; cle = 'x'; der = { pas, R, k, x: m.x, y: m.y }; neuves = false;
+    const m = mc(carte.getCenter()), k = m.meterInMercatorCoordinateUnits(), de = z => z > 15.5 ? 24 : z > 14.6 ? 36 : z > 13.7 ? 56 : 88, pas = der && (de(zo + .12) === der.pas || de(zo - .12) === der.pas) ? der.pas : de(zo), R = pas * 54, av = !enMarche && carte.getPitch() > 25 ? R * .3 * k : 0, bg = carte.getBearing() * Math.PI / 180; m.x += Math.sin(bg) * av; m.y -= Math.cos(bg) * av; if (cle && der?.pas === pas && Math.hypot(m.x - der.x, m.y - der.y) / k < R * (enMarche ? .3 : .22) && !(neuves && carte.areTilesLoaded() && (!enMarche || performance.now() - semeT > 10000))) return; cle = 'x'; der = { pas, R, k, x: m.x, y: m.y }; neuves = false;
     const moi = ++travail; let t0 = performance.now(); const souffler = async () => { if (performance.now() - t0 < 6) return true; await new Promise(r => setTimeout(r)); t0 = performance.now(); return moi === travail; };
     // Masque dessiné avec les tuiles déjà chargées : rouge, type de forêt ; vert, ville ou eau
     const N = 540, e = N / (2 * R * k), x0 = m.x - R * k, y0 = m.y - R * k, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d', { willReadFrequently: true }), P = q => { const w = mc(q); return [(w.x - x0) * e, (w.y - y0) * e]; };
@@ -486,20 +487,23 @@ function creerDecor(carte, { palette, actif, tracés, nuages: ciel, calme }) {
     g.strokeStyle = 'rgb(0,0,255)'; g.lineJoin = g.lineCap = 'round'; g.lineWidth = Math.max(2, (24 + pas * .35) * k * e); for (const r of tracés()) { g.beginPath(); r.p.pts.forEach((q, i) => { const [X, Y] = P(q); i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.stroke(); }
     const d = g.getImageData(0, 0, N, N).data, lire = (x, y) => { const X = Math.floor((x - x0) * e), Y = Math.floor((y - y0) * e); return X < 0 || Y < 0 || X >= N || Y >= N ? -1 : d[(Y * N + X) * 4 + 1] > 128 ? -1 : d[(Y * N + X) * 4 + 2] > 100 ? -1 : Math.round(d[(Y * N + X) * 4] / 60); };
     const A = [[], []], pu = pas * MAILLE; // maille fixe : un arbre reste au même endroit quand la carte bouge
+    // Un arbre déjà posé garde sa place d'un semis à l'autre, sauf s'il tombe en plein sur un tracé ou un bâtiment
+    const deja = plants?.pas === pas ? plants.l : null, garde = new Map(), plein = (x, y) => [[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]].every(([a, b]) => lire(x + a * k, y + b * k) < 0);
     let sans = 0, vus = 0;
     for (let i = Math.floor(x0 / pu); i * pu < m.x + R * k; i++) { for (let j = Math.floor(y0 / pu); j * pu < m.y + R * k; j++) {
-      const a = nb(i * 12.9898 + j * 78.233), b = nb(i * 39.346 + j * 11.135), x = (i + a) * pu, y = (j + b) * pu, t = lire(x, y); if (t <= 0 || (t === 4 && a < .6) || Math.hypot(x - m.x, y - m.y) / k / R > .72 + nb(a * 91.7 + b) * .28) continue; vus++;
-      const h = alt(new L.MercatorCoordinate(x, y)); if (h == null) { sans++; continue; } A[t === 1 || (t > 2 && b < .55) ? 0 : 1].push([(x - m.x) / k, h, (y - m.y) / k, a]);
+      const a = nb(i * 12.9898 + j * 78.233), b = nb(i * 39.346 + j * 11.135), x = (i + a) * pu, y = (j + b) * pu, cl = i + ',' + j, vieux = deja?.get(cl), t = lire(x, y); if ((vieux ? plein(x, y) : t <= 0 || (t === 4 && a < .6)) || Math.hypot(x - m.x, y - m.y) / k / R > .72 + nb(a * 91.7 + b) * .28) continue; vus++;
+      const h = alt(new L.MercatorCoordinate(x, y)); if (h == null) { sans++; continue; } const o = vieux ? vieux[0] : t === 1 || (t > 2 && b < .55) ? 0 : 1, z = vieux && Math.abs(vieux[1] - h) < 2 ? vieux[1] : h; garde.set(cl, [o, z]); A[o].push([(x - m.x) / k, z, (y - m.y) / k, a]);
     } if (!await souffler()) return; }
     const lacs = await etangs(P, N, e, x0, y0, souffler), voies = lacs && await tisser(m, k, R, souffler); if (!voies) return;
     const co = m.toLngLat(), X = Math.round(co.lng / .04) * .04, Y = Math.round(co.lat / .03) * .03, l = [X - .075, Y - .052, X + .075, Y + .052].map(v => v.toFixed(3)).join(), riv = await cours('troncon_hydrographique', l).catch(() => []); if (moi !== travail) return; t0 = performance.now();
     const grp = new T.Group(), q = new T.Color(), pal = palette().arbres;
     A.forEach((l, n) => {
-      if (!l.length) return; const mat = new T.MeshLambertMaterial({ flatShading: true }); mat.onBeforeCompile = q => { q.uniforms.vent = vent; q.vertexShader = 'uniform float vent;\n' + q.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed.x+=sin(vent+instanceMatrix[3][0]*.01+instanceMatrix[3][2]*.013)*position.y*.045;'); };
+      if (!l.length) return; const mat = new T.MeshLambertMaterial({ flatShading: true }); mat.onBeforeCompile = q => { q.uniforms.vent = vent; q.uniforms.phase = phase; q.vertexShader = 'uniform float vent; uniform vec2 phase;\n' + q.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed.x+=sin(vent+phase.x+(instanceMatrix[3][0]*.01+instanceMatrix[3][2]*.013)*phase.y)*position.y*.045;'); };
       const I = new T.InstancedMesh(geo[n], mat, l.length); l.forEach(([x, h, y, r], i) => { const t = (.75 + r * .6) * (pas / 36) ** .5; O.position.set(x, h - 1, y); O.scale.set(t, t * EX * .85, t); O.rotation.set(0, r * 6, 0); O.updateMatrix(); I.setMatrixAt(i, O.matrix); I.setColorAt(i, q.set(pal[n]).offsetHSL((r - .5) * .04, 0, (r - .5) * .1)); }); I.frustumCulled = false; grp.add(I);
     });
     const eau = zo > 12.6 ? await rivieres(riv, m, k, R, (x, y) => alt(new L.MercatorCoordinate(m.x + x * k, m.y + y * k)), souffler, (x, y) => ROSE.filter(([a, b]) => lacs.eau(m.x + (x + a * 45) * k, m.y + (y + b * 45) * k)).length > 4) : null; if (moi !== travail) return; if (eau) grp.add(eau);
-    if (fixe.g) jeter(fixe.g); fixe.g = grp; fixe.eau = eau; og = m; u = k; sc.add(grp); arbres = A[0].length + A[1].length; masque = { lire, ville, R, lacs }; reseau = voies; roule.forEach(v => { v.fin = false; });
+    if (fixe.g) jeter(fixe.g); fixe.g = grp; fixe.eau = eau; og = m; u = k; sc.add(grp); semis++; semeT = performance.now(); plants = { pas, l: garde }; phase.value.set((m.x * .01 + m.y * .013) / MAILLE % (2 * Math.PI), k / MAILLE); // même balancement d'un semis à l'autre
+    arbres = A[0].length + A[1].length; masque = { lire, ville, R, lacs }; reseau = voies; roule.forEach(v => { v.fin = false; });
     hemi.intensity = palette().jour ? 2.1 : 1.9; so.intensity = palette().jour ? 1.6 : 1.1; peupler(zo); carte.triggerRepaint();
     // Relief ou forêts pas encore arrivés : on complète un peu plus tard
     if ((sans > vus * .05 || !vus) && essais++ < 10) { cle = ''; attend = performance.now() + 700; } else essais = 0;
@@ -635,10 +639,11 @@ function creerDecor(carte, { palette, actif, tracés, nuages: ciel, calme }) {
   }
   let dernier = 0, occupe = false;
   return {
-    get betes() { return betes.length; }, get enVille() { return masque ? betes.filter(b => Math.hypot(b.x - og.x, b.y - og.y) < masque.R * u * .95 && masque.ville(b.x, b.y)).length : null; }, get arbres() { return arbres; }, get courant() { return fixe.eau?.userData.courant || null; },
+    get betes() { return betes.length; }, get enVille() { return masque ? betes.filter(b => Math.hypot(b.x - og.x, b.y - og.y) < masque.R * u * .95 && masque.ville(b.x, b.y)).length : null; }, get arbres() { return arbres; }, get semis() { return semis; }, get places() { const l = [], M = new T.Matrix4(); fixe.g?.children.filter(c => c.isInstancedMesh).forEach((c, n) => { for (let i = 0; i < c.count; i++) { c.getMatrixAt(i, M); const e = M.elements; l.push([n, (og.x + e[12] * u) / MAILLE, e[13], (og.y + e[14] * u) / MAILLE, e[0]]); } }); return { u: MAILLE, l }; }, get courant() { return fixe.eau?.userData.courant || null; },
     refaire: () => { travail++; cle = ''; essais = 0; if (!actif()) vider(); else if (fixe.g) attend = 0; },
     // Avance le mouvement ; rend vrai s'il faut redessiner
     animer(t, dt, fige) {
+      enMarche = fige;
       if (!occupe && t - dernier > 300 && t > attend) { dernier = t; occupe = true; semer().catch(e => console.warn(e)).finally(() => { occupe = false; }); }
       if (fige && roule.length + saute.length) { for (const l of [roule, saute]) { l.forEach(v => jeter(v.g)); l.length = 0; } carte.triggerRepaint(); } // en suivi, rien ne doit distraire du tracé
       if (!fixe.g || !og || calme || fige) return false;
