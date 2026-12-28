@@ -64,7 +64,7 @@ public class Suivi extends Service implements LocationListener {
     return START_NOT_STICKY;
   }
 
-  // Sigle en haut à gauche : élan à l'endroit pendant l'enregistrement, à l'envers en pause ou tant que rien n'est enregistré
+  // Sigle en haut à gauche : élan seul pendant l'enregistrement, avec deux barres en pause ou tant que rien n'est enregistré
   private String titre = "", marche = "attente";
   private Notification avis() {
     boolean oui = "oui".equals(marche), pause = "pause".equals(marche); PendingIntent ouvrir = PendingIntent.getActivity(this, 0, new Intent(this, Accueil.class), PendingIntent.FLAG_IMMUTABLE);
