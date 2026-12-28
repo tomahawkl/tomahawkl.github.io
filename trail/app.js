@@ -187,7 +187,7 @@
     if (scene?.meteo.on) meteo(false);
     couper(); vider(); recherche = null; V('versP').hidden = false; V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=52'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=53'); }
     ouvrier.onerror = () => { if (enPlus) return finPlus('Le calcul a échoué. Réessaie.'); ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return; if (enPlus) return recevoirPlus(data);
@@ -228,7 +228,8 @@
   const visibles = () => res.filter(p => tous || !p.hors);
   function dessiner() { try { scene?.parcours(visibles()); scene?.choisir(visibles().findIndex(p => p.n === sel)); } catch (e) { console.warn(e); } }
   const heuresVelo = (km, plus, v) => km / vplat(v) + plus / (v === 'vtt' ? 1000 : 1400), typeVelo = p => p.velo || (E.sport === 'velo' ? E.velo : null);
-  const duree = p => { const v = typeVelo(p), m = Math.round((v ? heuresVelo(p.km, p.plus, v) * 60 : (p.km + p.plus / 100) * E.allure) / 5) * 5; return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); };
+  const minutes = p => { const v = typeVelo(p); return Math.round((v ? heuresVelo(p.km, p.plus, v) * 60 : (p.km + p.plus / 100) * E.allure) / 5) * 5; };
+  const duree = p => { const m = minutes(p); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); };
   // Temps de route jusqu'au départ, sans trafic (IGN). Une demande à la fois : le service en limite le nombre
   const loinDe = p => p.importe && !p.decale ? 0 : Parcours.dist((p.d.source || p.d).centre, p.pts[0]), enAuto = p => `Départ à ${fr(loinDe(p) / 1000, 1)} km${p.auto?.de === p.pts[0].slice(0, 2).join() ? `, ${p.auto.m} min en voiture` : ''}`;
   let fileA = Promise.resolve();
@@ -260,7 +261,7 @@
     lister(); scene?.parcours(visibles()); return true;
   }
   function choisir(i, cadre = true) {
-    const p = visibles()[i]; if (!p) return; if (elaguer(p)) i = visibles().indexOf(p); sel = p.n; onglet('p'); if (haut === 2 && cadre) poser(1, false); if (cadre) scene?.choisir(i); V('vol').hidden = !scene;
+    const p = visibles()[i]; if (!p) return; if (elaguer(p)) i = visibles().indexOf(p); sel = p.n; if (scene?.meteo.on) setTimeout(direM); onglet('p'); if (haut === 2 && cadre) poser(1, false); if (cadre) scene?.choisir(i); V('vol').hidden = !scene;
     fiche(); $$('.k').forEach(b => { b.hidden = +b.dataset.n === sel; });
     detail(p); tempsAuto([p]);
   }
@@ -382,7 +383,7 @@
   const redessiner = p => { conserver(p); const k = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(k, false); lister(); choisir(k, false); };
   const messageE = (t, ko) => { if (!V('edJeter').hidden && ed?.r) t = 'Abandonner tes modifications ?'; V('edMsg').textContent = t; V('edMsg').classList.toggle('ko', !!ko); };
   function editer(p) {
-    if (ed || enSuivi || !scene?.etat) return; if (scene.meteo.on) meteo(false); const w = new Worker('travailleur.js?v=52'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
+    if (ed || enSuivi || !scene?.etat) return; if (scene.meteo.on) meteo(false); const w = new Worker('travailleur.js?v=53'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
     if (!estGrand()) grand(true); document.body.classList.add('edite'); V('editeur').hidden = false; V('styles').hidden = true; choixE(false); V('aimant').checked = true; aimantE(); plierE(); tracerE(p);
     V('edKm').textContent = fr(p.km, 1); V('edPlus').textContent = fr(p.plus); V('edRoute').textContent = fr(p.route * 100) + ' %'; V('edAvert').hidden = true; V('edRetour').disabled = V('edSuppr').disabled = V('edOui').disabled = true; messageE('Chargement des chemins');
     const panne = m => { if (ed !== moi) return; moi.occupe = true; moi.panne = true; scene.editer(null); messageE(m, true); V('edOui').disabled = V('edRetour').disabled = V('edSuppr').disabled = true; };
@@ -627,7 +628,7 @@
   // ---------- Vélo : calculs à part, pour ne jamais bloquer l'écran ----------
   let ouvV = null, nV = 0; const attV = new Map();
   function calculV(action, a, suivi) {
-    if (!ouvV) { ouvV = new Worker('travailleur.js?v=52'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
+    if (!ouvV) { ouvV = new Worker('travailleur.js?v=53'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
     return new Promise((oui, non) => { attV.set(++nV, { oui, non, suivi }); ouvV.postMessage({ type: 'velo', action, id: nV, a }); });
   }
   const guideOk = (p, v) => p.guide && p.guide.vtt === (v === 'vtt') && !p.guide.incomplet, ll = p => p.pts.map(q => [q[0], q[1]]);
@@ -926,18 +927,37 @@
   $$('#styles button').forEach(b => b.onclick = () => { menu(false); if (b.dataset.v === E.style) return; change({ style: b.dataset.v }); scene?.style(fondCarte(), info).catch(() => info('Style indisponible : vérifie le réseau.')); });
   // ---------- Météo : une barre d'heure sous la carte ----------
   let meJeu = 0, meT = null; const jeuM = o => { meJeu = o ? performance.now() : 0; V('mePlay').setAttribute('aria-pressed', !!o); V('mePlay').ariaLabel = o ? 'Mettre en pause' : 'Faire défiler les heures'; if (o) requestAnimationFrame(pasM); };
+  // Lieu décrit par le texte et la frise : le départ (parcours ouvert, sinon recherche) ou le centre de la carte
+  let lieuM = 'depart', depM = null; const cielDe = i => i.nuages < .1 ? 'ciel dégagé' : i.epais < .2 ? 'nuages minces' : i.epais < .5 ? 'nuages moyens' : i.epais < .75 ? 'nuages épais' : 'nuages très épais', eauDe = i => i.neige >= .05 ? `neige ${fr(i.neige, 1)}\u00a0cm/h` : i.pluie >= .05 ? `pluie ${PALIER(i.pluie)[1]} (${fr(i.pluie, 1)}\u00a0mm/h)` : 'pas de pluie';
+  const departM = () => { const p = sel >= 0 && res.find(p => p.n === sel); return p ? { c: p.pts[0].slice(0, 2), nom: `Départ, ${nomDe(p)}`, h: minutes(p) / 60, duree: duree(p) } : { c: E.centre, nom: E.nom }; };
+  // Prévision exacte au départ, une petite lecture ; en attendant ou en cas d'échec, l'estimation tirée de la grille de la carte
+  function serieM() {
+    if (lieuM === 'centre') return { l: scene.meteo.serie() }; const d = departM(), k = [E.modele, ...d.c.map(v => v.toFixed(3)), Math.floor(Date.now() / 36e5)].join();
+    if (depM?.k !== k || (depM.rate && Date.now() - depM.rate > 60000)) if (self.Meteo && libreM()) { const moi = depM = { k }; Meteo.point(d.c, E.modele).then(r => { moi.r = r; }, () => { moi.rate = Date.now(); }).finally(() => { if (depM === moi && scene.meteo.on) direM(); }); }
+    const r = depM?.k === k && depM.r; if (!r) return { d, l: scene.meteo.serie(d.c), estime: depM?.k === k && !!depM.rate }; const e = Math.round((meT.h0 - r.h0) / 36e5); return { d, l: Array.from({ length: meT.n }, (_, i) => r.serie[Math.max(0, i + e)]).filter(Boolean) };
+  }
+  const heureM = v => new Date(meT.h0 + v * 36e5), jourM = d => { const j = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5); return ["Aujourd'hui", 'Demain'][j] || d.toLocaleDateString('fr-FR', { weekday: 'long' }).replace(/^./, c => c.toUpperCase()); };
+  // Prochain créneau d'au moins deux heures sans pluie prévue, à partir de l'heure choisie
+  function secM(l, v) {
+    const sec = i => i < l.length && l[i].pluie < .05, quand = i => { const d = heureM(i), j = jourM(d); return `${j === jourM(heureM(v)) ? '' : j.toLowerCase() + ' '}${d.getHours()}\u00a0h`; }; let i = v; while (i < l.length - 1 && !(sec(i) && sec(i + 1))) i++; if (i >= l.length - 1) return v < l.length - 2 ? 'Pas de créneau sec de 2\u00a0h ensuite' : '';
+    let f = i; while (sec(f)) f++; return i > v ? `Sec dès ${quand(i)}` : f < l.length ? `Sec jusqu'à ${quand(f)}` : "Sec jusqu'au bout";
+  }
   function direM() {
-    if (!meT) return; const v = +V('meB').value, d = new Date(meT.h0 + Math.round(v) * 36e5), j = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5), i = scene.meteo.ici(); V('meB').setAttribute('aria-valuetext', V('meH').textContent = `${['Aujourd\'hui', 'Demain'][j] || d.toLocaleDateString('fr-FR', { weekday: 'long' }).replace(/^./, c => c.toUpperCase())}, ${d.getHours()} h`);
-    if (i) V('meV').textContent = `Au centre : ${i.nuages < .1 ? 'ciel dégagé' : i.epais < .2 ? 'nuages minces' : i.epais < .5 ? 'nuages moyens' : i.epais < .75 ? 'nuages épais' : 'nuages très épais'}, ${i.neige >= .05 ? `neige ${fr(i.neige, 1)}\u00a0cm/h` : i.pluie >= .05 ? `pluie ${PALIER(i.pluie)[1]} (${fr(i.pluie, 1)}\u00a0mm/h)` : 'pas de pluie'}${i.risque >= 0 ? `, risque ${fr(i.risque * 100)}\u00a0%` : ''}`; frise();
+    if (!meT) return; const v = Math.round(+V('meB').value), d = heureM(v), { l, d: dep, estime } = serieM(), i = l[v]; V('meB').setAttribute('aria-valuetext', V('meH').textContent = `${jourM(d)}, ${d.getHours()} h`); $$('#meL button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === lieuM));
+    const b = document.createElement('b'); b.textContent = dep ? dep.nom : 'Au centre de la carte'; let t = !i ? ' : prévision en cours de lecture' : ` : ${cielDe(i)}, ${eauDe(i)}${i.risque >= 0 ? `, risque ${fr(i.risque * 100)}\u00a0%` : ''}.`;
+    if (i && dep) { if (dep.h) { const s = l.slice(v, Math.ceil(v + dep.h)), p = Math.max(...s.map(q => q.pluie)); t += ` Sortie de ${dep.duree.replaceAll(' ', '\u00a0')} : ${s.length < dep.h ? 'dépasse la prévision' : p < .05 ? 'au sec' : `jusqu'à ${fr(p, 1)}\u00a0mm/h`}.`; } const s = secM(l, v); if (s) t += ` ${s}.`; if (estime) t += ' Estimation, lecture au point exact impossible.'; }
+    V('meV').replaceChildren(b, t); frise(l, dep?.h);
   }
   const PALIER = p => p < .3 ? ['#73c7f2', 'très faible'] : p < 1 ? ['#2978e0', 'faible'] : p < 4 ? ['#4a35c9', 'modérée'] : ['#d11f73', 'forte'], posF = (v, w) => 17 + v / (meT.n - 1) * (w - 34); // même repère que le rond de la barre
-  // Frise : fond gris selon l'épaisseur des nuages, barres de pluie, pointillé du risque de pluie, trait à l'heure choisie
-  function frise() {
-    const f = V('meF'), w = f.clientWidth, h = f.clientHeight, l = scene.meteo.serie(); if (!meT || !l.length || !w) return; const k = devicePixelRatio || 1; f.width = w * k; f.height = h * k; const x = f.getContext('2d'), pas = (w - 34) / (meT.n - 1), v = +V('meB').value, enc = getComputedStyle(document.body).getPropertyValue('--n').trim(); x.scale(k, k);
+  // Frise : fond gris selon l'épaisseur des nuages, barres de pluie de chaque heure à la suivante, pointillé du risque de pluie, trait à l'heure choisie
+  function frise(l, sortie) {
+    const f = V('meF'), w = f.clientWidth, h = f.clientHeight; if (!meT || !w) return; const k = devicePixelRatio || 1; f.width = w * k; f.height = h * k; const x = f.getContext('2d'), pas = (w - 34) / (meT.n - 1), v = +V('meB').value, enc = getComputedStyle(document.body).getPropertyValue('--n').trim(); x.scale(k, k);
     x.save(); x.beginPath(); x.roundRect(17 - pas / 2, 0, w - 34 + pas, h, 8); x.clip(); l.forEach((q, i) => { x.fillStyle = E.sombre ? `rgba(190,205,225,${.03 + q.epais ** 2 * .7})` : `rgba(60,76,102,${.03 + q.epais ** 2 * .7})`; const g = Math.round((posF(i, w) - pas / 2) * k) / k; x.fillRect(g, 0, Math.round((posF(i, w) + pas / 2) * k) / k - g, h);
-      if (q.pluie >= .05) { const t = Math.min(1, .16 + .84 * Math.sqrt(q.pluie / 8)) * (h - 4); x.fillStyle = q.neige >= .05 ? '#fff' : PALIER(q.pluie)[0]; x.fillRect(posF(i, w) - pas * .42, h - t, pas * .84, t); } });
+      if (q.pluie >= .05) { const t = Math.min(1, .16 + .84 * Math.sqrt(q.pluie / 8)) * (h - 4); x.fillStyle = q.neige >= .05 ? '#fff' : PALIER(q.pluie)[0]; x.fillRect(posF(i, w) + pas * .08, h - t, pas * .84, t); } });
+    // Durée du parcours ouvert, à partir de l'heure choisie
+    if (sortie) { const a = posF(v, w), b = Math.min(posF(v + sortie, w), w - 17 + pas / 2), o = E.sombre ? '255,150,90' : '232,67,26'; x.fillStyle = `rgba(${o},.2)`; x.fillRect(a, 0, b - a, h); x.fillStyle = `rgb(${o})`; x.fillRect(a, 0, b - a, 3); x.fillRect(b - 1, 0, 2, h); }
     // Minuit : un trait fin et le jour
-    x.font = '600 10px Figtree, sans-serif'; l.forEach((q, i) => { const d = new Date(meT.h0 + i * 36e5); if (!i || d.getHours()) return; x.fillStyle = enc; x.globalAlpha = .45; x.fillRect(posF(i, w) - pas / 2, 0, 1, h); x.globalAlpha = 1; if (w - posF(i, w) > 60) x.fillText(d.toLocaleDateString('fr-FR', { weekday: 'long' }), posF(i, w) + 3, 11); });
+    x.font = '600 10px Figtree, sans-serif'; l.forEach((q, i) => { const d = new Date(meT.h0 + i * 36e5); if (!i || d.getHours()) return; x.fillStyle = enc; x.globalAlpha = .45; x.fillRect(posF(i, w), 0, 1, h); x.globalAlpha = 1; if (w - posF(i, w) > 60) x.fillText(d.toLocaleDateString('fr-FR', { weekday: 'long' }), posF(i, w) + 3, 11); });
     const ri = l.some(q => q.risque >= 0); V('meRi').hidden = !ri; V('meRi').lastChild.textContent = scene.meteo.source ? `risque (${scene.meteo.source})` : 'risque'; if (ri) { x.beginPath(); l.forEach((q, i) => { if (q.risque >= 0) x.lineTo(posF(i, w), h - 2 - q.risque * (h - 5)); }); x.strokeStyle = enc; x.lineWidth = 1.6; x.setLineDash([4, 3]); x.stroke(); x.setLineDash([]); }
     x.restore(); x.fillStyle = enc; x.fillRect(posF(v, w) - 1, 0, 2, h);
   }
@@ -953,7 +973,8 @@
   }
   // La météo attend son tour : ni lecture ni animation pendant une recherche, une modification, un suivi ou l'enregistrement d'une carte
   const libreM = () => V('attente').hidden && !enPlus && !ed && !enSuivi && !encours.size;
-  function meteo(o) { if (!scene) return; V('meteoC').checked = o; V('meteo').hidden = V('srcM').hidden = !o; document.body.classList.toggle('meteo', o); if (!o) { jeuM(false); meT = null; if (avantR) V('meR').onclick(); } else { etatMeteo({ etat: 'charge', neuf: true }); V('meB').disabled = V('mePlay').disabled = true; } if (o) { boutonsM(E.modele); scene.meteo.modele(E.modele); } scene.meteo.activer(o); if (o && !estGrand()) grand(true); accorder(); }
+  function meteo(o) { if (!scene) return; V('meteoC').checked = o; V('meteo').hidden = V('srcM').hidden = !o; document.body.classList.toggle('meteo', o); lieuM = 'depart'; if (!o) { jeuM(false); meT = null; if (avantR) V('meR').onclick(); } else { etatMeteo({ etat: 'charge', neuf: true }); V('meB').disabled = V('mePlay').disabled = true; } if (o) { boutonsM(E.modele); scene.meteo.modele(E.modele); } scene.meteo.activer(o); if (o && !estGrand()) grand(true); accorder(); }
+  $$('#meL button').forEach(b => b.onclick = () => { lieuM = b.dataset.v; $$('#meL button').forEach(q => q.setAttribute('aria-pressed', q === b)); direM(); });
   $$('#meM button').forEach(b => b.onclick = () => { if (b.dataset.v === E.modele) return; change({ modele: b.dataset.v }); boutonsM(E.modele); scene.meteo.modele(E.modele); });
   V('meteoC').onchange = e => { const o = e.target.checked; menu(false); meteo(o); }; V('meX').onclick = () => meteo(false); V('mePlay').onclick = () => jeuM(!meJeu);
   // Le doigt sur la frise choisit aussi l'heure

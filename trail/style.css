@@ -450,8 +450,12 @@ body.grand #meteo:has(~#fiche[hidden]){bottom:calc(16px + env(safe-area-inset-bo
 .mh{display:flex;align-items:center;gap:8px}
 .mh>span{flex:1;min-width:0}
 .mh b{display:block;white-space:nowrap;font-size:16px;font-weight:700;line-height:1.2}
-#meV{display:block;color:var(--d);font-size:13px;line-height:1.3;flex:1;min-width:0}
-.mv{display:flex;align-items:center;gap:8px;padding:6px 0 4px 8px;min-height:44px}
+#meV{display:block;color:var(--d);font-size:13px;line-height:1.35;min-height:35px;padding:6px 8px 8px}
+#meV b{color:var(--n);font-weight:650}
+.mv{display:flex;align-items:center;gap:8px;padding:8px 0 0}
+#meL{flex:1}
+#meL button{display:flex;align-items:center;justify-content:center;gap:5px;font-size:14px}
+#meL svg{width:16px;height:16px}
 #meR{flex:none;min-height:36px;padding:0 14px;border-radius:18px;background:var(--ch);font-size:13px;font-weight:600}
 #meR[aria-pressed=true]{background:var(--v);color:#fff}
 .sombre #meR[aria-pressed=true]{background:var(--o)}
