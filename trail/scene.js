@@ -85,7 +85,7 @@ function style(nom, D, o) {
   };
 }
 
-function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, tete = () => 0, surFond = () => {}, surCarte, surTrace = () => {}, surCadre = () => {}, surSuivi = () => {}, style: nom0 = 'nature', leger: leger0 = false, centre = [2.6, 46.6] }) {
+function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, tete = () => 0, surFond = () => {}, surCarte, surTrace = () => {}, surCadre = () => {}, surSuivi = () => {}, surMeteo = () => {}, meteoLibre = () => true, style: nom0 = 'nature', leger: leger0 = false, centre = [2.6, 46.6] }) {
   let nom = P[nom0] ? nom0 : 'nature', leger = leger0, R = [], sel = -1, vol = null, posee = null, vise = null, cadre = false, suivi = null, edition = null, libre = false, pret = false, premier = true, base = null, cible = null, avant = null, aVerifier = 0, recues = 0;
   const D = { hist: vide(), carres: vide(), grille: vide(), tr: vide(), teinte: vide(), sens: vide(), zones: vide(), iso: vide(), lien: vide(), detour: vide() }, opt = { traces: false, carres: false, alpha: 1 }, calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const etatStyle = () => ({ ...opt, leger });
@@ -234,10 +234,10 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
   const montrerHist = () => { const o = !sortie && !suivi; voir('hist', opt.traces && o); voir('carres', opt.carres && o); voir('grille', opt.carres && o); }; // caché pendant le guidage : il gênait la lecture de la route
 
   // ---------- Décor vivant ----------
-  const decor = creerDecor(carte, { palette: () => P[nom], actif: () => !leger && !vise && !P[nom].photo, tracés: () => vise ? [] : sel >= 0 ? [R[sel]] : R, nuages: () => !R.length, calme });
-  const poserDecor = () => { if (!carte.getLayer('decor') && carte.getLayer('n-rues')) carte.addLayer(decor.couche, 'n-rues'); };
+  const decor = creerDecor(carte, { palette: () => P[nom], actif: () => !leger && !vise && !P[nom].photo, tracés: () => vise ? [] : sel >= 0 ? [R[sel]] : R, nuages: () => !R.length && !meteo.on, calme }), meteo = meteoSiBesoin(carte, { sombre: () => !P[nom].jour, calme, dire: e => surMeteo(e), libre: () => meteoLibre() });
+  const poserDecor = () => { if (!carte.getLayer('decor') && carte.getLayer('n-rues')) carte.addLayer(decor.couche, 'n-rues'); meteo.poser(); };
   carte.on('style.load', () => { poserDecor(); carte.getSource('tr')?.setData(D.tr); carte.getSource('teinte')?.setData(D.teinte); tracer(); carte.getSource('hist')?.setData(D.hist); carte.getSource('carres')?.setData(D.carres); carte.getSource('zones')?.setData(D.zones); carte.getSource('iso')?.setData(D.iso); montrerHist(); if (vise) fondVise(); });
-  function habiller() { if (carte.getLayer('decor')) carte.removeLayer('decor'); carte.setStyle(style(nom, D, etatStyle()), { diff: true }); poserDecor(); tracer(); if (vise) fondVise(); }
+  function habiller() { meteo.oter(); if (carte.getLayer('decor')) carte.removeLayer('decor'); carte.setStyle(style(nom, D, etatStyle()), { diff: true }); poserDecor(); tracer(); if (vise) fondVise(); }
 
   // ---------- Placement précis : vue du dessus, le point visé est au centre de l'écran ----------
   function fondVise() { for (const l of carte.getStyle().layers) if (l.type === 'symbol') voir(l.id, !vise); voir('maisons', !vise && !leger); voir('viser-plan', !!vise && !vise.photo); voir('viser-photo', !!vise?.photo); if (vise) occuper('Chargement de ' + (vise.photo ? 'la photo' : 'le plan')); }
@@ -258,7 +258,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
     }
     if (aVerifier && !carte.isMoving() && carte.loaded()) verifier();
     // Le décor bouge à 30 images par seconde : assez fluide, moitié moins de batterie
-    if (decor.animer(t, dt, !!suivi) && t - dessin > 32) { dessin = t; carte.triggerRepaint(); }
+    const bouge = decor.animer(t, dt, !!suivi), ciel = meteo.animer(t); if ((bouge || ciel) && t - dessin > (bouge ? 32 : ciel)) { dessin = t; carte.triggerRepaint(); }
   }
   requestAnimationFrame(tour); occuper('Chargement de la carte');
 
@@ -294,7 +294,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
     notes: (l, choisir) => { reperesN.splice(0).forEach(m => m.remove()); for (const n of l) { const m = repere(`<button type="button" class="rn" aria-label="Écouter la note ${n.n}">${n.n}</button>`, {}); m.getElement().style.pointerEvents = 'auto'; m.getElement().firstChild.onclick = e => { e.stopPropagation(); choisir?.(n); }; reperesN.push(m.setLngLat(n.p).addTo(carte)); } },
     detour: l => { D.detour = l ? trait(1, l, {}) : vide(); carte.getSource('detour')?.setData(D.detour); if (l && D.lien.properties) { D.lien = vide(); carte.getSource('lien')?.setData(D.lien); } },
     suivre: (o, large = 900) => {
-      if (o === !!suivi) return; vol = null; surVol(false); aVerifier = 0; carte.stop();
+      if (o === !!suivi) return; if (o) meteo.activer(false); vol = null; surVol(false); aVerifier = 0; carte.stop();
       if (o) { suivi = { d: 0, large, nord: false }; elV = .95; boule.remove(); } else { suivi = null; elV = .7; azV = -carte.getBearing() * RAD; moi.remove(); D.detour = vide(); carte.getSource('detour')?.setData(D.detour); D.lien = vide(); carte.getSource('lien')?.setData(D.lien); if (R[sel]) boule.addTo(carte); }
       tracer(); montrerPin(); montrerHist(); if (!o) cadrer(R[sel] || null);
     },
@@ -332,10 +332,81 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
     },
     survoler: f => { surVol = f; if (sel < 0) return; if (vol) return cadrer(R[sel]); carte.stop(); aVerifier = 0; vol = { d: 0, v: vue() }; f(true); }, curseur: d => { av = d; fige = performance.now() + 4000; },
     alleger: (o, info = dire) => { if (leger === o) return; dire = info; leger = o; carte.setPixelRatio(o ? 1 : Math.min(2, devicePixelRatio)); voir('maisons', !o && !vise); decor.refaire(); occuper(''); },
-    get carte() { return carte; }, get decor() { return decor; },
+    meteo, get carte() { return carte; }, get decor() { return decor; },
     get etat() {
       if (!carte.style?._loaded) return null; const v = vue(), r = R[sel], a = (x, n) => +x.toFixed(n), k = [(v.c[0] - centre[0]) * M * Math.cos(centre[1] * RAD), (centre[1] - v.c[1]) * M];
       return { calques: ['hist', 'carres', 'grille'].filter(k => carte.getLayer(k) && carte.getLayoutProperty(k, 'visibility') !== 'none'), depart: posee, plan: vise && carte.areTilesLoaded() ? (vise.photo ? 'photo' : 'plan') : null, large: Math.round(v.d), haut: r ? part(r, true) : null, visible: r ? part(r) : null, fleches: r ? +(carte.queryRenderedFeatures({ layers: ['tr-fleche'] }).length > 0) : null, vue: { az: a(v.az, 4), el: a(v.el, 4), d: Math.round(v.d), x: Math.round(k[0]), z: Math.round(k[1]) }, decor: pret, betes: decor.betes, enVille: decor.enVille, vie: decor.vie, chamois: decor.chamois, especes: decor.especes, arbres: decor.arbres, parcours: R.length };
+    },
+  };
+}
+
+// Un seul moteur three.js pour le décor et la météo : ils partagent le dessin de la carte
+const rendu = (m, gl) => { if (!m.rendu3) { m.rendu3 = new T.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true }); m.rendu3.autoClear = false; } return m.rendu3; };
+
+// ---------- Météo : nuages, pluie et neige en relief, à l'heure choisie ----------
+// Les valeurs viennent de la prévision ; la forme et la place de chaque nuage sont dessinées, comme sa hauteur, réglée sur le zoom
+// La météo passe après tout le reste : rien n'est lu ni préparé avant qu'on la demande, une panne l'éteint sans toucher à la carte
+function meteoSiBesoin(carte, o) {
+  let m = null; const panne = e => { console.warn(e); try { m?.activer(false); } catch { /* déjà éteinte */ } o.dire({ etat: 'panne' }); };
+  return { get on() { return !!m?.on; }, get etat() { return m?.etat || { on: false }; }, activer(v) { if (!v && !m) return; try { m ||= creerMeteo(carte, { ...o, panne }); m.activer(v); } catch (e) { panne(e); } },
+    heure(v) { m?.heure(v); }, ici: () => m?.ici() || null, oter() { m?.oter(); }, poser() { try { m?.poser(); } catch (e) { panne(e); } }, animer(t) { if (!m?.on) return 0; try { return m.animer(t); } catch (e) { panne(e); return 0; } } };
+}
+function creerMeteo(carte, { sombre, calme, dire, libre, panne }) {
+  const N = 26, G = 2000, sc = new T.Scene(), cam = new T.Camera(), hemi = new T.HemisphereLight('#ffffff', '#93a3b4', 2.2), so = new T.DirectionalLight('#fff4de', 1.5), nb = v => { const x = Math.sin(v) * 43758.5453; return x - Math.floor(x); }, doux = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  so.position.set(-3, 4.5, -2.5); sc.add(hemi, so);
+  const lot = (geo, mat, n) => { const m = new T.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.count = 0; sc.add(m); return m; };
+  const haut = lot(new T.IcosahedronGeometry(1, 1), new T.MeshLambertMaterial({ transparent: true, opacity: .3, depthWrite: false }), N * N), gouttes = lot(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial({ transparent: true, opacity: .8, depthWrite: false }), G), bas = lot(new T.IcosahedronGeometry(1, 1), new T.MeshLambertMaterial({ transparent: true, flatShading: true }), N * N * 2);
+  const blanc = new T.Color('#ffffff'), gris = new T.Color('#77859a'), q = new T.Color(), PLUIE = new T.Color('#2f7fe0'), NEIGE = new T.Color('#ffffff'), alea = Array.from({ length: G }, (_, i) => [nb(i * 1.31), nb(i * 2.77 + 5), nb(i * 3.91 + 9), nb(i * 5.13 + 2), nb(i * 7.7 + 1)]);
+  // Voile posé sur le relief : ombre des nuages, puis bleu, violet ou rose selon la pluie ou la neige
+  const voile = (() => { const q = new T.BufferGeometry(), I = []; q.setAttribute('position', new T.BufferAttribute(new Float32Array(N * N * 3), 3)); q.setAttribute('color', new T.BufferAttribute(new Float32Array(N * N * 4), 4)); for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) { const a = j * N + i; I.push(a, a + N, a + 1, a + 1, a + N, a + N + 1); } q.setIndex(I); const m = new T.Mesh(q, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, side: 2, depthTest: false, depthWrite: false })); m.frustumCulled = false; m.renderOrder = -1; sc.add(m); return m; })();
+  let on = false, g = null, h = 0, cible = 0, og = null, u = 1, c = 1, zl = null, toits = null, toit = 0, haute = 1, cx = 0, cy = 0, rd = null, attente = 0, tour = 0, derive = 0, phase = 0, V = null, attendu = '', temps = 0, ctrl = null, niveau = 0, lent = 0, avant = 0, calcul = 0;
+  const S = [];
+  async function verifier() {
+    if (!on) return; const co = carte.getCenter(), z = carte.getZoom(), k = self.Meteo ? Meteo.cle(Meteo.cadre([co.lng, co.lat], z)) : 'premier'; if (g?.cle === k || attendu === k) return; const moi = ++tour; ctrl?.abort(); ctrl = new AbortController(); attendu = k; dire({ etat: 'charge', neuf: !g });
+    try {
+      // D'abord la carte et les calculs en cours, ensuite seulement la météo
+      while (!libre() || carte.isMoving() || !carte.areTilesLoaded()) { await new Promise(r => setTimeout(r, 300)); if (moi !== tour || !on) return; }
+      if (!self.Meteo) await new Promise((oui, non) => { const e = document.createElement('script'); e.src = 'meteo.js?v=48'; e.onload = oui; e.onerror = () => { e.remove(); non(new Error('reseau')); }; document.head.append(e); }); if (moi !== tour || !on) return;
+      const r = await Meteo.charger([co.lng, co.lat], z, ctrl.signal); if (moi !== tour || !on) return; if (!g) { h = cible = Math.max(0, Math.min(r.n - 1, (Date.now() - r.h0) / 36e5)); } else if (g.h0 !== r.h0) { const e = (g.h0 - r.h0) / 36e5; h += e; cible += e; } g = r; calcul = 0; dire({ etat: 'ok', n: r.n, h0: r.h0, h: cible }); carte.triggerRepaint(); } catch (e) { if (moi === tour && on) dire({ etat: e.message }); } finally { if (moi === tour) attendu = ''; }
+  }
+  carte.on('moveend', () => { clearTimeout(attente); if (on) attente = setTimeout(verifier, 450); });
+  // Le ciel suit la vue : case fixe au sol, taille liée au zoom, hauteur au-dessus du relief
+  function placer() {
+    const z = Math.round(carte.getZoom()), m = L.MercatorCoordinate.fromLngLat(carte.getCenter()), k = m.meterInMercatorCoordinateUnits(), px = 1 / (512 * 2 ** z) / k, pas = 1 / 512 / 2 ** z * 92; c = 92 * px; const b = carte.getBearing() * RAD, av = Math.min(1, carte.getPitch() / 55) * N * .15 * pas, X = Math.round((m.x + Math.sin(b) * av) / pas), Y = Math.round((m.y - Math.cos(b) * av) / pas);
+    if (z === zl && X === cx && Y === cy && toits && temps < 40) { temps++; return; } temps = 0; zl = z; cx = X; cy = Y; u = k; og = { x: X * pas, y: Y * pas, pas }; let zm = -Infinity, n = 0, so = 0; toits = new Float32Array(N * N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = carte.queryTerrainElevation(new L.MercatorCoordinate(og.x + (i - N / 2 + .5) * pas, og.y + (j - N / 2 + .5) * pas).toLngLat()); toits[j * N + i] = a ?? NaN; if (a != null) { zm = Math.max(zm, a); so += a; n++; } } const mo = n ? so / n : 0; for (let i = 0; i < N * N; i++) if (Number.isNaN(toits[i])) toits[i] = mo; haute = c * 3; toit = Math.max(mo + haute, (n ? zm : 0) + c * .9);
+  }
+  const O = new T.Object3D(), couches = { id: 'meteo', type: 'custom', renderingMode: '3d', onAdd(m, gl) { rd = rendu(m, gl); }, render(gl, a) {
+    if (!on || !g || !og) return; try { cam.projectionMatrix = new T.Matrix4().fromArray(a.defaultProjectionData.mainMatrix).multiply(new T.Matrix4().makeTranslation(og.x, og.y, 0).scale(new T.Vector3(u, u, u)).multiply(new T.Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1))); rd.resetState(); rd.render(sc, cam); rd.resetState(); } catch (e) { setTimeout(panne, 0, e); } } };
+  function dessiner(dt) {
+    placer(); derive += dt * .035; phase += dt; const [vx, vy] = g.vent, dx = (derive + h * .55) * vx, dy = (derive + h * .55) * vy, ix = Math.floor(dx), iy = Math.floor(dy), fx = dx - ix, fy = dy - iy, M = N / 2, nuit = sombre();
+    const pi = carte.getPitch() * RAD, be = carte.getBearing() * RAD, m = L.MercatorCoordinate.fromLngLat(carte.getCenter()), px = 1 / (512 * 2 ** carte.getZoom()) / u, D = (carte.transform?.cameraToCenterDistance || 1260) * px, ca = [(m.x - og.x) / u - Math.sin(be) * Math.sin(pi) * D, (carte.queryTerrainElevation(carte.getCenter()) || 0) + Math.cos(pi) * D, (m.y - og.y) / u + Math.cos(be) * Math.sin(pi) * D], pres = (x, y, z) => doux(150 * px, 480 * px, Math.hypot(x - ca[0], y - ca[1], z - ca[2]));
+    bas.material.opacity = .3 + .3 * Math.min(1, pi / .8); haut.material.opacity = .1 + .14 * Math.min(1, pi / .8); hemi.intensity = nuit ? 1.35 : 2.2; so.intensity = nuit ? .8 : 1.5; let n = 0, nh = 0; const champ = V ||= new Float32Array(N * N * 3), R0 = N / 2 * c;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const X = i - M + fx, Y = j - M + fy, gi = cx + i - ix, gj = cy + j - iy, a = nb(gi * 12.9898 + gj * 78.233), b = nb(gi * 39.346 + gj * 11.135), d = nb(gi * 73.156 + gj * 52.235), x = X + a * .8, y = Y + b * .8, p = new L.MercatorCoordinate(og.x + (i - M + .5) * og.pas, og.y + (j - M + .5) * og.pas).toLngLat(), v = Meteo.lire(g, p.lng, p.lat, h, S), I = v[0], bord = 1 - doux(.8, 1, Math.hypot(X, Y) / M), couv = Math.max(v[3], v[4] * .85, I > .05 ? .55 + Math.min(.45, I * .3) : 0), o = (j * N + i) * 3; champ[o] = I; champ[o + 1] = v[1]; champ[o + 2] = bord;
+      { const k = j * N + i, w = doux(.04, .35, I), ne = Math.min(1, v[1] / .7 / (I || 1)), f = doux(1, 7, I), al = w * Math.min(.46, .17 + .13 * Math.log2(1 + I * 2)), om = (nuit ? .3 : .2) * v[2] * (1 - w), A = al + om || 1, P = voile.geometry.attributes.position.array, K = voile.geometry.attributes.color.array, t = (a, b, c) => ((a + (b - a) * f) * (1 - ne) + c * ne) * al;
+        P[k * 3] = (i - M + .5) * c; P[k * 3 + 1] = toits[k] + 2; P[k * 3 + 2] = (j - M + .5) * c; K[k * 4] = (t(.05, .13, .55) + .01 * om) / A; K[k * 4 + 1] = (t(.3, .05, .35) + .015 * om) / A; K[k * 4 + 2] = (t(.85, .7, .85) + .03 * om) / A; K[k * 4 + 3] = A * bord; } if (bord < .02) continue;
+      const seuil = .06 + d * .84; for (let e = 0; e < 2; e++) { const t = doux(seuil + e * .12, seuil + e * .12 + .22, couv) * bord; if (t < .03) continue; const ex = x + (e ? (b - .5) * 1.1 : 0), ey = y + (e ? (a - .5) * 1.1 : 0), wy = toit + (d - .5) * c * .5 + e * c * .22, s = t * c * (e ? .3 : .45) * (.8 + a * .5) * pres(ex * c, wy, ey * c); if (s < c * .04) continue; O.position.set(ex * c, wy, ey * c); O.rotation.set(0, a * 6.3, 0); O.scale.set(s * 1.25, s * .62, s); O.updateMatrix(); bas.setMatrixAt(n, O.matrix); bas.setColorAt(n++, q.copy(blanc).lerp(gris, Math.min(1, couv * couv * .16 + doux(.05, 5, I) * .75))); }
+      const t = doux(d * .8 + .1, d * .8 + .35, v[5]) * bord, wy = toit + c * 1.7; if (t > .05) { const s = t * c * pres(x * c, wy, y * c); if (s > c * .05) { O.position.set(x * c, wy, y * c); O.rotation.set(0, Math.atan2(-vy, vx) + (b - .5) * .5, 0); O.scale.set(s * 1.5, s * .07, s * .5); O.updateMatrix(); haut.setMatrixAt(nh, O.matrix); haut.setColorAt(nh++, blanc); } }
+    }
+    voile.geometry.attributes.position.needsUpdate = voile.geometry.attributes.color.needsUpdate = true; bas.count = n; haut.count = nh; for (const l of [bas, haut]) { l.instanceMatrix.needsUpdate = true; if (l.instanceColor) l.instanceColor.needsUpdate = true; }
+    // Gouttes et flocons : autant que la prévision en donne, entre le nuage et le sol
+    const A = gouttes.instanceMatrix.array; let k = 0; for (const [a, b, r, t0, s0] of alea) { const i = Math.floor(a * N), j = Math.floor(b * N), o = (j * N + i) * 3, I = champ[o]; if (I < .05 || (niveau && s0 > .5) || r > Math.min(1, .2 + .55 * Math.sqrt(I)) * champ[o + 2]) continue; const ne = s0 < champ[o + 1] / .7 / I, f = (t0 + phase * (ne ? .16 : .85) * (.85 + s0 * .3)) % 1, z0 = toits[j * N + i], y = toit - (toit - z0) * f, l = (ne ? 4.2 : 25) * px, w = (ne ? 4.2 : 1.9) * px, X = (a * N - M) * c + vx * f * c * .7 + (ne ? Math.sin(phase * 2 + s0 * 9) * c * .06 : 0), Z = (b * N - M) * c + vy * f * c * .7, vi = pres(X, y, Z); if (vi < .2) continue;
+      A.set([w, 0, 0, 0, ne ? 0 : -vx * l * .25, l, ne ? 0 : -vy * l * .25, 0, 0, 0, w, 0, X, y, Z, 1], k * 16); gouttes.setColorAt(k++, ne ? NEIGE : PLUIE); }
+    gouttes.count = k; gouttes.instanceMatrix.needsUpdate = true; if (gouttes.instanceColor) gouttes.instanceColor.needsUpdate = true;
+  }
+  return {
+    get on() { return on; }, get etat() { return { on, h, cible, n: g?.n, h0: g?.h0, nuages: bas.count, voiles: haut.count, gouttes: gouttes.count }; },
+    activer(o) { if (on === o) return; on = o; tour++; attendu = ''; niveau = lent = avant = 0; if (o) { this.poser(); verifier(); } else { ctrl?.abort(); g = null; this.oter(); } carte.triggerRepaint(); },
+    heure(v) { cible = v; if (calme) { h = v; calcul = 0; } }, verifier,
+    ici() { if (!g) return null; const p = carte.getCenter(), v = Meteo.lire(g, p.lng, p.lat, cible); return { pluie: v[0], neige: v[1], nuages: v[2] }; },
+    oter() { if (carte.getLayer('meteo')) carte.removeLayer('meteo'); },
+    poser() { if (on && carte.style?._loaded && !carte.getLayer('meteo')) carte.addLayer(couches); },
+    // Rend l'écart minimal entre deux images en ms, 0 si rien ne bouge. Carte lente ou calcul en cours : moins de gouttes, puis ciel immobile
+    animer(t) {
+      const e0 = t - avant; avant = t; if (!on || !g || document.hidden) return 0; if (e0 < 1000) lent += (e0 - lent) * .04; if (lent > 45 && niveau < 2) { niveau++; lent = 25; }
+      const e = cible - h, fixe = calme || niveau > 1 || !libre(), ms = t - calcul, dt = Math.min(.25, ms / 1000); if (calcul && ms < (carte.isMoving() ? 240 : fixe && !e ? 1000 : niveau ? 60 : 30)) return fixe && !e ? 0 : niveau ? 64 : 32; calcul = t;
+      h = Math.abs(e) < .01 ? cible : h + e * Math.min(1, dt * 6); dessiner(fixe ? 0 : dt); return fixe && h === cible ? 250 : niveau ? 64 : 32;
     },
   };
 }
@@ -573,7 +644,7 @@ function creerDecor(carte, { palette, actif, tracés, nuages: ciel, calme }) {
     get vie() { const p = b => new L.MercatorCoordinate(b.x, b.y).toLngLat().toArray(); return { autos: roule.filter(v => !v.rail).map(v => p(Object.fromEntries(['x', 'y'].map((c, i) => [c, ou(v, v.d)[i]])))), trains: roule.filter(v => v.rail).map(v => ({ n: v.n, vus: v.g.children.filter(w => w.visible).length, p: p(Object.fromEntries(['x', 'y'].map((c, i) => [c, ou(v, v.d)[i]]))) })), canards: nage.map(p), aSec: nage.filter(n => !masque.lacs.eau(n.x, n.y)).length, poissons: saute.map(s => [s.bond, ...p(s)]) }; },
     couche: {
       id: 'decor', type: 'custom', renderingMode: '3d',
-      onAdd(m, gl) { if (!rd) { rd = new T.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true }); rd.autoClear = false; } },
+      onAdd(m, gl) { rd = rendu(m, gl); },
       render(gl, a) { if (!fixe.g || !og) return;
         const z = carte.getZoom(), px = 40075016.7 * Math.cos(carte.getCenter().lat * Math.PI / 180) / 512 / 2 ** z, lg = z < 13 ? 3.5 : 3.5 * (15 / 3.5) ** ((Math.min(z, 17) - 13) / 4), h = 4 * Math.tan(Math.min(75, carte.getPitch()) * Math.PI / 180), b = carte.getBearing() * Math.PI / 180; ouvre.demi.value = Math.max(lg / 2 + 1.6, 5.5) * px; ouvre.decal.value.set(Math.sin(b) * h, -Math.cos(b) * h);
         cam.projectionMatrix = new T.Matrix4().fromArray(a.defaultProjectionData.mainMatrix).multiply(new T.Matrix4().makeTranslation(og.x, og.y, 0).scale(new T.Vector3(u, u, u)).multiply(new T.Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1))); rd.resetState(); rd.render(sc, cam); rd.resetState(); },

@@ -79,7 +79,7 @@
   const natif = self.Natif || null; let enSuivi = null, pause = null, ed = null, vise = false, scene = null, res = [], sel = -1, tous = false;
   const info = t => { V('etatCarte').textContent = t; V('etatCarte').hidden = !t; };
   const boite = (c, m) => { const y = m / M, x = y / Math.cos(c[1] * Math.PI / 180); return [c[0] - x, c[1] - y, c[0] + x, c[1] + y]; };
-  try { scene = Scene3D.creer(V('vue'), { style: fondCarte(), leger: E.leger, centre: E.centre, bas: () => cache(), tete: () => enSuivi?.velo && !V('vb').hidden ? V('vb').offsetHeight : 0, surFond: t => info(t), surCadre: () => peser(), surSuivi: o => { V('suCentre').hidden = o; }, surCarte: q => { if (ed && !V('aimant').checked) retoucher('inserer', ed.choisi, q); }, surTrace: d => ed ? retoucher('ajouter', d) : document.querySelector('#detail article')?.viser(d), surCap: a => { $('#nord svg').style.transform = `rotate(${a}rad)`; }, surChoix: i => choisir(i), surPoint: p => { if (vise) scene.viser(p); else if (document.body.dataset.o === 'r') poserPoint(p); } }); } catch (e) { console.warn(e); info('La carte 3D ne démarre pas sur ce navigateur. La recherche fonctionne quand même.'); }
+  try { scene = Scene3D.creer(V('vue'), { style: fondCarte(), leger: E.leger, centre: E.centre, bas: () => cache(), tete: () => enSuivi?.velo && !V('vb').hidden ? V('vb').offsetHeight : 0, surFond: t => info(t), surCadre: () => peser(), surMeteo: e => etatMeteo(e), meteoLibre: () => libreM(), surSuivi: o => { V('suCentre').hidden = o; }, surCarte: q => { if (ed && !V('aimant').checked) retoucher('inserer', ed.choisi, q); }, surTrace: d => ed ? retoucher('ajouter', d) : document.querySelector('#detail article')?.viser(d), surCap: a => { $('#nord svg').style.transform = `rotate(${a}rad)`; }, surChoix: i => choisir(i), surPoint: p => { if (vise) scene.viser(p); else if (document.body.dataset.o === 'r') poserPoint(p); } }); } catch (e) { console.warn(e); info('La carte 3D ne démarre pas sur ce navigateur. La recherche fonctionne quand même.'); }
   const montrer = async (b, entier) => { if (!scene) return; try { await scene.secteur(b, info, entier); } catch (e) { info(/France/.test(e.message) ? e.message : 'Carte indisponible : vérifie le réseau.'); } };
   // exact : une adresse numérotée, ma position ou un point posé à la main font partir le parcours de là, pas des environs
   async function partir(c, nom, precis, exact) {
@@ -103,12 +103,24 @@
     V('fiches').innerHTML = p ? `<b>${xml(nomDe(p))} : ${fr(p.km, 1)} km, ${fr(p.plus)} m D+</b><small>${fr(p.route * 100)} % de route. Voir le détail</small>` : `<b>${l.length} parcours</b><small>Voir la liste</small>`;
   }
   const grand = o => { document.body.classList.toggle('grand', o); V('grand').setAttribute('aria-pressed', o); V('grand').ariaLabel = V('grand').title = o ? 'Réduire la carte' : 'Carte en grand'; if (o) fiche(); requestAnimationFrame(() => scene?.recadrer()); };
-  V('grand').onclick = () => { if (document.body.classList.contains('grand')) history.back(); else { history.pushState({ grand: 1 }, ''); grand(true); } };
-  addEventListener('popstate', e => { if (ed) { history.pushState({ grand: 1 }, ''); return quitterEd(); } if (enSuivi) { history.pushState({ grand: 1 }, ''); return demanderArret(); } grand(!!e.state?.grand); }); // le bouton retour d'Android réduit la carte
-  if (history.state?.grand) history.replaceState(null, '');
-  addEventListener('keydown', e => { if (e.key === 'Escape' && ed) return quitterEd(); if (e.key === 'Escape' && vise) return viser(false); if (e.key === 'Escape' && !V('garder').hidden) return cadrerZone(false); if (e.key === 'Escape' && document.body.classList.contains('grand')) history.back(); });
+  V('grand').onclick = () => grand(!document.body.classList.contains('grand'));
+  // Bouton retour d'Android : un appui revient d'un écran. Chaque écran ouvert dépose une étape dans l'historique du navigateur ; depuis la recherche, il n'y en a plus et Android quitte l'appli
+  let precS = 'r', prof = history.state?.n || 0, muet = false; const estGrand = () => document.body.classList.contains('grand'), surP = () => document.body.dataset.o === 'p', enListe = () => sel >= 0 && (res.length > 1 || res[0]?.garde === 'liste');
+  const ETAPES = [
+    [() => !V('menuP').hidden, () => menuP(false)], [() => !V('styles').hidden, () => menu(false)],
+    [() => !!ed, () => quitterEd()], [() => !!enSuivi, () => demanderArret(!V('suivi').classList.contains('choix'))],
+    [() => vise, () => viser(false)], [() => !V('garder').hidden, () => cadrerZone(false)],
+    [() => !!choixS, () => finChoix()], [() => !!scene?.meteo?.on, () => meteo(false)], [estGrand, () => grand(false)],
+    [() => document.body.dataset.o === 's' && !V('soFiche').hidden, () => listeS()], [() => document.body.dataset.o === 's', () => { onglet(precS); precS = 'r'; }],
+    [() => surP() && enListe(), () => $('#detail .rt')?.click()], [() => surP() && !!recherche, () => revenir()], [surP, () => onglet('r')],
+  ];
+  const profondeur = () => ETAPES.filter(e => e[0]()).length + (document.body.dataset.o === 's' && precS === 'p' ? 1 + (enListe() ? 1 : 0) + (recherche ? 1 : 0) : 0);
+  function accorder() { if (muet) return; const n = profondeur(); while (prof < n) history.pushState({ n: ++prof }, ''); if (prof > n) { muet = true; setTimeout(() => { muet = false; }, 1200); history.go(n - prof); prof = n; } }
+  addEventListener('popstate', async e => { const n = e.state?.n || 0; if (muet) { muet = false; return accorder(); } const recul = n < prof; prof = n; if (recul) { const x = ETAPES.find(e => e[0]()); try { await x?.[1](); } catch (e) { console.warn(e); } } accorder(); });
+  for (const t of ['click', 'change', 'submit', 'keyup']) document.addEventListener(t, () => { accorder(); setTimeout(accorder, 60); setTimeout(accorder, 450); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && ed) return quitterEd(); if (e.key === 'Escape' && vise) return viser(false); if (e.key === 'Escape' && !V('garder').hidden) return cadrerZone(false); if (e.key === 'Escape' && document.body.classList.contains('grand')) grand(false); });
   const voisin = d => { const n = visibles().length, i = visibles().findIndex(p => p.n === sel); if (n) choisir(i < 0 ? (d > 0 ? 0 : n - 1) : (i + d + n) % n); };
-  V('prec').onclick = () => voisin(-1); V('suiv').onclick = () => voisin(1); V('fiches').onclick = () => { onglet('p'); history.back(); };
+  V('prec').onclick = () => voisin(-1); V('suiv').onclick = () => voisin(1); V('fiches').onclick = () => { onglet('p'); grand(false); };
   function vider() { V('versP').hidden = true; res = []; sel = -1; scene?.parcours([]); V('liste').replaceChildren(); V('detail').replaceChildren(); V('vol').hidden = true; V('entete').hidden = V('resume').hidden = false; V('titre').textContent = 'Parcours'; V('resume').textContent = 'Choisis tes réglages, puis lance la recherche.'; }
 
   // Recherche de lieu
@@ -133,7 +145,7 @@
   const mettre = y => { ypos = y; document.body.style.setProperty('--y', y + 'px'); };
   function poser(i, cadre = true) { haut = i; document.body.dataset.p = i; V('poignee').ariaLabel = i === 2 ? 'Réduire le panneau' : 'Agrandir le panneau'; mettre(cran(i)); if (i < 2) corps.scrollTop = 0; if (cadre && i < 2) scene?.recadrer(true); }
   // Hauteur de carte cachée par le panneau, pour cadrer dans la partie visible
-  function cache() { return vise ? 40 : ed ? V('editeur').offsetHeight + 20 : enSuivi ? V('suivi').offsetHeight + 20 : document.body.classList.contains('grand') ? 100 : large.matches ? 20 : innerHeight - cran(Math.min(haut, 1)) + 8; }
+  function cache() { return vise ? 40 : ed ? V('editeur').offsetHeight + 20 : enSuivi ? V('suivi').offsetHeight + 20 : document.body.classList.contains('grand') ? 100 + (scene?.meteo?.on ? V('meteo').offsetHeight : 0) : large.matches ? 20 : innerHeight - cran(Math.min(haut, 1)) + 8; }
   V('poignee').onclick = () => poser(haut === 2 ? 1 : haut + 1);
   addEventListener('resize', () => poser(haut)); large.addEventListener('change', () => poser(haut));
   {
@@ -153,7 +165,7 @@
   // ---------- Recherche de parcours ----------
   let ouvrier = null, id = 0;
   const erreur = t => { V('err').textContent = t; V('err').hidden = !t; };
-  const onglet = o => { if (o !== 's' && document.body.dataset.o === 's') listeS(); document.body.dataset.o = o; $$('[data-o]').forEach(e => { if (e !== document.body) e.hidden = e.dataset.o !== o; }); $('main').scrollTop = 0; };
+  const onglet = o => { finChoix(); if (o !== 's' && document.body.dataset.o === 's') listeS(); document.body.dataset.o = o; $$('[data-o]').forEach(e => { if (e !== document.body) e.hidden = e.dataset.o !== o; }); $('main').scrollTop = 0; };
   $$('[data-n]').forEach(b => b.onclick = () => { onglet(b.dataset.n); if (haut === 0) poser(1); });
   const emprise = d => (d.velo === 'route' ? Boucles : Parcours).emprise(d) + 500;
   function demande() {
@@ -172,9 +184,10 @@
   V('reglages').onsubmit = e => {
     e.preventDefault(); document.activeElement?.blur(); let d; try { d = demande(); erreur(''); } catch (t) { return erreur(String(t)); }
     if (enVoiture()) Object.assign(d, { minutes: E.minutes, rayon: E.minutes * 1300 });
+    if (scene?.meteo.on) meteo(false);
     couper(); vider(); recherche = null; V('versP').hidden = false; V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=47'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=48'); }
     ouvrier.onerror = () => { if (enPlus) return finPlus('Le calcul a échoué. Réessaie.'); ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return; if (enPlus) return recevoirPlus(data);
@@ -369,8 +382,8 @@
   const redessiner = p => { conserver(p); const k = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(k, false); lister(); choisir(k, false); };
   const messageE = (t, ko) => { if (!V('edJeter').hidden && ed?.r) t = 'Abandonner tes modifications ?'; V('edMsg').textContent = t; V('edMsg').classList.toggle('ko', !!ko); };
   function editer(p) {
-    if (ed || enSuivi || !scene?.etat) return; const w = new Worker('travailleur.js?v=47'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
-    if (!document.body.classList.contains('grand')) { history.pushState({ grand: 1 }, ''); grand(true); } document.body.classList.add('edite'); V('editeur').hidden = false; V('styles').hidden = true; choixE(false); V('aimant').checked = true; aimantE(); plierE(); tracerE(p);
+    if (ed || enSuivi || !scene?.etat) return; if (scene.meteo.on) meteo(false); const w = new Worker('travailleur.js?v=48'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
+    if (!estGrand()) grand(true); document.body.classList.add('edite'); V('editeur').hidden = false; V('styles').hidden = true; choixE(false); V('aimant').checked = true; aimantE(); plierE(); tracerE(p);
     V('edKm').textContent = fr(p.km, 1); V('edPlus').textContent = fr(p.plus); V('edRoute').textContent = fr(p.route * 100) + ' %'; V('edAvert').hidden = true; V('edRetour').disabled = V('edSuppr').disabled = V('edOui').disabled = true; messageE('Chargement des chemins');
     const panne = m => { if (ed !== moi) return; moi.occupe = true; moi.panne = true; scene.editer(null); messageE(m, true); V('edOui').disabled = V('edRetour').disabled = V('edSuppr').disabled = true; };
     w.onerror = () => panne("L'éditeur n'a pas pu démarrer."); w.onmessage = ({ data }) => { if (ed !== moi || data.type === 'suivi') return; if (data.type === 'erreur') return panne(data.message); recevoirE(data); };
@@ -420,7 +433,7 @@
       const m = r.mesure; if (!p.initial) { p.initial = { inverse: p.inverse, decale: p.decale, origine: p.origine }; for (const k of Object.keys(m)) p.initial[k] = p[k]; }
       const bouge = Parcours.dist(p.pts[0], m.pts[0]) > 45, o = p.origine; Object.assign(p, m, { relief: null, guide: null }); if (bouge || (o && !p.pts.some(q => Parcours.dist(q, o) < 30))) { p.origine = null; p.decale = false; }
     }
-    redessiner(p); history.back();
+    redessiner(p); grand(false);
   }
   V('edRetour').onclick = () => retoucher('annuler'); V('edSuppr').onclick = () => { if (ed.choisi > 0) retoucher('supprimer', ed.choisi); };
   V('edNon').onclick = () => quitterEd(); V('edOui').onclick = () => { if (ed.occupe) return; if (ed.attend) { ed.fin = true; ed.occupe = true; V('edOui').disabled = true; return messageE("Lecture de l'altitude"); } fermerE(true); }; V('edJeter').onclick = () => fermerE(false); V('edSuite').onclick = () => { choixE(false); peindreE(); };
@@ -487,6 +500,33 @@
     couper(); id++; vider(); recherche = null; res = r.res; tous = r.tous; onglet('p'); lister(); V('versP').hidden = false; dessiner(); fiche(); scene?.tout();
   }
   V('mesP').onclick = ouvrirMes;
+
+  // ---------- Appui prolongé : choisir plusieurs parcours ou plusieurs traces, puis les supprimer ----------
+  let choixS = null, avale = 0; // { mes: bool, ids: Set }
+  const lignesC = () => [...(choixS?.mes ? V('liste') : V('soListe')).querySelectorAll('.k')].filter(b => idC(b)), idC = b => b.classList.contains('so') ? b.dataset.id : res.find(p => p.n === +b.dataset.n)?.idg;
+  const quoi = n => (choixS.mes ? 'parcours' : `trace${n > 1 ? 's' : ''}`);
+  function peindreC() {
+    const n = choixS?.ids.size || 0; V('choixM').hidden = !choixS; document.body.classList.toggle('choisit', !!choixS); $$('.k[aria-pressed]').forEach(b => b.removeAttribute('aria-pressed')); delete V('chOui').dataset.s; if (!choixS) return;
+    const l = lignesC(); l.forEach(b => b.setAttribute('aria-pressed', choixS.ids.has(idC(b)))); V('chN').textContent = `${n} ${quoi(n)}`; V('chTout').hidden = n === l.length; V('chOui').textContent = 'Supprimer';
+  }
+  function finChoix() { if (!choixS) return; choixS = null; peindreC(); }
+  for (const id of ['liste', 'soListe']) {
+    let m = 0, d = null; const boite = V(id), lacher = () => { clearTimeout(m); d = null; };
+    boite.addEventListener('pointerdown', e => { avale = 0; lacher(); const b = e.target.closest('.k'); if (!b || !e.isPrimary || e.button || (id === 'liste' && res[0]?.garde !== 'liste') || !idC(b)) return; d = [e.clientX, e.clientY];
+      m = setTimeout(() => { if (!d || tireC) return; d = null; avale = Date.now(); navigator.vibrate?.(18); if (!choixS) choixS = { mes: id === 'liste', ids: new Set() }; choixS.ids.add(idC(b)); peindreC(); accorder(); }, 480); });
+    boite.addEventListener('pointermove', e => { if (d && Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 9) lacher(); }); for (const t of ['pointerup', 'pointercancel', 'pointerleave']) boite.addEventListener(t, lacher);
+    boite.addEventListener('contextmenu', e => { if (e.target.closest('.k')) e.preventDefault(); });
+    // Le relâchement qui suit l'appui prolongé ne doit pas ouvrir la fiche ; ensuite, un appui coche ou décoche
+    boite.addEventListener('click', e => { const b = e.target.closest('.k'); if (!b) return; if (avale) { avale = 0; e.preventDefault(); return e.stopPropagation(); } if (!choixS) return; e.preventDefault(); e.stopPropagation(); const i = idC(b); if (!i) return; choixS.ids.has(i) ? choixS.ids.delete(i) : choixS.ids.add(i); choixS.ids.size ? peindreC() : finChoix(); }, true);
+  }
+  V('chNon').onclick = finChoix; V('chTout').onclick = () => { lignesC().forEach(b => choixS.ids.add(idC(b))); peindreC(); };
+  V('chOui').onclick = async () => {
+    const b = V('chOui'), c = choixS, n = c.ids.size; if (!b.dataset.s) { b.dataset.s = 1; b.textContent = `Confirmer : ${n} ${quoi(n)}`; setTimeout(() => { if (choixS === c && b.dataset.s) { delete b.dataset.s; b.textContent = 'Supprimer'; } }, 5000); return; }
+    const mot = quoi(n); finChoix();
+    if (c.mes) { await (fileG = fileG.then(async () => { mes = mes.filter(x => !c.ids.has(x)); await Cache.poser('mes', mes); for (const i of c.ids) await Cache.oublier('mes:' + i); }).catch(e => console.warn(e))); boutonMes(); for (const p of res) if (c.ids.has(p.idg)) p.idg = null; if (res[0]?.garde === 'liste') { sel = -1; V('detail').replaceChildren(); if (elaguer() && res[0]?.garde === 'liste') { dessiner(); fiche(); scene?.tout(); } } }
+    else { taire(); for (const m of sorties.filter(m => c.ids.has(m.id))) await Sorties.supprimer(m); await peindreSorties(); }
+    annonce(`${n} ${mot} supprimé${mot[0] === 't' ? 'e' : ''}${n > 1 ? 's' : ''}`); accorder();
+  };
   // Le nom suit le parcours : liste, carte, GPX et, s'il est gardé, carte hors réseau
   async function nommer(p, t) {
     p.titre = t.trim().replace(/\s+/g, ' ').slice(0, 60) || null; conserver(p); const z = zoneDe(p); if (!z) return; const nom = p.titre || nomParDefaut(p);
@@ -551,8 +591,8 @@
   document.addEventListener('visibilitychange', veiller);
   const messageS = (t, c = '') => { if (V('suMsg').textContent !== t) V('suMsg').textContent = t; V('suivi').dataset.e = c; if (enSuivi && (enSuivi.velo || ecoVu())) tete({ msg: t, c }); };
   function suivre(p, d, t, type = typeVelo(p), suite) {
-    if (enSuivi || ed || !scene?.etat) return; cacherS(); proposer(null); demanderArret(false); const s = enSuivi = { p, velo: type, calcul: Suivi.creer(p.pts, p.plus, type ? { velo: true, virages: guideOk(p, type) ? p.guide.virages : undefined } : {}), hors: false, note: 0, vu: 0, dits: new Map(), trace: Sorties.enregistreur({ v: 2, prevu: +p.km.toFixed(1), nom: p.titre && !/, \d+,\d km$/.test(p.titre) ? p.titre : nomS(type ? 'velo' : p.d?.sport || E.sport), sport: type ? 'velo' : p.d?.sport || E.sport, vtt: type === 'vtt' }, suite) }; peindreSorties(); if (d) { s.calcul.reprendre(d, t); s.d = d; }
-    if (!document.body.classList.contains('grand')) { history.pushState({ grand: 1 }, ''); grand(true); } document.body.classList.add('suivi'); document.body.classList.toggle('velo', !!type); V('suivi').hidden = false; V('suRej').hidden = V('suAuto').hidden = true; if (type) preparerVelo(s); V('styles').hidden = true; V('dessus').setAttribute('aria-pressed', false); V('suCentre').hidden = true;
+    if (enSuivi || ed || !scene?.etat) return; if (scene.meteo.on) meteo(false); cacherS(); proposer(null); demanderArret(false); const s = enSuivi = { p, velo: type, calcul: Suivi.creer(p.pts, p.plus, type ? { velo: true, virages: guideOk(p, type) ? p.guide.virages : undefined } : {}), hors: false, note: 0, vu: 0, dits: new Map(), trace: Sorties.enregistreur({ v: 2, prevu: +p.km.toFixed(1), nom: p.titre && !/, \d+,\d km$/.test(p.titre) ? p.titre : nomS(type ? 'velo' : p.d?.sport || E.sport), sport: type ? 'velo' : p.d?.sport || E.sport, vtt: type === 'vtt' }, suite) }; peindreSorties(); if (d) { s.calcul.reprendre(d, t); s.d = d; }
+    if (!estGrand()) grand(true); document.body.classList.add('suivi'); document.body.classList.toggle('velo', !!type); V('suivi').hidden = false; V('suRej').hidden = V('suAuto').hidden = true; if (type) preparerVelo(s); V('styles').hidden = true; V('dessus').setAttribute('aria-pressed', false); V('suCentre').hidden = true;
     chiffres({ reste: s.calcul.L - (d || 0), plusReste: p.plus - s.calcul.plus(d || 0), d: d || 0 }); messageS('Recherche de ta position'); scene.suivre(true, type ? 650 : 900); if (!type) calculV('avance', { pts: ll(p), pied: true }).catch(() => {}); natif?.verrou?.(true); mettreEco(); veiller(); Cache.poser('suivi', { p: copieDe(p), velo: type, d: d || 0, t: Date.now(), trace: s.trace.id });
     if (natif) natif.suivre(`${fr(p.km, 1)} km, ${fr(p.plus)} m D+`); else s.id = navigator.geolocation.watchPosition(g => recevoir(s, g), e => { if (enSuivi === s) messageS(e.code === 1 ? "Position refusée : autorise-la pour ce site dans le navigateur." : 'Signal GPS perdu, nouvel essai en cours.', 'ko'); }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
     s.garde = setInterval(() => { if (s.vu && Date.now() - s.vu > 25000 && !document.hidden) messageS('Signal GPS perdu, dernière position affichée.', 'ko'); }, 5000);
@@ -581,13 +621,13 @@
   }
   const noter = (s, e) => { if (Date.now() - s.note > 20000) { s.note = Date.now(); e.fini ? Cache.oublier('suivi') : Cache.poser('suivi', { p: copieDe(s.p), velo: s.velo, d: e.d, t: Date.now(), trace: s.trace.id }); } };
   function arreter() {
-    const s = enSuivi; if (!s) return; enSuivi = null; if (natif) natif.arreter(); else navigator.geolocation.clearWatch(s.id); natif?.ecran?.(false); natif?.verrou?.(false); verrou = false; document.body.classList.remove('velo', 'eco', 'verrou'); V('vb').hidden = V('ligne').hidden = true; self.speechSynthesis?.cancel(); clearInterval(s.garde); s.veille?.release().catch(() => {}); finirNote().then(() => s.trace.fermer(altitudes)).then(m => { annonce(m ? 'Trace enregistrée' : m === false ? "Trace non enregistrée : plus de place sur l'appareil" : 'Trace trop courte, non enregistrée'); peindreSorties(); }); Cache.oublier('suivi'); document.body.classList.remove('suivi'); V('suivi').hidden = true; scene.suivre(false); proposer(null); history.back();
+    const s = enSuivi; if (!s) return; enSuivi = null; if (natif) natif.arreter(); else navigator.geolocation.clearWatch(s.id); natif?.ecran?.(false); natif?.verrou?.(false); verrou = false; document.body.classList.remove('velo', 'eco', 'verrou'); V('vb').hidden = V('ligne').hidden = true; self.speechSynthesis?.cancel(); clearInterval(s.garde); s.veille?.release().catch(() => {}); finirNote().then(() => s.trace.fermer(altitudes)).then(m => { annonce(m ? 'Trace enregistrée' : m === false ? "Trace non enregistrée : plus de place sur l'appareil" : 'Trace trop courte, non enregistrée'); peindreSorties(); }); Cache.oublier('suivi'); document.body.classList.remove('suivi'); V('suivi').hidden = true; scene.suivre(false); proposer(null); grand(false); accorder();
   }
 
   // ---------- Vélo : calculs à part, pour ne jamais bloquer l'écran ----------
   let ouvV = null, nV = 0; const attV = new Map();
   function calculV(action, a, suivi) {
-    if (!ouvV) { ouvV = new Worker('travailleur.js?v=47'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
+    if (!ouvV) { ouvV = new Worker('travailleur.js?v=48'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
     return new Promise((oui, non) => { attV.set(++nV, { oui, non, suivi }); ouvV.postMessage({ type: 'velo', action, id: nV, a }); });
   }
   const guideOk = (p, v) => p.guide && p.guide.vtt === (v === 'vtt') && !p.guide.incomplet, ll = p => p.pts.map(q => [q[0], q[1]]);
@@ -789,7 +829,7 @@
     scene.detour(l.map(q => q.slice(0, 2))); scene.notes(m.notes || [], n => { const b = V('soFiche').querySelector(`.nt[data-n="${n.n}"] .ne`); if (b) ecouter(m, n, b); });
   }
   const cacherS = () => { taire(); if (!vueS) return; vueS = null; if (!scene) return; scene.sortie(false); scene.detour(null); scene.notes([]); if (res.length) { dessiner(); V('vol').hidden = sel < 0; if (sel < 0) scene.tout(); } };
-  V('soP').onclick = () => { onglet('s'); listeS(); if (haut === 0) poser(1); };
+  V('soP').onclick = () => { finChoix(); if (document.body.dataset.o !== 's') precS = surP() ? 'p' : 'r'; onglet('s'); listeS(); if (haut === 0) poser(1); };
   addEventListener('pagehide', () => enSuivi?.trace.sauver()); document.addEventListener('visibilitychange', () => { if (document.hidden) enSuivi?.trace.sauver(); });
 
   // ---------- Import d'un GPX ----------
@@ -884,6 +924,25 @@
   V('calques').onclick = () => menu(V('styles').hidden);
   V('transp').addEventListener('input', () => scene?.transparence(E.transp)); scene?.transparence(E.transp);
   $$('#styles button').forEach(b => b.onclick = () => { menu(false); if (b.dataset.v === E.style) return; change({ style: b.dataset.v }); scene?.style(fondCarte(), info).catch(() => info('Style indisponible : vérifie le réseau.')); });
+  // ---------- Météo : une barre d'heure sous la carte ----------
+  let meJeu = 0, meT = null; const jeuM = o => { meJeu = o ? performance.now() : 0; V('mePlay').setAttribute('aria-pressed', !!o); V('mePlay').ariaLabel = o ? 'Mettre en pause' : 'Faire défiler les heures'; if (o) requestAnimationFrame(pasM); };
+  function direM() {
+    if (!meT) return; const v = +V('meB').value, d = new Date(meT.h0 + Math.round(v) * 36e5), j = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5), i = scene.meteo.ici(); V('meB').setAttribute('aria-valuetext', V('meH').textContent = `${['Aujourd\'hui', 'Demain'][j] || d.toLocaleDateString('fr-FR', { weekday: 'long' }).replace(/^./, c => c.toUpperCase())}, ${d.getHours()} h`);
+    if (i) V('meV').textContent = `Au centre : ${fr(i.nuages * 100)} % de nuages, ${i.neige >= .05 ? `neige ${fr(i.neige, 1)} cm/h` : i.pluie >= .05 ? `pluie ${fr(i.pluie, 1)} mm/h` : 'pas de pluie'}`;
+  }
+  // Une heure de prévision passe en une seconde ; à la fin, on repart du début
+  function pasM(t) { if (!meJeu || !meT) return; const dt = Math.min(.1, (t - meJeu) / 1000); meJeu = t; meT.x = (meT.x ?? +V('meB').value) + Math.max(0, dt); if (meT.x > meT.n - 1) meT.x = 0; scene.meteo.heure(meT.x); if (Math.round(meT.x) !== +V('meB').value) { V('meB').value = Math.round(meT.x); direM(); } requestAnimationFrame(pasM); }
+  function etatMeteo(e) {
+    if (e.etat === 'panne') { meteo(false); return annonce('La météo a été fermée : ce téléphone ne parvient pas à la dessiner'); }
+    if (e.etat === 'charge') { if (e.neuf) { V('meH').textContent = 'Météo'; V('meV').textContent = libreM() ? 'Lecture des prévisions' : 'Prévisions lues après le calcul en cours'; } return; }
+    const ok = e.etat === 'ok'; V('meB').disabled = V('mePlay').disabled = !meT && !ok; if (!ok) { V('meV').textContent = { reseau: 'La météo demande du réseau', quota: 'Service météo saturé, réessaie dans une minute' }[e.etat] || 'Prévisions indisponibles pour le moment'; return; }
+    meT = { n: e.n, h0: e.h0 }; V('meB').max = e.n - 1; V('meB').value = Math.round(e.h); if (!meJeu) scene.meteo.heure(+V('meB').value); direM();
+  }
+  // La météo attend son tour : ni lecture ni animation pendant une recherche, une modification, un suivi ou l'enregistrement d'une carte
+  const libreM = () => V('attente').hidden && !enPlus && !ed && !enSuivi && !encours.size;
+  function meteo(o) { if (!scene) return; V('meteoC').checked = o; V('meteo').hidden = V('srcM').hidden = !o; document.body.classList.toggle('meteo', o); if (!o) { jeuM(false); meT = null; } else { etatMeteo({ etat: 'charge', neuf: true }); V('meB').disabled = V('mePlay').disabled = true; } scene.meteo.activer(o); if (o && !estGrand()) grand(true); accorder(); }
+  V('meteoC').onchange = e => { const o = e.target.checked; menu(false); meteo(o); }; V('meX').onclick = () => meteo(false); V('mePlay').onclick = () => jeuM(!meJeu);
+  V('meB').oninput = () => { jeuM(false); if (meT) meT.x = undefined; scene.meteo.heure(+V('meB').value); direM(); }; scene?.carte.on('moveend', () => { if (scene.meteo.on) direM(); });
   V('sombre').checked = E.sombre; V('sombre').onchange = e => { change({ sombre: e.target.checked }); peindreSombre(); scene?.style(fondCarte(), info).catch(() => {}); }; peindreSombre();
   V('carte').addEventListener('pointerdown', () => menu(false));
   V('nord').onclick = () => scene?.nord();
