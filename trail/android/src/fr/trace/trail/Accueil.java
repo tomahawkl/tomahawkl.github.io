@@ -27,7 +27,8 @@ import java.util.Locale;
 
 /** Affiche l'appli web et lui prête ce qu'un navigateur refuse : la position écran éteint, la voix et l'enregistrement direct du GPX. */
 public class Accueil extends Activity implements Suivi.Ecoute {
-  static final String SITE = "https://tomahawkl.github.io/trail/";
+  static final String SITE = "https://tomahawkl.github.io/trail/", ORIGINE = "https://tomahawkl.github.io";
+  private static boolean mien(String o) { return ORIGINE.equals(o) || (ORIGINE + "/").equals(o); }
   private WebView page;
   private String titre = "";
   private GeolocationPermissions.Callback demande;
@@ -39,6 +40,8 @@ public class Accueil extends Activity implements Suivi.Ecoute {
     super.onCreate(b);
     IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF); f.addAction(Intent.ACTION_USER_PRESENT); registerReceiver(ecranEteint, f);
     lireGpx(getIntent());
+    // Nouveau circuit du bouton retour : ignoré tant qu'Android garde l'ancien, prêt le jour où il l'abandonne
+    if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::reculer);
     creerPage();
   }
 
@@ -71,7 +74,10 @@ public class Accueil extends Activity implements Suivi.Ecoute {
   }
 
   private void creerPage() {
-    page = new WebView(this);
+    // Pendant une mise à jour du moteur web d'Android, il peut manquer quelques secondes
+    try { page = new WebView(this); } catch (RuntimeException e) {
+      page = null; android.widget.TextView t = new android.widget.TextView(this); t.setText("Android met à jour son moteur web.\nTouche ici pour réessayer."); t.setTextSize(18); t.setGravity(android.view.Gravity.CENTER); t.setOnClickListener(v -> creerPage()); setContentView(t); return;
+    }
     page.setBackgroundColor(Color.rgb(251, 251, 248)); teinter(getSharedPreferences("appli", MODE_PRIVATE).getBoolean("sombre", false));
     WebSettings s = page.getSettings();
     s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setGeolocationEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(false);
@@ -99,15 +105,18 @@ public class Accueil extends Activity implements Suivi.Ecoute {
       }
       // Notes vocales : micro seul, et pour ce site seulement
       @Override public void onPermissionRequest(PermissionRequest r) {
-        if (!SITE.startsWith(r.getOrigin().toString()) || !java.util.Arrays.asList(r.getResources()).contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) { r.deny(); return; }
+        if (!mien(r.getOrigin().toString()) || !java.util.Arrays.asList(r.getResources()).contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) { r.deny(); return; }
         if (micro()) accorder(r); else { if (demandeMicro != null) demandeMicro.deny(); demandeMicro = r; requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 4); }
       }
       @Override public void onGeolocationPermissionsShowPrompt(String o, GeolocationPermissions.Callback c) {
-        if (!SITE.startsWith(o)) { c.invoke(o, false, false); return; }
+        if (!mien(o)) { c.invoke(o, false, false); return; }
         if (permis()) c.invoke(o, true, false); else { demande = c; origine = o; requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 2); }
       }
     });
-    setContentView(page); page.loadUrl(SITE);
+    // Si Android étend l'appli sous ses barres (obligatoire pour les applis récentes), la page garde sa place ; sinon ces marges valent zéro
+    android.widget.FrameLayout cadre = new android.widget.FrameLayout(this); cadre.addView(page);
+    if (Build.VERSION.SDK_INT >= 30) cadre.setOnApplyWindowInsetsListener((v, i) -> { android.graphics.Insets m = i.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime()); v.setPadding(m.left, m.top, m.right, m.bottom); return android.view.WindowInsets.CONSUMED; });
+    setContentView(cadre); page.loadUrl(SITE);
   }
 
   @Override protected void onActivityResult(int n, int r, Intent i) {
@@ -128,7 +137,7 @@ public class Accueil extends Activity implements Suivi.Ecoute {
 
   private void lancer() {
     Suivi.ecoute = this;
-    startForegroundService(new Intent(this, Suivi.class).putExtra("titre", titre));
+    try { startForegroundService(new Intent(this, Suivi.class).putExtra("titre", titre)); } catch (RuntimeException e) { refuse(); }
   }
 
   private void js(String code, ValueCallback<String> c) { if (page != null) page.evaluateJavascript(code, c); }
@@ -137,9 +146,11 @@ public class Accueil extends Activity implements Suivi.Ecoute {
   @Override public void position(Location l) {
     js(String.format(Locale.US, "self.__gps?__gps(%.7f,%.7f,%.1f,%d,%s,%s):0", l.getLongitude(), l.getLatitude(), l.getAccuracy(), l.getTime(), l.hasBearing() ? String.valueOf(l.getBearing()) : "null", l.hasSpeed() ? String.valueOf(l.getSpeed()) : "null"), r -> { if ("1".equals(r) && Suivi.actif != null) Suivi.actif.vivant(); });
   }
+  @Override public void refuse() { js("self.__suiviRefuse?__suiviRefuse():0", null); Toast.makeText(this, "Android a refusé le suivi. Laisse l'appli à l'écran et relance-le.", Toast.LENGTH_LONG).show(); }
   @Override public void perdu() { js("self.__gpsPerdu?__gpsPerdu():0", null); }
 
-  @Override public void onBackPressed() { if (surVerrou && verrouille()) return; if (page != null && page.canGoBack()) page.goBack(); else moveTaskToBack(true); }
+  @Override public void onBackPressed() { reculer(); }
+  private void reculer() { if (surVerrou && verrouille()) return; if (page != null && page.canGoBack()) page.goBack(); else moveTaskToBack(true); }
 
   @Override protected void onDestroy() {
     unregisterReceiver(ecranEteint); if (Suivi.ecoute == this) Suivi.ecoute = null;
@@ -166,11 +177,11 @@ public class Accueil extends Activity implements Suivi.Ecoute {
     @JavascriptInterface public void annoncer(String texte, String vibration) { runOnUiThread(() -> { if (Suivi.actif != null) Suivi.actif.annoncer(texte, vibration); }); }
     @JavascriptInterface public void gpx(String nom, String contenu) { ranger(nom, contenu.getBytes(StandardCharsets.UTF_8), "application/gpx+xml"); }
     /** Fichier binaire (.fit), transmis en base 64. */
-    @JavascriptInterface public void fichier(String nom, String b64, String type) { ranger(nom, android.util.Base64.decode(b64, android.util.Base64.DEFAULT), type); }
+    @JavascriptInterface public void fichier(String nom, String b64, String type) { byte[] o; try { o = android.util.Base64.decode(b64, android.util.Base64.DEFAULT); } catch (IllegalArgumentException e) { return; } ranger(nom, o, type); }
     private void ranger(String nom, byte[] contenu, String type) {
       try {
         ContentValues v = new ContentValues(); v.put(MediaStore.Downloads.DISPLAY_NAME, nom.replaceAll("[^A-Za-z0-9._-]", "-")); v.put(MediaStore.Downloads.MIME_TYPE, type);
-        Uri u = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+        Uri u = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v); if (u == null) throw new java.io.IOException("Téléchargements inaccessible");
         try (OutputStream o = getContentResolver().openOutputStream(u)) { o.write(contenu); }
         Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(u, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         runOnUiThread(() -> { Toast.makeText(Accueil.this, "Fichier enregistré dans Téléchargements", Toast.LENGTH_LONG).show(); if (type.contains("gpx")) try { startActivity(Intent.createChooser(i, "Ouvrir le GPX avec")); } catch (Exception e) { /* le fichier reste dans Téléchargements */ } });

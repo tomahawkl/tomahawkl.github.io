@@ -13,7 +13,7 @@ import java.util.Locale;
 
 /** Garde le GPS, la voix et les vibrations actifs écran éteint. Prévient à voix haute si le suivi lui-même s'arrête. */
 public class Suivi extends Service implements LocationListener {
-  interface Ecoute { void position(Location l); void perdu(); }
+  interface Ecoute { void position(Location l); void perdu(); void refuse(); }
   static Ecoute ecoute;
   static Suivi actif;
 
@@ -52,7 +52,7 @@ public class Suivi extends Service implements LocationListener {
     nm.createNotificationChannel(new NotificationChannel("suivi", "Suivi du parcours", NotificationManager.IMPORTANCE_LOW));
     PendingIntent ouvrir = PendingIntent.getActivity(this, 0, new Intent(this, Accueil.class), PendingIntent.FLAG_IMMUTABLE);
     Notification no = new Notification.Builder(this, "suivi").setSmallIcon(R.drawable.marque).setContentTitle("Suivi du parcours en cours").setContentText(i == null ? "" : i.getStringExtra("titre")).setContentIntent(ouvrir).setOngoing(true).build();
-    startForeground(1, no, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+    try { startForeground(1, no, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION); } catch (RuntimeException e) { if (ecoute != null) ecoute.refuse(); stopSelf(); return START_NOT_STICKY; }
     if (veille == null) {
       veille = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "trail:suivi"); veille.acquire(24 * 3600 * 1000L);
       gps = getSystemService(LocationManager.class);
@@ -84,7 +84,8 @@ public class Suivi extends Service implements LocationListener {
     } catch (NumberFormatException e) { /* motif inconnu */ }
     if (t != null && !t.isEmpty()) { if (pret) parler(t); else attente = t; }
   }
-  private void parler(String t) { son.requestAudioFocus(focus); enCours++; if (voix.speak(t, TextToSpeech.QUEUE_ADD, null, "a" + SystemClock.elapsedRealtimeNanos()) != TextToSpeech.SUCCESS) fini(); }
+  // Le refus de baisser la musique (Android 17) ne doit pas faire taire la voix : on parle dans tous les cas
+  private void parler(String t) { try { son.requestAudioFocus(focus); } catch (RuntimeException e) { /* musique inchangée */ } enCours++; if (voix.speak(t, TextToSpeech.QUEUE_ADD, null, "a" + SystemClock.elapsedRealtimeNanos()) != TextToSpeech.SUCCESS) fini(); }
 
   @Override public void onDestroy() {
     actif = null; main.removeCallbacksAndMessages(null); if (gps != null) gps.removeUpdates(this); if (veille != null && veille.isHeld()) veille.release();

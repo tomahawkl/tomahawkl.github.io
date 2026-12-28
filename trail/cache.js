@@ -1,6 +1,8 @@
 // Cache local partagé par la page et le calcul : les secteurs déjà vus se rouvrent vite, même sans réseau.
 (function (root) {
-  const base = new Promise(ok => { try { const r = indexedDB.open('trail-secteurs', 2); r.onupgradeneeded = () => { if (r.result.objectStoreNames.contains('t')) r.result.deleteObjectStore('t'); r.result.createObjectStore('t'); }; r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); ok(r.result); }; r.onerror = r.onblocked = () => ok(null); } catch { ok(null); } });
+  try { root.navigator?.storage?.persist?.().catch(() => {}); } catch { /* demande facultative : garder les données même si l'appareil manque de place */ }
+  // Changement de version de la base : ne jamais effacer « t », les parcours et les traces sont ici aussi
+  const base = new Promise(ok => { try { const r = indexedDB.open('trail-secteurs', 2); r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('t')) r.result.createObjectStore('t'); }; r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); ok(r.result); }; r.onerror = r.onblocked = () => ok(null); } catch { ok(null); } });
   const op = async (mode, f) => { const b = await base; if (!b) return null; return new Promise(ok => { try { const t = b.transaction('t', mode), q = f(t.objectStore('t')); q.onsuccess = () => ok(q.result); q.onerror = t.onabort = () => ok(null); } catch { ok(null); } }); };
   const AGE = 90 * 864e5;
   // forme : change quand la lecture d'une donnée change ; l'ancienne est relue, et sert encore sans réseau

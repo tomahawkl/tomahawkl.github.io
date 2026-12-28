@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Fabriquer et signer
         env:
           SIGNATURE: ${{ secrets.ANDROID_SIGNATURE }}
@@ -24,7 +24,7 @@ jobs:
           sh trail/android/construire.sh "$ANDROID_HOME" "$D/cle.jks" "$D/passe" "$D/traces-trail.apk" > "$D/journal" 2>&1 || { echo "Fabrication ratée"; grep -i error "$D/journal" | head -5; exit 1; }
           grep -q b5c84d69b5d436d1410cb2f2483543acc9cd23c009b07ab601dc4a6fae5b418d "$D/journal" || { echo "Ce n'est pas la clé d'origine"; exit 1; }
           rm "$D/cle.jks" "$D/passe"; echo "Appli fabriquée avec la clé d'origine"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: traces-trail
           path: ${{ runner.temp }}/traces-trail.apk

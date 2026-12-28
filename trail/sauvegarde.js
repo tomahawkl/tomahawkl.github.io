@@ -22,11 +22,20 @@
     if (n > 2 || !bilan.fichiers) await clore(); return bilan;
   }
 
+  // Un fichier restauré peut venir d'ailleurs : aucun texte ne doit pouvoir devenir du code dans la page, et les tracés doivent être des nombres
+  // Les noms gardent leur écriture exacte : ils sont toujours protégés à l'affichage
+  const net = v => typeof v === 'string' ? v.replace(/</g, '‹').replace(/>/g, '›').replace(/"/g, '”') : Array.isArray(v) ? v.map(net) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== '__proto__').map(([k, x]) => [net(k), (k === 'nom' || k === 'titre') && typeof x === 'string' ? x : net(x)])) : v;
+  const points = l => { if (!Array.isArray(l) || !l.every(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90)) throw 0; }, id = v => { if (typeof v !== 'string' || !/^[\w.-]{1,60}$/.test(v)) throw 0; };
+  function sain(x) {
+    if (x.t === 'sortie') { points(x.l); const son = x.notes || [], o = net({ ...x, notes: [] }); id(o.m.id); if (typeof o.m.nom !== 'string') throw 0; for (const k of ['km', 'plus', 's', 'date']) if (o.m[k] != null && !Number.isFinite(o.m[k])) throw 0; o.notes = son.map(n => { if (!Number.isFinite(n.n) || !/^(audio\/[\w.+;=, -]*)?$/.test(n.type ?? '')) throw 0; return { n: n.n, type: n.type, son: String(n.son) }; }); return o; }
+    const o = net(x); if (x.t === 'parcours') { id(o.id); points(o.p.pts); for (const k of ['km', 'plus', 'route']) if (o.p[k] != null && !Number.isFinite(o.p[k])) throw 0; if (o.p.couleur && !/^#[0-9a-f]{3,8}$/i.test(o.p.couleur)) delete o.p.couleur; } return o;
+  }
   // Tout est lu et vérifié avant la première écriture
   async function lire(f) {
     let t; try { t = await new Response(f.stream().pipeThrough(new DecompressionStream('gzip'))).text(); } catch { throw new Error('coupe'); }
     let l; try { l = t.trimEnd().split('\n').map(x => JSON.parse(x)); } catch { throw new Error(t.startsWith('{"t":"debut","app":"' + APP) ? 'coupe' : 'autre'); }
-    if (l[0]?.app !== APP) throw new Error('autre'); if (l[0].v > 1) throw new Error('recent'); const fin = l[l.length - 1]; if (fin.t !== 'fin' || fin.n !== l.length) throw new Error('coupe'); return l;
+    if (l[0]?.app !== APP) throw new Error('autre'); if (l[0].v > 1) throw new Error('recent'); const fin = l[l.length - 1]; if (fin.t !== 'fin' || fin.n !== l.length) throw new Error('coupe');
+    try { return l.map((x, i) => i && i < l.length - 1 ? sain(x) : x); } catch { throw new Error('autre'); }
   }
   async function restaurer(f, meme) {
     const l = await lire(f), C = root.Cache, mes = await C.exact('mes') || [], sorties = await C.exact('sorties') || [], vide = !mes.length && !sorties.length, r = { parcours: 0, sorties: 0, notes: 0, deja: 0, date: l[0].date, ids: [], reglages: vide ? l.find(x => x.t === 'reglages')?.v : null };

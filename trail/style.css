@@ -233,9 +233,14 @@ body:not(.grand)[data-p='2'] #vol{visibility:visible}
 .alertes{display:flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;white-space:nowrap}
 .f .alertes{width:auto;margin:6px 0;background:var(--ch);border:0}
 #suivi .deux{flex-wrap:wrap}
-#suivi #suStop{flex:0 1 110px}
+#suivi #suStop{flex:0 1 88px}
 #suivi #suCentre{order:-1;flex:1 0 100%}
-#suivi.choix .alertes{display:none}
+#suivi.choix .alertes,#suivi.choix #suJeu{display:none}
+#suivi .deux #suJeu{display:flex;align-items:center;justify-content:center;gap:10px;order:-1;flex:1 0 100%;min-height:62px;font-size:17px}
+#suivi .deux #suJeu[data-m=oui]{order:0;flex:0 0 58px;min-height:58px;padding:0}
+#suJeu[data-m=oui] span{display:none}
+#suivi.choix .deux #suJeu,.verrou #suivi .deux #suJeu[data-m=oui]{display:none}
+.eco #suivi .deux #suJeu:not([data-m=oui]),.eco #suivi .deux #suJeu:not([data-m=oui]) span{background:#fff;color:#000}
 .rs{margin-top:10px}
 
 /* Éditeur */
@@ -385,6 +390,8 @@ body:not(.grand)[data-p='2'] #vol{visibility:visible}
 #menuP[hidden]{display:none}
 #menuP button{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 18px 0 12px;border-radius:11px;font-size:15.5px;text-align:left;white-space:nowrap}
 #menuP button[hidden]{display:none}
+#menuP hr{border:0;border-top:1px solid var(--b);margin:6px 10px;width:auto}
+#pageM .g{margin-top:12px}
 #menuP button:active,#menuP label:active{background:var(--ch)}
 #menuP label{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 10px 0 12px;font-size:15.5px;white-space:nowrap;cursor:pointer;border-radius:11px}
 #menuP label span{flex:1;padding-right:12px}

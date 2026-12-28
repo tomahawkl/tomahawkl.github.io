@@ -25,7 +25,7 @@ jobs:
           if [ "$ici" -lt "$soir" ]; then soir=$(date -d 'yesterday 19:45' +%s); fi
           if [ "$GITHUB_EVENT_NAME" != schedule ] || { [ $((ici - soir)) -lt 36000 ] && [ "$(date -d "$fait" +%s)" -lt "$soir" ]; }; then echo "ok=1" >> "$GITHUB_OUTPUT"; fi
       - if: steps.heure.outputs.ok
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - if: steps.heure.outputs.ok
