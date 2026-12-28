@@ -26,12 +26,29 @@
   // Temps d'une activité : minutes par kilomètre à plat (a) et pour 100 m de montée (b), mesurés dans l'historique ou d'après les réglages
   const CLEV = { rando: 'vrando', route: 'vplatRoute', vtt: 'vplatVtt' }, BORNEV = { rando: [2, 8], route: [8, 45], vtt: [8, 45] }, genre = () => E.sport === 'velo' ? E.velo : E.sport;
   const mesureDe = g => E.mesure && histo?.allures?.[g], rythme = g => mesureDe(g) || (CLEV[g] ? { a: 60 / E[CLEV[g]], b: { rando: 10, route: 60 / 14, vtt: 6 }[g] } : { a: E.allure, b: E.allure });
-  const temps = (km, plus, g) => { const r = rythme(g); return km * r.a + plus / 100 * r.b; }, pied = p => ['trail', 'course', 'rando'].find(s => s === p?.d?.sport) || (E.sport === 'velo' ? 'trail' : E.sport), mnKm = v => { const t = Math.round(v * 60); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+  const lenteur = (t, m, q) => m ? (t / m) ** q : 1; // plus c'est long, plus le rythme baisse
+  // Minutes prévues : total, et entre deux distances (en mètres) du tracé. Par tranche de pente si l'historique le permet, sinon distance et montée
+  const prevus = new WeakMap(); function prevoir(p, g) {
+    const r = rythme(g), c = prevus.get(p.pts); if (c && c.g === g && c.f === r.f && c.a === r.a && c.b === r.b && c.km === p.km && c.plus === p.plus) return c;
+    const o = { g, f: r.f, a: r.a, b: r.b, km: p.km, plus: p.plus }, l = p.km * r.a + p.plus / 100 * r.b; let k = lenteur(l, r.tm, r.q); o.total = l * k; o.entre = (x, y, m) => ((y - x) / 1000 * r.a + m / 100 * r.b) * k;
+    if (r.f && p.pts.length > 1 && p.pts.every(q => q[2] != null)) {
+      const d = Pentes.long(p.pts), s = Pentes.pas(d, (i, u) => p.pts[i - 1][2] + (p.pts[i][2] - p.pts[i - 1][2]) * u), n = s.r.length, e = p.km / n, cu = [0]; for (const i of s.r) cu.push(cu[cu.length - 1] + e * r.f[i]); k = lenteur(cu[n], r.tmf, r.qf); const L = d[d.length - 1], en = x => { const v = Math.min(n, Math.max(0, x / L * n)), i = Math.min(n - 1, Math.floor(v)); return cu[i] + (cu[i + 1] - cu[i]) * (v - i); };
+      o.total = cu[n] * k; o.entre = (x, y) => (en(y) - en(x)) * k;
+    }
+    prevus.set(p.pts, o); return o;
+  }
+  const pied = p => ['trail', 'course', 'rando'].find(s => s === p?.d?.sport) || (E.sport === 'velo' ? 'trail' : E.sport), mnKm = v => { const t = Math.round(v * 60); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+  // Vitesse par tranche de pente : une colonne par tranche, pâle quand l'historique en contient trop peu
+  function peindrePentes(m, g) {
+    const e = V('mesPentes'); e.hidden = !m?.f; if (!m?.f) return; const vite = Math.max(...m.f.map(v => 60 / v)), T = m.kb.reduce((s, v) => s + v, 0), dit = v => CLEV[g] ? fr(60 / v, 1) : mnKm(v), teintes = [-20, -12, -6, -3, 0, 5, 10, 16, 25].map(v => PENTES.find(x => v < x[0])[1]);
+    e.innerHTML = `<div>${m.f.map((v, i) => `<span${m.kb[i] < Math.max(3, T * .01) ? ' class="peu"' : ''}><b>${dit(v)}</b><i style="height:${Math.round(8 + 60 / v / vite * 56)}px;background:${teintes[i]}"></i><small>${Pentes.NOMS[i].replace('-', '\u2212')}</small></span>`).join('')}</div><p class="p">${CLEV[g] ? 'km/h' : 'min/km'} selon la pente, en %.${m.kb.some(v => v < Math.max(3, T * .01)) ? ' Pâle : trop peu de sorties, valeur usuelle.' : ''}</p>`;
+  }
   function peindre() {
     for (const k in CURS) { V(k).value = E[k]; $(`output[for=${k}]`).textContent = CURS[k](E[k]); }
     for (const k of NOMBRES) if (document.activeElement !== V(k)) V(k).value = E[k];
     document.body.dataset.sport = E.sport; const g = genre(), m = histo?.allures?.[g]; if (document.activeElement !== V('vplat') && CLEV[g]) V('vplat').value = E[CLEV[g]];
-    V('mesL').hidden = !m; V('alL').hidden = !!CLEV[g] || !!(m && E.mesure); V('vpL').hidden = !CLEV[g] || !!(m && E.mesure); if (m) V('mesDit').textContent = `${CLEV[g] ? fr(60 / m.a, 1) + '\u00a0km/h' : mnKm(m.a) + '\u00a0/km'} à plat, plus ${fr(m.b, 1)}\u00a0min par 100\u00a0m de montée. ${m.n} sorties, écart habituel de ${fr(m.ec * 100)}\u00a0%.`;
+    V('mesL').hidden = !m; V('alL').hidden = !!CLEV[g] || !!(m && E.mesure); V('vpL').hidden = !CLEV[g] || !!(m && E.mesure); if (m) V('mesDit').textContent = `${CLEV[g] ? fr(60 / (m.f?.[4] || m.a), 1) + '\u00a0km/h' : mnKm(m.f?.[4] || m.a) + '\u00a0/km'} à plat, ${m.f ? 'puis selon la pente' : `plus ${fr(m.b, 1)}\u00a0min par 100\u00a0m de montée`}. ${m.n} sorties, écart habituel de ${fr(m.ec * 100)}\u00a0%.`;
+    peindrePentes(m && E.mesure ? m : null, g);
     for (const k of ['eco', 'mesure', 'tech', 'seance', 'rep', 'leger', 'inedit', 'tuiles', 'traces', 'carres']) V(k).checked = E[k];
     $$('#act button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === g));
     V('neufDit').textContent = E.inedit && E.tuiles ? "D'abord les nouvelles tuiles puis, à égalité, les chemins inédits. Ta demande passe toujours avant." : E.inedit || E.tuiles ? 'Ta demande passe toujours avant.' : 'Tes anciennes sorties ne changent rien au classement.';
@@ -191,7 +208,7 @@
     if (scene?.meteo.on) meteo(false);
     couper(); vider(); recherche = null; V('versP').hidden = false; V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=54'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=55'); }
     ouvrier.onerror = () => { if (enPlus) return finPlus('Le calcul a échoué. Réessaie.'); ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return; if (enPlus) return recevoirPlus(data);
@@ -231,8 +248,8 @@
   const nomDe = p => p.titre || `Parcours ${p.n}`;
   const visibles = () => res.filter(p => tous || !p.hors);
   function dessiner() { try { scene?.parcours(visibles()); scene?.choisir(visibles().findIndex(p => p.n === sel)); } catch (e) { console.warn(e); } }
-  const heuresVelo = (km, plus, v) => temps(km, plus, v) / 60, typeVelo = p => p.velo || (E.sport === 'velo' ? E.velo : null);
-  const minutes = p => { return Math.round(temps(p.km, p.plus, typeVelo(p) || pied(p)) / 5) * 5; };
+  const typeVelo = p => p.velo || (E.sport === 'velo' ? E.velo : null);
+  const minutes = p => { return Math.round(prevoir(p, typeVelo(p) || pied(p)).total / 5) * 5; };
   const duree = p => { const m = minutes(p); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); };
   // Temps de route jusqu'au départ, sans trafic (IGN). Une demande à la fois : le service en limite le nombre
   const loinDe = p => p.importe && !p.decale ? 0 : Parcours.dist((p.d.source || p.d).centre, p.pts[0]), enAuto = p => `Départ à ${fr(loinDe(p) / 1000, 1)} km${p.auto?.de === p.pts[0].slice(0, 2).join() ? `, ${p.auto.m} min en voiture` : ''}`;
@@ -387,7 +404,7 @@
   const redessiner = p => { conserver(p); const k = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(k, false); lister(); choisir(k, false); };
   const messageE = (t, ko) => { if (!V('edJeter').hidden && ed?.r) t = 'Abandonner tes modifications ?'; V('edMsg').textContent = t; V('edMsg').classList.toggle('ko', !!ko); };
   function editer(p) {
-    if (ed || enSuivi || !scene?.etat) return; if (scene.meteo.on) meteo(false); const w = new Worker('travailleur.js?v=54'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
+    if (ed || enSuivi || !scene?.etat) return; if (scene.meteo.on) meteo(false); const w = new Worker('travailleur.js?v=55'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
     if (!estGrand()) grand(true); document.body.classList.add('edite'); V('editeur').hidden = false; V('styles').hidden = true; choixE(false); V('aimant').checked = true; aimantE(); plierE(); tracerE(p);
     V('edKm').textContent = fr(p.km, 1); V('edPlus').textContent = fr(p.plus); V('edRoute').textContent = fr(p.route * 100) + ' %'; V('edAvert').hidden = true; V('edRetour').disabled = V('edSuppr').disabled = V('edOui').disabled = true; messageE('Chargement des chemins');
     const panne = m => { if (ed !== moi) return; moi.occupe = true; moi.panne = true; scene.editer(null); messageE(m, true); V('edOui').disabled = V('edRetour').disabled = V('edSuppr').disabled = true; };
@@ -603,7 +620,7 @@
     s.garde = setInterval(() => { if (s.vu && Date.now() - s.vu > 25000 && !document.hidden) messageS('Signal GPS perdu, dernière position affichée.', 'ko'); }, 5000);
   }
   function chiffres(e) {
-    const s = enSuivi; if (s.velo) return chiffresV(e); const part = Math.max(0, e.reste) / s.calcul.L, m = Math.round(temps(e.reste / 1000, e.plusReste, pied(s.p))); V('suReste').textContent = fr(e.reste / 1000, 1); V('suPlus').textContent = fr(e.plusReste); s.chiffres = e; const [a, b] = E.infoPied === 'heure' ? [heureA(new Date(Date.now() + m * 6e4)), 'arrivée'] : E.infoPied === 'moy' ? moyenne(s) : [m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'), 'environ']; V('suTemps').textContent = a; V('suI').lastChild.textContent = b; V('suPart').value = 1 - part;
+    const s = enSuivi; if (s.velo) return chiffresV(e); const part = Math.max(0, e.reste) / s.calcul.L, m = Math.round(prevoir(s.p, pied(s.p)).entre(s.calcul.L - Math.max(0, e.reste), s.calcul.L, e.plusReste)); V('suReste').textContent = fr(e.reste / 1000, 1); V('suPlus').textContent = fr(e.plusReste); s.chiffres = e; const [a, b] = E.infoPied === 'heure' ? [heureA(new Date(Date.now() + m * 6e4)), 'arrivée'] : E.infoPied === 'moy' ? moyenne(s) : [m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'), 'environ']; V('suTemps').textContent = a; V('suI').lastChild.textContent = b; V('suPart').value = 1 - part;
   }
   // À vélo, tant que le parcours n'est pas commencé : tout reste à faire, et le trajet d'approche peut croiser la boucle sans la commencer
   function versDepart(s, e, g) {
@@ -632,7 +649,7 @@
   // ---------- Vélo : calculs à part, pour ne jamais bloquer l'écran ----------
   let ouvV = null, nV = 0; const attV = new Map();
   function calculV(action, a, suivi) {
-    if (!ouvV) { ouvV = new Worker('travailleur.js?v=54'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
+    if (!ouvV) { ouvV = new Worker('travailleur.js?v=55'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
     return new Promise((oui, non) => { attV.set(++nV, { oui, non, suivi }); ouvV.postMessage({ type: 'velo', action, id: nV, a }); });
   }
   const guideOk = (p, v) => p.guide && p.guide.vtt === (v === 'vtt') && !p.guide.incomplet, ll = p => p.pts.map(q => [q[0], q[1]]);
@@ -689,9 +706,9 @@
   const moyenne = s => { const [a, u] = allureS({ ...s.trace.fait, sport: s.velo ? 'velo' : pied(s.p) }); return [a, u + ' de moyenne']; };
   V('veI').onclick = V('suI').onclick = () => { const s = enSuivi; if (!s) return; const k = cleI(s), l = TOURS[k]; change({ [k]: l[(l.indexOf(E[k]) + 1) % l.length] }); if (s.chiffres) chiffres(s.chiffres); };
   function chiffresV(e) {
-    const s = enSuivi, v = s.v == null ? '–' : fr(s.v < .6 ? 0 : s.v * 3.6), d0 = e.hors ? s.d0 ?? e.d : s.d0 ??= e.d || 0, P0 = s.calcul.plus(d0), fait = heuresVelo((e.d - d0) / 1000, s.calcul.plus(e.d) - P0, s.velo); V('veV').textContent = v; V('veR').textContent = fr(e.reste / 1000, 1);
+    const s = enSuivi, v = s.v == null ? '–' : fr(s.v < .6 ? 0 : s.v * 3.6), d0 = e.hors ? s.d0 ?? e.d : s.d0 ??= e.d || 0, P0 = s.calcul.plus(d0), tps = prevoir(s.p, s.velo), fait = tps.entre(d0, e.d, s.calcul.plus(e.d) - P0) / 60; V('veV').textContent = v; V('veR').textContent = fr(e.reste / 1000, 1);
     // Heure d'arrivée : d'abord d'après les réglages, puis corrigée par le rythme réel, pauses exclues
-    const k = e.d - d0 > 2500 && s.roule ? Math.max(.6, Math.min(1.8, s.roule / 3600 / fait)) : 1, h = new Date(Date.now() + heuresVelo((e.reste + (s.rejoint ? s.rejoint.e.reste : e.hors ? e.ecart * 1.3 : 0)) / 1000, e.plusReste, s.velo) * k * 36e5), i = V('veI'); s.chiffres = e;
+    const k = e.d - d0 > 2500 && s.roule ? Math.max(.6, Math.min(1.8, s.roule / 3600 / fait)) : 1, h = new Date(Date.now() + (tps.entre(s.calcul.L - Math.max(0, e.reste), s.calcul.L, e.plusReste) + (s.rejoint ? s.rejoint.e.reste : e.hors ? e.ecart * 1.3 : 0) / 1000 * rythme(s.velo).a) * k * 6e4), i = V('veI'); s.chiffres = e;
     const [a, b] = { heure: () => [heureA(h), 'arrivée'], moy: () => moyenne(s), plus: () => [fr(e.plusReste), 'm D+ restants'], km: () => [fr(e.reste / 1000, 1), 'km restants'] }[E[cleI(s)]](); i.firstChild.textContent = a; i.lastChild.textContent = b;
   }
   function recevoirV(s, e, c, t) {

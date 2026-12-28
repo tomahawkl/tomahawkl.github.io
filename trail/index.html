@@ -6,10 +6,10 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#fbfbf8">
 <title>Traces trail</title>
-<link rel="icon" type="image/svg+xml" href="icone.svg?v=54">
+<link rel="icon" type="image/svg+xml" href="icone.svg?v=55">
 <link rel="preload" href="vendor/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css?v=1">
-<link rel="stylesheet" href="style.css?v=54">
+<link rel="stylesheet" href="style.css?v=55">
 </head>
 <body>
 <script>try{const r=JSON.parse(localStorage.getItem('trail-reglages'));if(r&&(r.sombre||r.style==='nuit'))document.body.classList.add('sombre')}catch{}</script>
@@ -83,6 +83,7 @@
 
     <h2>Temps estimé</h2>
     <div class="g"><label class="f c" id="mesL" hidden><span>D'après mes sorties<small id="mesDit"></small></span><input type="checkbox" id="mesure"></label>
+    <div id="mesPentes" hidden></div>
     <div class="f" id="alL"><span>Mon allure à plat</span><span class="duo"><input id="allure" type="number" inputmode="decimal" min="3" max="12" step=".1" aria-label="Allure en minutes par kilomètre"> min/km</span></div>
     <div class="f" id="vpL"><span>Ma vitesse sur le plat</span><span class="duo"><input id="vplat" type="number" inputmode="decimal" min="2" max="45" step=".5" aria-label="Vitesse sur le plat en kilomètres par heure"> km/h</span></div></div>
 
@@ -124,13 +125,14 @@
 <div id="choixM" hidden role="group" aria-label="Sélection"><div><b id="chN" role="status"></b><button type="button" class="lien" id="chTout">Tout choisir</button></div><div class="deux"><button type="button" class="ch2" id="chNon">Annuler</button><button type="button" class="go" id="chOui">Supprimer</button></div></div>
 </div>
 <script src="vendor/three.min.js"></script>
-<script src="parcours.js?v=54"></script><script src="boucles.js?v=54"></script><script src="isochrone.js?v=54"></script>
-<script src="cache.js?v=54"></script>
-<script src="historique.js?v=54"></script>
-<script src="hors.js?v=54"></script>
-<script src="suivi.js?v=54"></script>
-<script src="sorties.js?v=54"></script><script src="sauvegarde.js?v=54"></script>
-<script type="module" src="scene.js?v=54"></script>
-<script defer src="app.js?v=54"></script>
+<script src="parcours.js?v=55"></script><script src="boucles.js?v=55"></script><script src="isochrone.js?v=55"></script>
+<script src="cache.js?v=55"></script>
+<script src="pentes.js?v=55"></script>
+<script src="historique.js?v=55"></script>
+<script src="hors.js?v=55"></script>
+<script src="suivi.js?v=55"></script>
+<script src="sorties.js?v=55"></script><script src="sauvegarde.js?v=55"></script>
+<script type="module" src="scene.js?v=55"></script>
+<script defer src="app.js?v=55"></script>
 </body>
 </html>
