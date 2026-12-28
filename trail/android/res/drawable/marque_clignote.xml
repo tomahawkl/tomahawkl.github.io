@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Barre d'état : enregistrement en cours. Android anime lui-même cette icône, seulement quand l'écran est allumé -->
+<animation-list xmlns:android="http://schemas.android.com/apk/res/android" android:oneshot="false"><item android:drawable="@drawable/marque" android:duration="1200"/><item android:drawable="@drawable/vide" android:duration="800"/></animation-list>

@@ -624,7 +624,7 @@
   }
   // L'écran de suivi s'ouvre sans rien enregistrer : la trace commence au bouton lecture, et la pause l'arrête sans perdre le guidage affiché
   const retenir = (s, d) => Cache.poser('suivi', { p: copieDe(s.p), velo: s.velo, d: d || 0, t: Date.now(), trace: s.trace.id });
-  function boutonJeu() { const b = V('suJeu'), m = enSuivi?.marche || 'attente', on = m === 'oui'; b.dataset.m = m; b.className = on ? 'ch2' : 'go'; b.innerHTML = (on ? PAUSE : JOUER) + `<span>${on ? 'Pause' : m === 'pause' ? "Reprendre l'enregistrement" : "Démarrer l'enregistrement"}</span>`; b.ariaLabel = on ? "Mettre l'enregistrement en pause" : b.textContent; }
+  function boutonJeu() { const b = V('suJeu'), m = enSuivi?.marche || 'attente', on = m === 'oui'; natif?.enregistrement?.(m); b.dataset.m = m; b.className = on ? 'ch2' : 'go'; b.innerHTML = (on ? PAUSE : JOUER) + `<span>${on ? 'Pause' : m === 'pause' ? "Reprendre l'enregistrement" : "Démarrer l'enregistrement"}</span>`; b.ariaLabel = on ? "Mettre l'enregistrement en pause" : b.textContent; }
   V('suJeu').onclick = () => {
     const s = enSuivi; if (!s) return; const av = s.marche; s.repere = null; s.rappels = 0; if (av === 'oui') { s.marche = 'pause'; s.trace.couper(); messageS(''); } else { s.marche = 'oui'; if (av === 'attente') { s.trace.demarrer(); retenir(s, s.d); } messageS(s.dernier ? 'Enregistrement en cours' : 'Recherche de ta position', s.dernier ? 'ok' : ''); }
     navigator.vibrate?.(30); boutonJeu(); annonce(av === 'oui' ? 'En pause' : av === 'pause' ? 'Enregistrement repris' : 'Enregistrement lancé');

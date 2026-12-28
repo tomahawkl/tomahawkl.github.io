@@ -48,11 +48,13 @@ public class Suivi extends Service implements LocationListener {
   private void fini() { main.post(() -> { if (--enCours <= 0) { enCours = 0; son.abandonAudioFocusRequest(focus); } }); }
 
   @Override public int onStartCommand(Intent i, int f, int n) {
+    if (i != null && i.getStringExtra("titre") != null) titre = i.getStringExtra("titre");
+    if (i != null && i.getStringExtra("marche") != null) marche = i.getStringExtra("marche");
     NotificationManager nm = getSystemService(NotificationManager.class);
     nm.createNotificationChannel(new NotificationChannel("suivi", "Suivi du parcours", NotificationManager.IMPORTANCE_LOW));
-    PendingIntent ouvrir = PendingIntent.getActivity(this, 0, new Intent(this, Accueil.class), PendingIntent.FLAG_IMMUTABLE);
-    Notification no = new Notification.Builder(this, "suivi").setSmallIcon(R.drawable.marque).setContentTitle("Suivi du parcours en cours").setContentText(i == null ? "" : i.getStringExtra("titre")).setContentIntent(ouvrir).setOngoing(true).build();
-    try { startForeground(1, no, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION); } catch (RuntimeException e) { if (ecoute != null) ecoute.refuse(); stopSelf(); return START_NOT_STICKY; }
+    // Priorité normale, sans son ni vibration : sinon le sigle peut être masqué en haut de l'écran
+    NotificationChannel c = new NotificationChannel("sortie", "Enregistrement en cours", NotificationManager.IMPORTANCE_DEFAULT); c.setSound(null, null); c.enableVibration(false); c.setShowBadge(false); nm.createNotificationChannel(c);
+    try { startForeground(1, avis(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION); } catch (RuntimeException e) { if (ecoute != null) ecoute.refuse(); stopSelf(); return START_NOT_STICKY; }
     if (veille == null) {
       veille = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "trail:suivi"); veille.acquire(24 * 3600 * 1000L);
       gps = getSystemService(LocationManager.class);
@@ -61,6 +63,14 @@ public class Suivi extends Service implements LocationListener {
     }
     return START_NOT_STICKY;
   }
+
+  // Sigle en haut à gauche : clignotant pendant l'enregistrement, fixe en pause, discret tant que rien n'est enregistré
+  private String titre = "", marche = "attente";
+  private Notification avis() {
+    boolean oui = "oui".equals(marche), pause = "pause".equals(marche); PendingIntent ouvrir = PendingIntent.getActivity(this, 0, new Intent(this, Accueil.class), PendingIntent.FLAG_IMMUTABLE);
+    return new Notification.Builder(this, oui || pause ? "sortie" : "suivi").setSmallIcon(oui ? R.drawable.marque_clignote : R.drawable.marque).setContentTitle(oui ? "Enregistrement en cours" : pause ? "Enregistrement en pause" : "Parcours ouvert, rien n'est enregistré").setContentText(titre).setContentIntent(ouvrir).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).build();
+  }
+  void marche(String m) { if (m.equals(marche)) return; marche = m; try { startForeground(1, avis(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION); } catch (RuntimeException e) { /* le suivi continue avec l'ancien sigle */ } }
 
   // Deux pannes possibles : plus de GPS, ou plus de réponse de la page qui calcule
   private final Runnable garde = new Runnable() { @Override public void run() {

@@ -30,7 +30,7 @@ public class Accueil extends Activity implements Suivi.Ecoute {
   static final String SITE = "https://tomahawkl.github.io/trail/", ORIGINE = "https://tomahawkl.github.io";
   private static boolean mien(String o) { return ORIGINE.equals(o) || (ORIGINE + "/").equals(o); }
   private WebView page;
-  private String titre = "";
+  private String titre = "", marche = "attente";
   private GeolocationPermissions.Callback demande;
   private String origine;
   private ValueCallback<Uri[]> choix; // fichier demandé par la page
@@ -152,7 +152,7 @@ public class Accueil extends Activity implements Suivi.Ecoute {
 
   private void lancer() {
     Suivi.ecoute = this;
-    try { startForegroundService(new Intent(this, Suivi.class).putExtra("titre", titre)); } catch (RuntimeException e) { refuse(); }
+    try { startForegroundService(new Intent(this, Suivi.class).putExtra("titre", titre).putExtra("marche", marche)); } catch (RuntimeException e) { refuse(); }
   }
 
   private void js(String code, ValueCallback<String> c) { if (page != null) page.evaluateJavascript(code, c); }
@@ -185,6 +185,8 @@ public class Accueil extends Activity implements Suivi.Ecoute {
     /** À vélo, téléphone au guidon : l'écran reste allumé pendant le suivi. */
     @JavascriptInterface public void ecran(boolean o) { runOnUiThread(() -> { if (o) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }); }
     @JavascriptInterface public void verrou(boolean o) { runOnUiThread(() -> { surVerrou = o; setShowWhenLocked(o); }); }
+    /** oui, pause ou attente : règle le sigle de la barre d'état. */
+    @JavascriptInterface public void enregistrement(String m) { runOnUiThread(() -> { marche = m; if (Suivi.actif != null) Suivi.actif.marche(m); }); }
     @JavascriptInterface public boolean superposition() { return android.provider.Settings.canDrawOverlays(Accueil.this); }
     @JavascriptInterface public void demanderSuperposition() { runOnUiThread(() -> { try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); } catch (Exception e) { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } }); }
     @JavascriptInterface public void deverrouiller() { runOnUiThread(() -> getSystemService(KeyguardManager.class).requestDismissKeyguard(Accueil.this, null)); }
