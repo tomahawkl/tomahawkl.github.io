@@ -64,11 +64,11 @@ public class Suivi extends Service implements LocationListener {
     return START_NOT_STICKY;
   }
 
-  // Sigle en haut à gauche : clignotant pendant l'enregistrement, fixe en pause, discret tant que rien n'est enregistré
+  // Sigle en haut à gauche : élan à l'endroit pendant l'enregistrement, à l'envers en pause ou tant que rien n'est enregistré
   private String titre = "", marche = "attente";
   private Notification avis() {
     boolean oui = "oui".equals(marche), pause = "pause".equals(marche); PendingIntent ouvrir = PendingIntent.getActivity(this, 0, new Intent(this, Accueil.class), PendingIntent.FLAG_IMMUTABLE);
-    return new Notification.Builder(this, oui || pause ? "sortie" : "suivi").setSmallIcon(oui ? R.drawable.marque_clignote : R.drawable.marque).setContentTitle(oui ? "Enregistrement en cours" : pause ? "Enregistrement en pause" : "Parcours ouvert, rien n'est enregistré").setContentText(titre).setContentIntent(ouvrir).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).build();
+    return new Notification.Builder(this, oui || pause ? "sortie" : "suivi").setSmallIcon(oui ? R.drawable.marque : R.drawable.marque_pause).setContentTitle(oui ? "Enregistrement en cours" : pause ? "Enregistrement en pause" : "Parcours ouvert, rien n'est enregistré").setContentText(titre).setContentIntent(ouvrir).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).build();
   }
   void marche(String m) { if (m.equals(marche)) return; marche = m; try { startForeground(1, avis(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION); } catch (RuntimeException e) { /* le suivi continue avec l'ancien sigle */ } }
 
