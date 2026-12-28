@@ -15,6 +15,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
+import android.view.View;
 import android.view.WindowManager;
 import android.webkit.*;
 import android.widget.Toast;
@@ -62,9 +63,15 @@ public class Accueil extends Activity implements Suivi.Ecoute {
     }).start();
   }
 
+  // Barres du système et fond de la page, clairs ou sombres comme l'appli
+  private void teinter(boolean o) {
+    int c = o ? Color.rgb(19, 26, 23) : Color.rgb(251, 251, 248); android.view.Window w = getWindow(); w.setStatusBarColor(c); w.setNavigationBarColor(c); w.getDecorView().setBackgroundColor(c); if (page != null) page.setBackgroundColor(c);
+    View d = w.getDecorView(); int f = d.getSystemUiVisibility(), clair = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR; d.setSystemUiVisibility(o ? f & ~clair : f | clair);
+  }
+
   private void creerPage() {
     page = new WebView(this);
-    page.setBackgroundColor(Color.rgb(251, 251, 248));
+    page.setBackgroundColor(Color.rgb(251, 251, 248)); teinter(getSharedPreferences("appli", MODE_PRIVATE).getBoolean("sombre", false));
     WebSettings s = page.getSettings();
     s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setGeolocationEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(false);
     // Le calcul du suivi vit dans la page : Android ne doit pas la sacrifier quand l'écran s'éteint
@@ -152,6 +159,7 @@ public class Accueil extends Activity implements Suivi.Ecoute {
     @JavascriptInterface public void ecran(boolean o) { runOnUiThread(() -> { if (o) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }); }
     @JavascriptInterface public void verrou(boolean o) { runOnUiThread(() -> { surVerrou = o; setShowWhenLocked(o); }); }
     @JavascriptInterface public void deverrouiller() { runOnUiThread(() -> getSystemService(KeyguardManager.class).requestDismissKeyguard(Accueil.this, null)); }
+    @JavascriptInterface public void sombre(boolean o) { runOnUiThread(() -> { getSharedPreferences("appli", MODE_PRIVATE).edit().putBoolean("sombre", o).apply(); teinter(o); }); }
     @JavascriptInterface public String gpxRecu() { synchronized (Accueil.this) { String t = recu; recu = null; return t; } }
     @JavascriptInterface public void arreter() { runOnUiThread(() -> stopService(new Intent(Accueil.this, Suivi.class))); }
     @JavascriptInterface public void annoncer(String texte, String vibration) { runOnUiThread(() -> { if (Suivi.actif != null) Suivi.actif.annoncer(texte, vibration); }); }
