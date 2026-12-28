@@ -23,10 +23,13 @@
   }
   function enregistreur(meta, suite) {
     const m = suite ? { ...suite } : { id: 's' + Date.now(), date: Date.now(), blocs: 0, ...meta }; let bloc = [], k = m.blocs, d = null, saut = !!suite, ecrit = 0, sale = false, coupe = false, loin = null; const fait = { km: 0, s: 0 }, compter = (e, dt) => { fait.km += e / 1000; if (e / dt > .5) fait.s += dt; }; // moyenne en mouvement, pauses exclues
+    // Tracé à dessiner pendant la sortie : une ligne par reprise, un point tous les 6 m au plus
+    const vue = [], montrer = (q, l = vue) => { const s = l[l.length - 1]; if (!s || q[5]) l.push([[q[0], q[1]]]); else if (dist(s[s.length - 1], q) > 6) s.push([q[0], q[1]]); };
+    if (suite) lire(m).then(l => { const v = []; l.forEach(q => montrer(q, v)); vue.unshift(...v); });
     if (suite) lire(m).then(l => l.forEach((q, i) => { const a = l[i - 1]; if (a && !q[5] && q[3] > a[3]) compter(dist(a, q), (q[3] - a[3]) / 1000); }));
     const sauver = async () => { if (!sale) return true; sale = false; ecrit = Date.now(); m.blocs = Math.max(m.blocs, k + 1); const copie = bloc.slice(), n = k; if (bloc.length >= BLOC) { k++; bloc = []; } const ok = await enFile(async () => await root.Cache.poser(`trace:${m.id}:${n}`, copie) !== null); return await noter({ ...m }) && ok; };
     return {
-      get id() { return m.id; }, sauver, fait,
+      get id() { return m.id; }, sauver, fait, vue,
       // Premier appui sur lecture : l'heure de départ. Pause : le tracé et le temps reprennent au point suivant, sans compter l'arrêt
       demarrer() { if (!suite && !m.blocs && !d) m.date = Date.now(); }, couper() { saut = coupe = true; return sauver(); },
       // Note vocale : le son à part, son lieu et son heure avec la sortie
@@ -35,10 +38,10 @@
         if (precision > 50 || (d && t <= d[3])) return; const e = d && !saut ? dist(d, [lon, lat]) : 99, dt = d ? (t - d[3]) / 1000 : 0; if (d && !saut && e / dt > 40) {
           // Saut impossible : point isolé, on l'ignore. Trois points de suite qui s'accordent entre eux : c'est le précédent qui était faux (vieille position du téléphone au départ)
           loin = loin && t > loin.t && dist(loin.p, [lon, lat]) / ((t - loin.t) / 1000) <= 40 ? { p: [lon, lat], t, n: loin.n + 1 } : { p: [lon, lat], t, n: 1 }; if (loin.n < 3) return;
-          if (!suite && !k && bloc.length < 3) { bloc = []; d = null; fait.km = fait.s = 0; } else saut = coupe = true; loin = null; return this.ajouter([lon, lat], z, t, v, precision);
+          if (!suite && !k && bloc.length < 3) { bloc = []; d = null; vue.length = 0; fait.km = fait.s = 0; } else saut = coupe = true; loin = null; return this.ajouter([lon, lat], z, t, v, precision);
         } loin = null;
         // À l'arrêt, on garde l'heure mais pas les tremblements du GPS
-        if (e < 3 && dt < 10) return; const q = [...(e < 3 ? [d[0], d[1]] : [+lon.toFixed(7), +lat.toFixed(7)]), z == null ? null : +z.toFixed(1), t, v == null ? null : +v.toFixed(2)]; if (d && !saut) compter(e < 3 ? 0 : e, dt); if (saut && (d ? coupe : suite)) q[5] = 1; saut = coupe = false; d = q; bloc.push(q); sale = true;
+        if (e < 3 && dt < 10) return; const q = [...(e < 3 ? [d[0], d[1]] : [+lon.toFixed(7), +lat.toFixed(7)]), z == null ? null : +z.toFixed(1), t, v == null ? null : +v.toFixed(2)]; if (d && !saut) compter(e < 3 ? 0 : e, dt); if (saut && (d ? coupe : suite)) q[5] = 1; saut = coupe = false; d = q; bloc.push(q); montrer(q); sale = true;
         if (Date.now() - ecrit > 20000 || bloc.length >= BLOC) sauver();
       },
       // Rend la sortie terminée, ou null si elle est trop courte pour être gardée

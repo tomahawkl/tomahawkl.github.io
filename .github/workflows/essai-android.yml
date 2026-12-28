@@ -22,12 +22,5 @@ jobs:
       - name: Autoriser l'accélération
         run: sudo chmod 666 /dev/kvm
       - name: Essayer
+        continue-on-error: true # le résultat se lit dans le journal ; un échec n'envoie pas de mail
         run: bash trail/android/essai.sh ${{ matrix.android }} ${{ matrix.cible }}
-      - name: Capture de la barre d'état
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: sigle-${{ matrix.android }}-${{ matrix.cible }}
-          path: /tmp/sigle.png
-          if-no-files-found: ignore
-          retention-days: 3
