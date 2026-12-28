@@ -450,13 +450,22 @@ body.grand #meteo:has(~#fiche[hidden]){bottom:calc(16px + env(safe-area-inset-bo
 .mh{display:flex;align-items:center;gap:8px}
 .mh>span{flex:1;min-width:0}
 .mh b{display:block;white-space:nowrap;font-size:16px;font-weight:700;line-height:1.2}
-#meV{display:block;color:var(--d);font-size:13px;line-height:1.3;padding:5px 8px 0}
+#meV{display:block;color:var(--d);font-size:13px;line-height:1.3;flex:1;min-width:0}
+.mv{display:flex;align-items:center;gap:8px;padding:6px 0 4px 8px;min-height:44px}
+#meR{flex:none;min-height:36px;padding:0 14px;border-radius:18px;background:var(--ch);font-size:13px;font-weight:600}
+#meR[aria-pressed=true]{background:var(--v);color:#fff}
+.sombre #meR[aria-pressed=true]{background:var(--o)}
+#meF{display:block;width:100%;height:46px;touch-action:none;cursor:pointer}
+.ml{display:flex;justify-content:space-between;gap:6px;padding:0 8px 4px;font-size:11px;color:var(--d);white-space:nowrap}
+.ml span{display:flex;align-items:center;gap:4px}
+.ml i{width:10px;height:10px;border-radius:3px}
+.ml .tr{height:0;width:14px;border-radius:0;border-top:2px dashed var(--n)}
 #meM{flex:none;margin:0;width:124px}
 #meM button{flex:1;display:block;width:auto;height:auto;min-height:40px;border-radius:12px;font-size:13px;padding:0}
 .mh button{flex:none;width:44px;height:44px;padding:0;display:grid;place-items:center;border-radius:22px}
 #mePlay{background:var(--o);color:#fff}
 #mePlay:disabled{opacity:.4}
-#meB{padding:0 6px;height:38px;touch-action:none}
+#meB{padding:0 6px;height:30px;touch-action:none}
 .meteo #vol{display:none}
 
 /* Sélection par appui prolongé */
