@@ -335,7 +335,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
     get carte() { return carte; }, get decor() { return decor; },
     get etat() {
       if (!carte.style?._loaded) return null; const v = vue(), r = R[sel], a = (x, n) => +x.toFixed(n), k = [(v.c[0] - centre[0]) * M * Math.cos(centre[1] * RAD), (centre[1] - v.c[1]) * M];
-      return { calques: ['hist', 'carres', 'grille'].filter(k => carte.getLayer(k) && carte.getLayoutProperty(k, 'visibility') !== 'none'), depart: posee, plan: vise && carte.areTilesLoaded() ? (vise.photo ? 'photo' : 'plan') : null, large: Math.round(v.d), haut: r ? part(r, true) : null, visible: r ? part(r) : null, fleches: r ? +(carte.queryRenderedFeatures({ layers: ['tr-fleche'] }).length > 0) : null, vue: { az: a(v.az, 4), el: a(v.el, 4), d: Math.round(v.d), x: Math.round(k[0]), z: Math.round(k[1]) }, decor: pret, betes: decor.betes, enVille: decor.enVille, arbres: decor.arbres, parcours: R.length };
+      return { calques: ['hist', 'carres', 'grille'].filter(k => carte.getLayer(k) && carte.getLayoutProperty(k, 'visibility') !== 'none'), depart: posee, plan: vise && carte.areTilesLoaded() ? (vise.photo ? 'photo' : 'plan') : null, large: Math.round(v.d), haut: r ? part(r, true) : null, visible: r ? part(r) : null, fleches: r ? +(carte.queryRenderedFeatures({ layers: ['tr-fleche'] }).length > 0) : null, vue: { az: a(v.az, 4), el: a(v.el, 4), d: Math.round(v.d), x: Math.round(k[0]), z: Math.round(k[1]) }, decor: pret, betes: decor.betes, enVille: decor.enVille, vie: decor.vie, chamois: decor.chamois, especes: decor.especes, arbres: decor.arbres, parcours: R.length };
     },
   };
 }
@@ -345,23 +345,23 @@ function creerDecor(carte, { palette, actif, tracés, nuages: ciel, calme }) {
   const sc = new T.Scene(), cam = new T.Camera(), vent = { value: 0 }, O = new T.Object3D(), nb = v => { const x = Math.sin(v) * 43758.5453; return x - Math.floor(x); }, mc = p => L.MercatorCoordinate.fromLngLat(Array.isArray(p) ? [p[0], p[1]] : p), alt = m => carte.queryTerrainElevation(m.toLngLat());
   const hemi = new T.HemisphereLight('#ffffff', '#8c9a78', 2.1), so = new T.DirectionalLight('#fff1d6', 1.6); so.position.set(-3, 4.5, -2.5); sc.add(hemi, so);
   const geo = [new T.ConeGeometry(6.5, 21, 6).translate(0, 10.5, 0), new T.IcosahedronGeometry(7.5, 0).translate(0, 9, 0)], fixe = { g: null, eau: null }, vif = new T.Group(); sc.add(vif);
-  let rd = null, og = null, u = 1, cle = '', essais = 0, attend = 0, travail = 0, arbres = 0, masque = null; const betes = [], ois = [], nues = [];
+  let rd = null, og = null, u = 1, cle = '', essais = 0, attend = 0, travail = 0, arbres = 0, masque = null, reseau = null; const betes = [], ois = [], nues = [], roule = [], nage = [], saute = [];
   const jeter = g => { g.traverse(m => { if (m.geometry && !geo.includes(m.geometry)) m.geometry.dispose(); m.material?.map?.dispose(); m.material?.dispose(); m.dispose?.(); }); g.parent?.remove(g); };
-  const vider = () => { travail++; if (fixe.g) jeter(fixe.g); fixe.g = fixe.eau = masque = null; arbres = 0; cle = ''; for (const l of [betes, ois, nues]) { l.forEach(b => jeter(b.g)); l.length = 0; } };
+  const vider = () => { travail++; if (fixe.g) jeter(fixe.g); fixe.g = fixe.eau = masque = reseau = null; arbres = 0; cle = ''; for (const l of [betes, ois, nues, roule, nage, saute]) { l.forEach(b => jeter(b.g)); l.length = 0; } };
 
   // Rivières IGN : leur tracé suit le courant
   const cours = (nom, b) => Cache.garder(`d:${nom}:${b}`, async () => { const r = await fetch(`${WFS}${nom}&PROPERTYNAME=geometrie,nature,persistance,sens_de_l_ecoulement,cpx_toponyme_de_cours_d_eau&BBOX=${b},urn:ogc:def:crs:OGC:1.3:CRS84`); if (!r.ok) throw new Error('IGN ' + r.status); return (await r.json()).features.map(f => [f.properties, f.geometry]); });
   const lignes = g => !g ? [] : g.type === 'MultiLineString' ? g.coordinates : g.type === 'LineString' ? [g.coordinates] : [];
   // Demi-largeur d'une route à l'écran et décalage dû à la hauteur de l'eau quand la vue est penchée, en mètres
   const ouvre = { demi: { value: 6 }, decal: { value: new T.Vector2() } };
-  async function rivieres(riv, m, k, R, h, souffler) {
+  async function rivieres(riv, m, k, R, h, souffler, large) {
     const c = document.createElement('canvas'); c.width = 32; c.height = 256; const x = c.getContext('2d'); x.fillStyle = palette().eau; x.fillRect(0, 0, 32, 256); for (let i = 0; i < 46; i++) { x.fillStyle = `rgba(${i % 3 ? '240,250,255' : '60,125,165'},${.2 + Math.random() * .4})`; x.fillRect(Math.random() * 30, Math.random() * 256, 2 + Math.random() * 3, 12 + Math.random() * 34); }
     const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; const V = [], U = [], I = [], loc = q => { const a = mc(q); return [(a.x - m.x) / k, (a.y - m.y) / k]; }, Q = [], C60 = 60, cases = new Map();
     for (const [q, g] of riv) { if (q.persistance !== 'Permanent' || /buse/.test(q.nature || '')) continue; const n = q.cpx_toponyme_de_cours_d_eau || '', w = !n || /uisseau|Goutte|Rupt/i.test(n) ? 3.5 : 9;
       for (let l0 of lignes(g)) { if (/inverse/i.test(q.sens_de_l_ecoulement || '')) l0 = [...l0].reverse(); const p = l0.map(loc); let l = [], d = 0;
         const clore = () => { if (l.length > 1) l.forEach((e, i) => { const a = l[Math.max(0, i - 1)], b = l[Math.min(l.length - 1, i + 1)], N = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ox = -(b[1] - a[1]) / N * w, oy = (b[0] - a[0]) / N * w; if (i) d += Math.hypot(e[0] - l[i - 1][0], e[1] - l[i - 1][1]); const pv = [e[0] + ox, e[2], e[1] + oy, e[0] - ox, e[2], e[1] - oy], pu = [0, -d / 190, 1, -d / 190];
           if (i) { const j = V.length / 3, o = l[i - 1], n = Q.length; V.push(...o.v, ...pv); U.push(...o.u, ...pu); I.push(j, j + 1, j + 2, j + 2, j + 1, j + 3); Q.push({ x: (o[0] + e[0]) / 2, y: (o[1] + e[1]) / 2, a: o, b: e, w, r: [] }); const c = Math.floor(Q[n].x / C60) + ',' + Math.floor(Q[n].y / C60); cases.has(c) ? cases.get(c).push(n) : cases.set(c, [n]); } e.v = pv; e.u = pu; }); l = []; };
-        for (let i = 1; i < p.length; i++) { const a = p[i - 1], e = p[i], n = Math.max(1, Math.ceil(Math.hypot(e[0] - a[0], e[1] - a[1]) / 24)); for (let j = i > 1 ? 1 : 0; j <= n; j++) { const X = a[0] + (e[0] - a[0]) * j / n, Y = a[1] + (e[1] - a[1]) * j / n, y = Math.hypot(X, Y) < R ? h(X, Y) : null; if (y == null) clore(); else l.push([X, Y, y + 4]); } }
+        for (let i = 1; i < p.length; i++) { const a = p[i - 1], e = p[i], n = Math.max(1, Math.ceil(Math.hypot(e[0] - a[0], e[1] - a[1]) / 24)); for (let j = i > 1 ? 1 : 0; j <= n; j++) { const X = a[0] + (e[0] - a[0]) * j / n, Y = a[1] + (e[1] - a[1]) * j / n, y = Math.hypot(X, Y) < R ? h(X, Y) : null; if (y == null || large(X, Y)) clore(); else l.push([X, Y, y + 4]); } }
         clore(); } }
     if (!I.length) return null;
     // Ponts : l'eau animée flotte au-dessus de la carte. Elle s'ouvre à la largeur des routes, chemins et voies ferrées qui la croisent
@@ -376,7 +376,7 @@ function creerDecor(carte, { palette, actif, tracés, nuages: ciel, calme }) {
       s.uniforms.demi = ouvre.demi; s.uniforms.decal = ouvre.decal; const V4 = [0, 1, 2, 3];
       s.vertexShader = s.vertexShader.replace('void main() {', `${V4.map(i => `attribute vec4 pont${i}; varying highp vec4 vP${i};`).join('')} attribute vec4 largeurs; varying vec4 vL; varying highp vec2 vXY; void main() { ${V4.map(i => `vP${i} = pont${i};`).join('')} vL = largeurs; vXY = position.xz;`);
       s.fragmentShader = s.fragmentShader.replace('void main() {', `${V4.map(i => `varying highp vec4 vP${i};`).join('')} varying vec4 vL; varying highp vec2 vXY; uniform highp float demi; uniform highp vec2 decal; highp float loin(highp vec2 p, highp vec4 s) { highp vec2 d = s.zw - s.xy; return length(p - s.xy - d * clamp(dot(p - s.xy, d) / max(dot(d, d), .01), 0., 1.)); } void main() { highp vec2 sol = vXY + decal; ${V4.map(i => `if (vL[${i}] > 0. && loin(sol, vP${i}) < demi * vL[${i}]) discard;`).join('')}`);
-    }; e.userData.courant = { V, U, I, t, c: m.toLngLat().toArray() }; return e;
+    }; e.userData.courant = { V, U, I, t, c: m.toLngLat().toArray() }; e.userData.tous = Q; e.userData.libres = Q.filter(q => !q.r.length && Math.hypot(q.b[0] - q.a[0], q.b[1] - q.a[1]) > 12); return e;
   }
 
   // Un nouveau semis seulement si la vue s'éloigne vraiment du dernier, change d'échelle, ou si une tuile de la zone vient d'arriver
@@ -411,14 +411,15 @@ function creerDecor(carte, { palette, actif, tracés, nuages: ciel, calme }) {
       const a = nb(i * 12.9898 + j * 78.233), b = nb(i * 39.346 + j * 11.135), x = (i + a) * pu, y = (j + b) * pu, t = lire(x, y); if (t <= 0 || (t === 4 && a < .6) || Math.hypot(x - m.x, y - m.y) / k / R > .72 + nb(a * 91.7 + b) * .28) continue; vus++;
       const h = alt(new L.MercatorCoordinate(x, y)); if (h == null) { sans++; continue; } A[t === 1 || (t > 2 && b < .55) ? 0 : 1].push([(x - m.x) / k, h, (y - m.y) / k, a]);
     } if (!await souffler()) return; }
+    const lacs = await etangs(P, N, e, x0, y0, souffler), voies = lacs && await tisser(m, k, R, souffler); if (!voies) return;
     const co = m.toLngLat(), X = Math.round(co.lng / .04) * .04, Y = Math.round(co.lat / .03) * .03, l = [X - .075, Y - .052, X + .075, Y + .052].map(v => v.toFixed(3)).join(), riv = await cours('troncon_hydrographique', l).catch(() => []); if (moi !== travail) return; t0 = performance.now();
     const grp = new T.Group(), q = new T.Color(), pal = palette().arbres;
     A.forEach((l, n) => {
       if (!l.length) return; const mat = new T.MeshLambertMaterial({ flatShading: true }); mat.onBeforeCompile = q => { q.uniforms.vent = vent; q.vertexShader = 'uniform float vent;\n' + q.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed.x+=sin(vent+instanceMatrix[3][0]*.01+instanceMatrix[3][2]*.013)*position.y*.045;'); };
       const I = new T.InstancedMesh(geo[n], mat, l.length); l.forEach(([x, h, y, r], i) => { const t = (.75 + r * .6) * (pas / 36) ** .5; O.position.set(x, h - 1, y); O.scale.set(t, t * EX * .85, t); O.rotation.set(0, r * 6, 0); O.updateMatrix(); I.setMatrixAt(i, O.matrix); I.setColorAt(i, q.set(pal[n]).offsetHSL((r - .5) * .04, 0, (r - .5) * .1)); }); I.frustumCulled = false; grp.add(I);
     });
-    const eau = zo > 12.6 ? await rivieres(riv, m, k, R, (x, y) => alt(new L.MercatorCoordinate(m.x + x * k, m.y + y * k)), souffler) : null; if (moi !== travail) return; if (eau) grp.add(eau);
-    if (fixe.g) jeter(fixe.g); fixe.g = grp; fixe.eau = eau; og = m; u = k; sc.add(grp); arbres = A[0].length + A[1].length; masque = { lire, ville, R };
+    const eau = zo > 12.6 ? await rivieres(riv, m, k, R, (x, y) => alt(new L.MercatorCoordinate(m.x + x * k, m.y + y * k)), souffler, (x, y) => ROSE.filter(([a, b]) => lacs.eau(m.x + (x + a * 45) * k, m.y + (y + b * 45) * k)).length > 4) : null; if (moi !== travail) return; if (eau) grp.add(eau);
+    if (fixe.g) jeter(fixe.g); fixe.g = grp; fixe.eau = eau; og = m; u = k; sc.add(grp); arbres = A[0].length + A[1].length; masque = { lire, ville, R, lacs }; reseau = voies; roule.forEach(v => { v.fin = false; });
     hemi.intensity = palette().jour ? 2.1 : 1.9; so.intensity = palette().jour ? 1.6 : 1.1; peupler(zo); carte.triggerRepaint();
     // Relief ou forêts pas encore arrivés : on complète un peu plus tard
     if ((sans > vus * .05 || !vus) && essais++ < 10) { cle = ''; attend = performance.now() + 700; } else essais = 0;
@@ -444,7 +445,14 @@ function creerDecor(carte, { palette, actif, tracés, nuages: ciel, calme }) {
     bo(g, c, [10, 7.5, 7], [0, 4.6, 0]); bo(g, c, [5, 5, 6.5], [-4, 3, 0]); bo(g, c, [6, 6, 5.6], [6.5, 9, 0]); bo(g, '#f7f3ea', [3.4, 3.4, 3.4], [-7, 5.5, 0]); for (const z of [-1.7, 1.7]) { bo(g, c, [1.8, 8, 1.7], [4.6, 15.5, z]); bo(g, '#e7b3a4', [.5, 6, .9], [5.7, 15.3, z]); bo(g, c, [4, 1.6, 2], [5, .8, z]); } bo(g, '#1c1512', [1.3, 1.3, 6.2], [7.4, 10, 0]);
     g.scale.setScalar(.75); return g;
   };
-  const bete = t => { const g = fondre(t === 'lama' ? lama() : t === 'lapin' ? lapin() : sauvage(t)); g.scale.multiplyScalar(.5); return g; }, PRE = { vache: 1, lama: 1, lapin: 1 }, PAS = { vache: 3, lama: 4, elan: 5, lapin: 9 };
+  // Chamois : robe brune, pattes noires, masque blanc et petites cornes en crochet ; un sur trois est un jeune
+  const chamois = () => {
+    const g = new T.Group(), c = '#8a6240', n = '#2c211b', jeune = Math.random() < .34;
+    bo(g, c, [19, 9.5, 8.5], [0, 15, 0]); bo(g, '#4a3527', [18, 1.6, 3], [0, 20, 0]); bo(g, '#efe6d6', [2, 5, 5], [-9.8, 16, 0]); for (const x of [-7, 7]) for (const z of [-2.8, 2.8]) bo(g, n, [2.3, 11, 2.3], [x, 5.5, z]);
+    bo(g, c, [5, 10, 5], [9.5, 22, 0]); bo(g, '#efe6d6', [8, 5.5, 5], [13.5, 28, 0]); bo(g, n, [6, 1.7, 5.4], [13, 28.6, 0]); for (const z of [-1.6, 1.6]) { bo(g, c, [1.6, 3, 1.4], [9.6, 31, z * 1.7]); if (!jeune) { bo(g, n, [1.2, 7, 1.2], [11.4, 34, z]); bo(g, n, [3, 1.2, 1.2], [10.2, 37.4, z]); } }
+    g.scale.setScalar(jeune ? .62 : .9); return g;
+  };
+  const bete = t => { const g = fondre(t === 'lama' ? lama() : t === 'lapin' ? lapin() : t === 'chamois' ? chamois() : sauvage(t)); g.scale.multiplyScalar(.5); return g; }, PRE = { vache: 1, lama: 1, lapin: 1 }, PAS = { vache: 3, lama: 4, elan: 5, lapin: 9, chamois: 8 };
   const sauvage = t => { if (t === 'elan') return elan(); const g = new T.Group(), c = { vache: '#f4efe6', cerf: '#9a5b2c', sanglier: '#4a3b33' }[t], e = { vache: 9, cerf: 13, sanglier: 6 }[t]; bo(g, c, [22, 11, 10], [0, e + 5, 0]); for (const x of [-8, 8]) for (const z of [-3.5, 3.5]) bo(g, c, [2.6, e, 2.6], [x, e / 2, z]); if (t === 'cerf') { bo(g, c, [5, 13, 5], [11, e + 14, 0]); for (const z of [-4, 4]) bo(g, '#e0c9a0', [2, 12, 2], [12, e + 27, z]); } bo(g, c, [9, 7, 7], [t === 'cerf' ? 15 : 14, e + { vache: 9, cerf: 19, sanglier: 5 }[t], 0]); if (t === 'vache') bo(g, '#3a2a22', [9, 11.4, 10.4], [-3, e + 5, 0]); return g; };
   // Petit élan : hautes pattes claires, bosse au garrot, gros museau, bois en palette ; un sur trois est un jeune, sans bois
   const elan = () => {
@@ -459,14 +467,91 @@ function creerDecor(carte, { palette, actif, tracés, nuages: ciel, calme }) {
     const { lire, ville, R } = masque; for (let i = betes.length - 1; i >= 0; i--) if (Math.hypot(betes[i].x - og.x, betes[i].y - og.y) < R * u * .95 && ville(betes[i].x, betes[i].y)) { jeter(betes[i].g); betes.splice(i, 1); }
     const prox = b => Math.hypot(b.x - og.x, b.y - og.y) < R * u * 1.1; for (const l of [betes, ois, nues]) for (let i = l.length - 1; i >= 0; i--) if (!prox(l[i])) { jeter(l[i].g); l.splice(i, 1); }
     const h = (x, y) => alt(new L.MercatorCoordinate(x, y));
-    for (const [t, n] of [['vache', 10], ['cerf', 6], ['sanglier', 4], ['elan', 5], ['lama', 4], ['lapin', 9]]) for (let k = betes.filter(b => b.t === t).length, e = 0; k < n && e < 900; e++) {
-      const x = og.x + (Math.random() - .5) * R * u * 1.8, y = og.y + (Math.random() - .5) * R * u * 1.8, v = 90 * u, f = [[v, 0], [-v, 0], [0, v], [0, -v]].map(([a, b]) => lire(x + a, y + b)); if (lire(x, y) !== 0 || ville(x, y) || f.includes(-1) || !!PRE[t] === f.some(a => a > 0)) continue;
-      const p = 30 * u, a = [h(x + p, y), h(x - p, y), h(x, y + p), h(x, y - p)]; if (a.includes(null) || a[0] > 2000 * EX || Math.hypot(a[0] - a[1], a[2] - a[3]) / 60 / EX > .22) continue; 
+    for (const [t, n] of [['vache', 10], ['chamois', 8], ['cerf', 6], ['sanglier', 4], ['elan', 5], ['lama', 4], ['lapin', 9]]) for (let k = betes.filter(b => b.t === t).length, e = 0; k < n && e < 900; e++) {
+      const x = og.x + (Math.random() - .5) * R * u * 1.8, y = og.y + (Math.random() - .5) * R * u * 1.8, v = 90 * u, f = [[v, 0], [-v, 0], [0, v], [0, -v]].map(([a, b]) => lire(x + a, y + b)); if (lire(x, y) !== 0 || ville(x, y) || f.includes(-1) || (t !== 'chamois' && !!PRE[t] === f.some(a => a > 0))) continue;
+      const p = 30 * u, a = [h(x + p, y), h(x - p, y), h(x, y + p), h(x, y - p)]; if (a.includes(null)) continue;
+      // Les vaches restent à plat, les chamois sur les pentes raides à partir de 700 m
+      const pe = Math.hypot(a[0] - a[1], a[2] - a[3]) / 60 / EX; if (t === 'chamois' ? pe < .25 || pe > 1.1 || a[0] < 700 * EX : a[0] > 2000 * EX || pe > (t === 'vache' ? .07 : .22)) continue;
       // Les lapins vont par trois
-      for (let i = 0; i < (t === 'lapin' ? 3 : 1); i++) { const g = bete(t), bx = x + (i ? (Math.random() - .5) * 26 * u : 0), by = y + (i ? (Math.random() - .5) * 26 * u : 0); if (i && (ville(bx, by) || lire(bx, by) < 0)) { jeter(g); continue; } vif.add(g); betes.push({ g, t, x: bx, y: by, x0: bx, y0: by, a: Math.random() * 6.3, p: Math.random() * 8, v: PAS[t] || 7 }); k++; }
+      for (let i = 0; i < (t === 'lapin' ? 3 : t === 'chamois' ? 2 : 1); i++) { const g = bete(t), bx = x + (i ? (Math.random() - .5) * 26 * u : 0), by = y + (i ? (Math.random() - .5) * 26 * u : 0); if (i && (ville(bx, by) || lire(bx, by) < 0)) { jeter(g); continue; } vif.add(g); betes.push({ g, t, pe, x: bx, y: by, x0: bx, y0: by, a: Math.random() * 6.3, p: Math.random() * 8, v: PAS[t] || 7 }); k++; }
     }
     for (let f = ois.length ? 3 : 0; f < 3; f++) { const cx = og.x + (Math.random() - .5) * R * u, cy = og.y + (Math.random() - .5) * R * u, z = h(cx, cy); if (z == null) continue; const ra = 250 + Math.random() * 400; for (let i = 0; i < (f ? 6 : 1); i++) { const g = new T.Group(), al = [-1, 1].map(k => { const q = new T.BufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute([10, 0, 0, -8, 0, 0, -4, 0, k * (f ? 26 : 42)], 3)); const m = new T.Mesh(q, new T.MeshBasicMaterial({ color: f ? '#22303a' : '#5b3a22', side: 2 })); g.add(m); return m; }); vif.add(g); const r = Math.ceil(i / 2); ois.push({ g, al, x: cx, y: cy, ra: ra + (i % 2 ? 1 : -1) * r * 26, d: r * 30 / ra, v: f ? .16 : .1, z: z + 330 + f * 50, s: f ? 9 : 2.5 }); } }
     if (palette().jour && zo < 13.6) for (let i = nues.length; i < 7; i++) { const g = new T.Group(), z = h(og.x, og.y) || 0; for (let j = 0; j < 5; j++) { const m = new T.Mesh(new T.IcosahedronGeometry(90 + Math.random() * 70, 1), new T.MeshLambertMaterial({ color: '#fff', transparent: true, opacity: .78, flatShading: true })); m.position.set(j * 115 - 230, (j % 2) * 35, Math.random() * 120 - 60); m.scale.y = .5; g.add(m); } vif.add(g); nues.push({ g, x: og.x + (Math.random() - .5) * R * u * 2, y: og.y + (Math.random() - .5) * R * u * 2, z: z + 1000 + (i % 3) * 160, v: 16 + i * 2 }); }
+  }
+  // ---------- Voitures, trains, canards et poissons ----------
+  const CASE = 60, parcourir = (rs, x, y, f) => { const X = Math.floor(x / rs.c), Y = Math.floor(y / rs.c); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const s of rs.cases.get(X + i + ',' + (Y + j)) || []) f(s); };
+  // Routes goudronnées et voies ferrées des tuiles déjà chargées, découpées en segments rangés par case
+  async function tisser(m, k, R, souffler) {
+    const res = {}; for (const [nom, couches] of [['route', ['routier_route', 'routier_route_sup']], ['rail', ['ferre', 'ferre_sup']]]) {
+      const S = [], cases = new Map(), c = CASE * k; let n = 0; for (const couche of couches) for (const f of carte.querySourceFeatures('ign', { sourceLayer: couche })) {
+        const y = f.properties.symbo || ''; if (nom === 'rail' ? /SERVICE|NON_|DESAF|FUNI|TELE/.test(y) : /NON_REVETUE|PIET|RESTREINT|CYCL|CONSTR/.test(y)) continue; const po = nom === 'rail' ? 1 : /^AUTO/.test(y) ? 5 : /^PRINC/.test(y) ? 4 : /^REGIO/.test(y) ? 3 : /^LOCALE/.test(y) ? 1.5 : .5;
+        for (const l of lignes(f.geometry)) { const p = l.map(q => { const a = mc(q); return [a.x, a.y]; }), id = n++; for (let i = 1; i < p.length; i++) {
+          const a = p[i - 1], b = p[i], L2 = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!L2 || Math.hypot((a[0] + b[0]) / 2 - m.x, (a[1] + b[1]) / 2 - m.y) > R * k * 1.4 + L2) continue; const s = { p, id, i, a, b, l: L2, po }, vu = new Set(); S.push(s);
+          for (let d = 0, t = Math.ceil(L2 / c * 2); d <= t; d++) { const q = Math.floor((a[0] + (b[0] - a[0]) * d / t) / c) + ',' + Math.floor((a[1] + (b[1] - a[1]) * d / t) / c); if (vu.has(q)) continue; vu.add(q); cases.has(q) ? cases.get(q).push(s) : cases.set(q, [s]); } } }
+        if (!await souffler()) return null; }
+      res[nom] = { S, cases, c }; }
+    return res;
+  }
+  // Points d'eau assez larges pour des canards
+  async function etangs(P, N, e, x0, y0, souffler) {
+    const c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d', { willReadFrequently: true }); let un = false; g.fillStyle = '#fff';
+    for (const f of carte.querySourceFeatures('ign', { sourceLayer: 'hydro_surf' })) { if (/INTERM|GLAC|NEVE|MARAIS/.test(f.properties.symbo || '')) continue; un = true; for (const p of f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates : []) { g.beginPath(); for (const a of p) { a.forEach((q, i) => { const [X, Y] = P(q); i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.closePath(); } g.fill('evenodd'); } if (!await souffler()) return null; }
+    if (!un) return { l: [], eau: () => false }; const d = g.getImageData(0, 0, N, N).data, o = (X, Y) => X >= 0 && Y >= 0 && X < N && Y < N && d[(Y * N + X) * 4 + 3] > 200, l = [];
+    for (let Y = 1; Y < N - 1; Y++) for (let X = 1; X < N - 1; X++) if (o(X, Y) && o(X - 1, Y) && o(X + 1, Y) && o(X, Y - 1) && o(X, Y + 1)) l.push([x0 + (X + .5) / e, y0 + (Y + .5) / e]);
+    return { l, eau: (x, y) => o(Math.floor((x - x0) * e), Math.floor((y - y0) * e)) };
+  }
+  const ROSE = [0, 1, 2, 3, 4, 5, 6, 7].map(i => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]); // pas de courant dessiné en travers d'un lac
+  const ecart = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+  // La suite d'un trajet au bout d'un tronçon : tout droit le plus souvent, parfois en tournant ; un train ne tourne pas
+  function suite(v) {
+    const n = v.ch.length, q = v.ch[n - 1], o = v.ch[n - 2], cap = Math.atan2(q.y - o.y, q.x - o.x), C = [], rs = reseau[v.rail ? 'rail' : 'route']; if (Math.hypot(q.x - og.x, q.y - og.y) > masque.R * u * 1.3) return false;
+    parcourir(rs, q.x, q.y, s => { if (s.id === v.id) return; const dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], t = Math.max(0, Math.min(1, ((q.x - s.a[0]) * dx + (q.y - s.a[1]) * dy) / (s.l * s.l))), x = s.a[0] + dx * t, y = s.a[1] + dy * t; if (Math.hypot(x - q.x, y - q.y) > 7 * u) return;
+      for (const e of [1, -1]) { const a = ecart(Math.atan2(dy * e, dx * e), cap); if (a > (v.rail ? .5 : 1.8)) continue; const bout = s.p[e > 0 ? s.p.length - 1 : 0]; if (Math.hypot(bout[0] - x, bout[1] - y) < 4 * u) continue; C.push({ s, e, x, y, po: v.rail ? Math.exp(-a * 60) : s.po * Math.exp(-a * 1.6) }); } });
+    if (!C.length) return false; let r = Math.random() * C.reduce((a, c) => a + c.po, 0), c = C[0]; for (const k of C) if ((r -= k.po) <= 0) { c = k; break; } prolonger(v, c.s, c.e, c.x, c.y); return true;
+  }
+  function prolonger(v, s, e, x, y) {
+    const mettre = (x, y) => { const q = v.ch[v.ch.length - 1], d = q ? Math.hypot(x - q.x, y - q.y) / u : 0; if (!q || d > .5) v.ch.push({ x, y, d: q ? q.d + d : 0 }); };
+    v.id = s.id; v.po = s.po; mettre(x, y); for (let i = e > 0 ? s.i : s.i - 1; i >= 0 && i < s.p.length; i += e) mettre(...s.p[i]);
+  }
+  const ou = (v, d) => { const c = v.ch; let i = 1; while (i < c.length - 1 && c[i].d < d) i++; const a = c[i - 1], b = c[i], t = (d - a.d) / (b.d - a.d || 1); return [a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t]; };
+  const auto = () => { const g = new T.Group(), c = ['#d8402f', '#2f6fc4', '#f3f3ef', '#e9b52c', '#3b4148', '#3f9a6b'][Math.floor(Math.random() * 6)]; bo(g, c, [15, 3.6, 7], [0, 3.6, 0]); bo(g, '#26323a', [8, 3.2, 6.2], [-1, 6.8, 0]); bo(g, c, [7, .7, 6.4], [-1, 8.6, 0]); for (const x of [-4.8, 4.8]) bo(g, '#17191b', [3.2, 3, 7.6], [x, 1.6, 0]); bo(g, '#fff2b8', [.5, 1.2, 6], [7.5, 4.2, 0]); bo(g, '#8e1712', [.5, 1.2, 6], [-7.5, 4.2, 0]); return fondre(g); };
+  const wagon = (i, n) => { const g = new T.Group(), b = i === 0 || i === n - 1, s = i ? -1 : 1; bo(g, '#2a3036', [21, 2, 5.4], [0, 1.4, 0]); bo(g, '#eef1f2', [22, 6.4, 6.8], [0, 5.4, 0]); bo(g, '#1f4f8f', [22.2, 1.7, 7], [0, 3.6, 0]); bo(g, '#1d272e', [b ? 14 : 19, 2.1, 7.1], [b ? -2 * s : 0, 6.6, 0]); bo(g, '#b9c2c7', [20, .8, 5.6], [0, 9, 0]); if (b) { bo(g, '#e4572e', [2.4, 6.6, 7.05], [9.8 * s, 5.4, 0]); bo(g, '#1d272e', [.6, 2.4, 5.4], [11.2 * s, 7, 0]); } return fondre(g); };
+  const canard = petit => { const g = new T.Group(), [c, t] = petit ? ['#f0cf4a', '#f0cf4a'] : Math.random() < .5 ? ['#a9a59b', '#1f7a4c'] : ['#9a7449', '#8a6640']; bo(g, c, [10, 4, 6], [0, 2, 0]); bo(g, c, [3, 2.6, 4], [-5.6, 4, 0]); bo(g, t === '#1f7a4c' ? '#6b4128' : c, [3, 4, 4.6], [4.6, 3, 0]); bo(g, t, [4, 4.6, 4], [5.6, 7, 0]); bo(g, '#f0962e', [2.8, 1.2, 2.6], [9, 6.6, 0]); g.scale.setScalar(petit ? .36 : .62); return fondre(g); };
+  const tri = (c, P) => { const q = new T.BufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute(P, 3)); return new T.Mesh(q, new T.MeshBasicMaterial({ color: c, side: 2 })); };
+  const queue = c => tri(c, [0, 0, 0, -6, 7, 0, -2.6, 2.2, 0, 0, 0, 0, -2.6, 2.2, 0, -7, 1, 0]);
+  const poisson = () => { const g = new T.Group(), c = ['#e2793f', '#8fa9b5', '#c9924e'][Math.floor(Math.random() * 3)], n = new T.Mesh(new T.OctahedronGeometry(1), new T.MeshLambertMaterial({ color: c, flatShading: true })); n.scale.set(7.5, 2.9, 2.2); const q = tri(c, [-5.5, 0, 0, -11, 4.2, 0, -9, 0, 0, -5.5, 0, 0, -9, 0, 0, -11, -4.2, 0]), d = tri(c, [2, 2, 0, -3, 5, 0, -3, 1.6, 0]); g.add(n, q, d); return g; };
+  const rond = () => { const m = new T.Mesh(new T.RingGeometry(.82, 1, 20).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#f2fbff', transparent: true, side: 2, depthWrite: false })); return m; };
+  let arrive = 0, gare = 0, peche = 0;
+  // Le petit monde vit là où l'on regarde : quelques véhicules dans la vue, jamais toute la région
+  function animerVie(t, dt, rel) {
+    const z = carte.getZoom(), px = 40075016.7 * Math.cos(carte.getCenter().lat * Math.PI / 180) / 512 / 2 ** z, ech = Math.max(1, Math.min(1.9, px / 1.2)), cv = carte.getCanvas(), c = mc(carte.getCenter()), r = Math.min(masque.R, px * Math.hypot(cv.clientWidth, cv.clientHeight) * .62), pres = (x, y, k = 1) => Math.hypot(x - c.x, y - c.y) < r * k * u, h = (x, y) => alt(new L.MercatorCoordinate(x, y)), ote = (l, i) => { jeter(l[i].g); l.splice(i, 1); };
+    const voir = z > 13; if (!voir) while (roule.length) ote(roule, 0);
+    if (voir && reseau && t > arrive) { arrive = t + 260; for (const [nom, max, long, rail] of [['route', 12, 260, false], ['rail', 1, 700, true]]) { if (rail && t < gare) continue;
+      const S = reseau[nom].S.filter(s => pres((s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2)), tot = S.reduce((a, s) => a + s.l / u, 0); if (!S.length || roule.filter(v => v.rail === rail && !v.fin).length >= Math.min(max, Math.ceil(tot / long))) continue;
+      let q = Math.random() * S.reduce((a, s) => a + s.l * s.po, 0), s = S[0]; for (const e of S) if ((q -= e.l * e.po) <= 0) { s = e; break; } let e = Math.random() < .5 ? 1 : -1;
+      // Chaussées séparées : on roule à droite, l'autre sens est donc à gauche
+      if (s.po >= 3) { const x = (s.a[0] + s.b[0]) / 2, y = (s.a[1] + s.b[1]) / 2, dx = (s.b[0] - s.a[0]) / s.l, dy = (s.b[1] - s.a[1]) / s.l; let g = 0, d = 0; parcourir(reseau[nom], x, y, o => { if (o.id === s.id || o.po !== s.po) return; const ox = (o.b[0] - o.a[0]) / o.l, oy = (o.b[1] - o.a[1]) / o.l; if (Math.abs(ox * dx + oy * dy) < .94) return; const k = (x - o.a[0]) * ox + (y - o.a[1]) * oy; if (k < 0 || k > o.l) return; const l = (dx * (o.a[1] + oy * k - y) - dy * (o.a[0] + ox * k - x)) / u; if (Math.abs(l) > 5 && Math.abs(l) < 45) l > 0 ? d++ : g++; }); if (g !== d) e = g > d ? 1 : -1; }
+      const n = rail ? 3 + Math.floor(Math.random() * 3) : 1, v = { rail, n, ch: [], fin: false, g: new T.Group(), d: 0, t0: 0, vit: rail ? 30 : 0 }, k = Math.random(); prolonger(v, s, e, s.a[0] + (s.b[0] - s.a[0]) * k, s.a[1] + (s.b[1] - s.a[1]) * k); if (v.ch.length < 2) continue;
+      for (let i = 0; i < n; i++) { const w = rail ? wagon(i, n) : auto(); w.rotation.order = 'YZX'; w.visible = false; v.g.add(w); } vif.add(v.g); roule.push(v); } }
+    const lg = z < 13 ? 3.5 : 3.5 * (15 / 3.5) ** ((Math.min(z, 17) - 13) / 4);
+    for (let i = roule.length - 1; i >= 0; i--) { const v = roule[i], T2 = (v.rail ? 11 : 7.5) * ech, pasW = 23.4 * ech, arriere = v.n * pasW + T2; if (!v.rail) { const w = v.po >= 4 ? 27 : v.po >= 3 ? 21 : v.po > 1 ? 15 : 9; v.vit += (w - v.vit) * Math.min(1, dt); if (!v.t0) v.vit = w; } v.d += v.vit * dt; v.t0 += dt;
+      let b = 0; while (!v.fin && v.ch[v.ch.length - 1].d < v.d + T2 + 5 && b++ < 6) if (!suite(v)) v.fin = true; while (v.ch.length > 2 && v.ch[1].d < v.d - arriere) v.ch.shift(); const D0 = v.ch[0].d, D1 = v.ch[v.ch.length - 1].d, tete = ou(v, Math.min(v.d, D1));
+      if (v.d - arriere > D1 || !pres(...tete, 1.7) || (!v.rail && v.fin && v.d > D1)) { if (v.rail) gare = t + 4000 + Math.random() * 9000; ote(roule, i); continue; }
+      v.g.children.forEach((w, j) => { const d = v.d - j * pasW, A = d + T2 * .7, B = d - T2 * .7, s = Math.min(1, v.rail ? (d - D0 + T2) / T2 : v.t0 * 2, v.fin ? (D1 - d + T2) / T2 : 1); if (d < D0 || d > D1 || s < .05) { w.visible = false; return; }
+        const a = ou(v, Math.min(A, D1)), b = ou(v, Math.max(B, D0)), za = h(...a), zb = h(...b); if (za == null || zb == null) { w.visible = false; return; } const L2 = Math.hypot(a[0] - b[0], a[1] - b[1]) / u; if (L2 < 1) return; const cap = Math.atan2(a[1] - b[1], a[0] - b[0]), o = v.rail ? 0 : lg * px * .2; w.visible = true; w.scale.setScalar(ech * s);
+        rel(w, (a[0] + b[0]) / 2 - Math.sin(cap) * o * u, (a[1] + b[1]) / 2 + Math.cos(cap) * o * u, (za + zb) / 2 + .6); w.rotation.y = -cap; w.rotation.z = Math.atan2(za - zb, L2); }); }
+    // Canards : une famille par coin d'eau, qui tourne sans jamais toucher la rive
+    const lacs = masque.lacs; for (let i = nage.length - 1; i >= 0; i--) if (!pres(nage[i].x, nage[i].y, 2) || !lacs.eau(nage[i].x, nage[i].y)) ote(nage, i);
+    if (z > 13 && lacs.l.length && nage.filter(n => n.chef === n).length < 4 && (animerVie.c = (animerVie.c || 0) + 1) % 12 === 0) for (let e = 0; e < 30; e++) { const [x, y] = lacs.l[Math.floor(Math.random() * lacs.l.length)]; if (!pres(x, y, 1.1) || nage.some(n => Math.hypot(n.x - x, n.y - y) < 60 * u)) continue; const a = Math.random() * 6.3; let chef = null; for (let j = 0, n = 2 + Math.floor(Math.random() * 4); j < n; j++) { const g = canard(j > 1); g.userData.e = g.scale.x; vif.add(g); const b = { g, x, y, a, j, p: Math.random() * 6 }; chef ||= b; b.chef = chef; nage.push(b); } break; }
+    for (const n of nage) { n.g.visible = z > 13; const c = n.chef; if (n === c) { n.p -= dt; if (n.p < 0) { n.p = 4 + Math.random() * 6; n.va = (Math.random() - .5) * .5; } n.a += (n.va || 0) * dt; const l = 14 * ech * u; if (!lacs.eau(n.x + Math.cos(n.a) * l, n.y + Math.sin(n.a) * l)) n.a += 1.6 * dt * (n.va < 0 ? -1 : 1); const x = n.x + Math.cos(n.a) * 2.4 * dt * u, y = n.y + Math.sin(n.a) * 2.4 * dt * u; if (lacs.eau(x, y)) { n.x = x; n.y = y; } }
+      else { const k = (n.j === 1 ? 9 : 9 + (n.j - 1) * 5.5) * ech * u, x = c.x - Math.cos(c.a) * k + Math.cos(c.a + 1.57) * (n.j % 2 ? 2.5 : -2.5) * ech * u, y = c.y - Math.sin(c.a) * k + Math.sin(c.a + 1.57) * (n.j % 2 ? 2.5 : -2.5) * ech * u, f = n.la ? Math.min(1, dt * 1.5) : 1; n.la = 1; const X = n.x + (x - n.x) * f, Y = n.y + (y - n.y) * f; if (lacs.eau(X, Y)) { n.x = X; n.y = Y; } n.a = c.a; }
+      n.z = h(n.x, n.y) ?? n.z ?? 0; n.g.scale.setScalar(n.g.userData.e * ech); if (!(n.vu > t)) { n.vu = t + 700; const X = (n.x - og.x) / u, Y = (n.y - og.y) / u; n.sur = (fixe.eau?.userData.tous || []).some(q => Math.hypot(q.x - X, q.y - Y) < q.w + 14) ? 4.2 : .4; } n.haut = (n.haut ?? n.sur) + (n.sur - (n.haut ?? n.sur)) * Math.min(1, dt * 2); rel(n.g, n.x, n.y, n.z + n.haut + Math.sin(t / 420 + n.j) * .35); n.g.rotation.y = -n.a; }
+    // Poissons : un saut en cloche avec deux ronds dans l'eau, ou la queue seule qui remonte le courant
+    const Q = fixe.eau?.userData.libres || []; if (z > 13.4 && Q.length && saute.length < 4 && t > peche) { peche = t + 500 + Math.random() * 1700; for (let e = 0; e < 40; e++) { const q = Q[Math.floor(Math.random() * Q.length)], x = og.x + q.x * u, y = og.y + q.y * u; if (!pres(x, y, .8) || (q.w < 5 && Math.random() < .6)) continue;
+      const bond = Math.random() < .55, g = new T.Group(), cap = Math.atan2(q.a[1] - q.b[1], q.a[0] - q.b[0]); g.add(bond ? poisson() : queue(['#c9652f', '#4d6f7d'][Math.floor(Math.random() * 2)]), rond(), rond()); vif.add(g); saute.push({ g, bond, x, y, a: cap, z: q.a[2], t: 0, d: bond ? 1.5 : 5, l: Math.hypot(q.b[0] - q.a[0], q.b[1] - q.a[1]), e: q.w < 5 ? .6 : 1 }); break; } }
+    for (let i = saute.length - 1; i >= 0; i--) { const s = saute[i]; s.t += dt; if (s.t > s.d + .8) { ote(saute, i); continue; } const k = Math.min(1, s.t / s.d), [f, r1, r2] = s.g.children, E = ech * s.e; rel(s.g, s.x, s.y, s.z + .3); s.g.rotation.y = -s.a; const onde = (m, t0, x) => { const q = (s.t - t0) / .8; m.visible = q > 0 && q < 1; if (m.visible) { m.position.set(x, 0, 0); m.scale.setScalar((1.5 + q * 7) * E); m.material.opacity = .85 * (1 - q); } };
+      if (s.bond) { const A = 9 * E; f.visible = s.t < s.d; f.scale.setScalar(E * .6); f.position.set(-A + 2 * A * k, 15 * E * 4 * k * (1 - k) - 2, 0); f.rotation.z = Math.atan2(60 * (1 - 2 * k), 34); f.children[1].rotation.y = Math.sin(t / 60) * .4; onde(r1, 0, -A); onde(r2, s.d - .1, A); }
+      else { const X = -s.l * .4 + s.l * .8 * k; f.visible = s.t < s.d; f.scale.setScalar(E * .75); f.position.set(X, -7 * E * (1 - Math.min(1, s.t * 1.5, Math.max(0, (s.d - s.t) * 1.5))), 0); f.rotation.y = Math.sin(t / 130) * .55; onde(r1, .3, -s.l * .4); onde(r2, s.d - .3, s.l * .4); } }
   }
   let dernier = 0, occupe = false;
   return {
@@ -475,13 +560,17 @@ function creerDecor(carte, { palette, actif, tracés, nuages: ciel, calme }) {
     // Avance le mouvement ; rend vrai s'il faut redessiner
     animer(t, dt, fige) {
       if (!occupe && t - dernier > 300 && t > attend) { dernier = t; occupe = true; semer().catch(e => console.warn(e)).finally(() => { occupe = false; }); }
+      if (fige && roule.length + saute.length) { for (const l of [roule, saute]) { l.forEach(v => jeter(v.g)); l.length = 0; } carte.triggerRepaint(); } // en suivi, rien ne doit distraire du tracé
       if (!fixe.g || !og || calme || fige) return false;
       vent.value += dt * 1.6; if (fixe.eau) { const m = fixe.eau.material.map; m.offset.y = (m.offset.y + dt * .28) % 1; } const rel = (g, x, y, z) => g.position.set((x - og.x) / u, z, (y - og.y) / u), loin = carte.getZoom() < 12.6;
-      for (const b of betes) { b.g.visible = !loin; b.p -= dt; if (b.p < -4) { b.p = 3 + Math.random() * 7; b.a = Math.hypot(b.x - b.x0, b.y - b.y0) > 60 * u ? Math.atan2(b.y0 - b.y, b.x0 - b.x) : Math.random() * 6.3; } if (b.p < 0 && masque.ville(b.x + Math.cos(b.a) * 12 * u, b.y + Math.sin(b.a) * 12 * u)) b.a = Math.atan2(b.y0 - b.y, b.x0 - b.x), b.p = 2; if (b.p < 0) { b.x += Math.cos(b.a) * b.v * dt * u; b.y += Math.sin(b.a) * b.v * dt * u; } b.z = alt(new L.MercatorCoordinate(b.x, b.y)) ?? b.z ?? 0; rel(b.g, b.x, b.y, b.z + (b.p < 0 ? Math.abs(Math.sin(t / (b.t === 'lapin' ? 120 : 160))) * (b.t === 'lapin' ? 2.5 : .75) : 0)); b.g.rotation.y = -b.a; }
+      for (const b of betes) { b.g.visible = !loin; b.p -= dt; if (b.p < -4) { b.p = 3 + Math.random() * 7; b.a = Math.hypot(b.x - b.x0, b.y - b.y0) > 60 * u ? Math.atan2(b.y0 - b.y, b.x0 - b.x) : Math.random() * 6.3; } if (b.p < 0 && masque.ville(b.x + Math.cos(b.a) * 12 * u, b.y + Math.sin(b.a) * 12 * u)) b.a = Math.atan2(b.y0 - b.y, b.x0 - b.x), b.p = 2; if (b.p < 0) { b.x += Math.cos(b.a) * b.v * dt * u; b.y += Math.sin(b.a) * b.v * dt * u; } b.z = alt(new L.MercatorCoordinate(b.x, b.y)) ?? b.z ?? 0; rel(b.g, b.x, b.y, b.z + (b.p < 0 ? Math.abs(Math.sin(t / (b.t === 'lapin' ? 120 : 160))) * (b.t === 'lapin' ? 2.5 : b.t === 'chamois' ? 1.8 : .75) : 0)); b.g.rotation.y = -b.a; }
       for (const o of ois) { const a = t / 1000 * o.v - o.d; rel(o.g, o.x + Math.cos(a) * o.ra * u, o.y + Math.sin(a) * o.ra * u, o.z + Math.sin(a * 3) * 25); o.g.rotation.y = -a - Math.PI / 2; const k = Math.sin(t / 1000 * o.s + o.d * 9) * .5 + .12; o.al[0].rotation.x = k; o.al[1].rotation.x = -k; }
       for (const n of nues) { n.x += dt * n.v * u; if (n.x > og.x + masque.R * u) n.x -= 2 * masque.R * u; rel(n.g, n.x, n.y, n.z); n.g.visible = ciel() && carte.getPitch() > 15 && carte.getZoom() < 13.8; }
-      return true;
+      animerVie(t, Math.min(dt, .1), rel); return true;
     },
+    get especes() { const r = {}; for (const b of betes) (r[b.t] ||= []).push([+b.pe.toFixed(2), Math.round(b.z / EX)]); return r; },
+    get chamois() { const b = betes.find(b => b.t === 'chamois'); return b && new L.MercatorCoordinate(b.x, b.y).toLngLat().toArray(); },
+    get vie() { const p = b => new L.MercatorCoordinate(b.x, b.y).toLngLat().toArray(); return { autos: roule.filter(v => !v.rail).map(v => p(Object.fromEntries(['x', 'y'].map((c, i) => [c, ou(v, v.d)[i]])))), trains: roule.filter(v => v.rail).map(v => ({ n: v.n, vus: v.g.children.filter(w => w.visible).length, p: p(Object.fromEntries(['x', 'y'].map((c, i) => [c, ou(v, v.d)[i]]))) })), canards: nage.map(p), aSec: nage.filter(n => !masque.lacs.eau(n.x, n.y)).length, poissons: saute.map(s => [s.bond, ...p(s)]) }; },
     couche: {
       id: 'decor', type: 'custom', renderingMode: '3d',
       onAdd(m, gl) { if (!rd) { rd = new T.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true }); rd.autoClear = false; } },
