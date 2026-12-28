@@ -66,7 +66,7 @@
   let attIso = 0; const enVoiture = () => E.zone === 'voiture' && E.rayon > 0;
   function peindreIso() {
     const n = ++attIso; scene?.zoneVoiture(null); V('isoDit').textContent = ''; if (!enVoiture()) return; V('isoDit').textContent = 'Calcul de la zone';
-    setTimeout(async () => { if (n !== attIso) return; let z = null; try { z = await Isochrone.lire(E.centre, E.minutes); } catch { /* sans réseau */ } if (n !== attIso) return; V('isoDit').textContent = z ? 'Sans trafic, dans la zone colorée' : 'Zone indisponible, vérifie le réseau'; scene?.zoneVoiture(z, !res.length); }, 450);
+    setTimeout(async () => { if (n !== attIso) return; let z = null; try { z = await Isochrone.lire(E.centre, E.minutes); } catch { /* sans réseau */ } if (n !== attIso) return; V('isoDit').textContent = z ? 'Sans trafic, dans la zone colorée' + (E.minutes === +V('minutes').max ? '. Touche le chiffre pour aller jusqu\'à 180 min' : '') : 'Zone indisponible, vérifie le réseau'; scene?.zoneVoiture(z, !res.length); }, 450);
   }
   $$('#zone button').forEach(b => b.onclick = () => change({ zone: b.dataset.v }));
   for (const k in CURS) V(k).oninput = e => change({ [k]: +e.target.value });
@@ -80,7 +80,7 @@
   // Curseurs : seul le rond répond, et seulement à un geste horizontal. Toucher la barre ou faire défiler la page ne change rien
   let tireC = null;
   for (const c of $$('label input[type=range]')) {
-    const l = c.closest('label'), o = l.querySelector('output'), min = () => +c.min, max = () => +c.max, pas = +c.dataset.pas || +c.step, R = 28; let g = null;
+    const l = c.closest('label'), o = l.querySelector('output'), min = () => +c.min, max = () => +c.max, haut = () => +c.dataset.haut || +c.max, pas = +c.dataset.pas || +c.step, R = 28; let g = null;
     const mettreC = v => { v = Math.min(max(), Math.max(min(), v)); if (Math.abs(v - c.value) < 1e-9) return; c.value = v; c.dispatchEvent(new Event('input', { bubbles: true })); };
     l.addEventListener('pointerdown', e => { g = null; if (!e.isPrimary || e.button) return; const r = c.getBoundingClientRect(), x = r.left + R / 2 + (c.value - min()) / (max() - min()) * (r.width - R); if (Math.abs(e.clientX - x) < 26 && Math.abs(e.clientY - r.top - r.height / 2) < 24) g = { id: e.pointerId, x: e.clientX, y: e.clientY, v: +c.value, k: (max() - min()) / (r.width - R) }; });
     l.addEventListener('pointermove', e => {
@@ -89,10 +89,10 @@
       mettreC(Math.round((g.v + dx * g.k) / pas) * pas);
     });
     const finC = () => { g = null; if (tireC === c) tireC = null; l.classList.remove('tenu'); }; for (const t of ['pointerup', 'pointercancel']) l.addEventListener(t, finC);
-    // Toucher le chiffre pour taper la valeur
+    // Toucher le chiffre pour taper la valeur ; data-haut : la saisie va plus loin que le curseur
     o.title = 'Taper une valeur'; o.addEventListener('click', e => {
-      e.preventDefault(); const i = document.createElement('input'); i.className = 'saisie'; i.inputMode = +c.step % 1 ? 'decimal' : 'numeric'; i.enterKeyHint = 'done'; i.autocomplete = 'off'; i.value = String(+c.value).replace('.', ','); i.ariaLabel = `${l.querySelector('span').firstChild.textContent}, de ${fr(min(), min() % 1 ? 1 : 0)} à ${fr(max())}`; o.hidden = true; o.after(i); i.focus(); i.select(); let fini = false;
-      const clore = ok => { if (fini) return; fini = true; const v = parseFloat(i.value.replace(',', '.')); i.remove(); o.hidden = false; if (ok && isFinite(v)) mettreC(Math.round(v / c.step) * c.step); }; i.onblur = () => clore(true); i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); clore(true); } else if (e.key === 'Escape') clore(false); };
+      e.preventDefault(); const i = document.createElement('input'); i.className = 'saisie'; i.inputMode = +c.step % 1 ? 'decimal' : 'numeric'; i.enterKeyHint = 'done'; i.autocomplete = 'off'; i.value = String(c.dataset.haut ? E[c.id] : +c.value).replace('.', ','); i.ariaLabel = `${l.querySelector('span').firstChild.textContent}, de ${fr(min(), min() % 1 ? 1 : 0)} à ${fr(haut())}`; o.hidden = true; o.after(i); i.focus(); i.select(); let fini = false;
+      const clore = ok => { if (fini) return; fini = true; const v = parseFloat(i.value.replace(',', '.')); i.remove(); o.hidden = false; if (!ok || !isFinite(v)) return; const w = Math.round(v / c.step) * c.step; if (c.dataset.haut) change({ [c.id]: Math.min(haut(), Math.max(min(), w)) }); else mettreC(w); }; i.onblur = () => clore(true); i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); clore(true); } else if (e.key === 'Escape') clore(false); };
     });
   }
   $$('[data-e] button').forEach(b => b.onclick = () => change({ exig: { ...E.exig, [b.parentNode.dataset.e]: +b.dataset.v } }));
@@ -101,7 +101,7 @@
   const natif = self.Natif || null; let enSuivi = null, pause = null, ed = null, vise = false, scene = null, res = [], sel = -1, tous = false;
   const info = t => { V('etatCarte').textContent = t; V('etatCarte').hidden = !t; };
   const boite = (c, m) => { const y = m / M, x = y / Math.cos(c[1] * Math.PI / 180); return [c[0] - x, c[1] - y, c[0] + x, c[1] + y]; };
-  try { scene = Scene3D.creer(V('vue'), { style: fondCarte(), leger: E.leger, centre: E.centre, bas: () => cache(), tete: () => enSuivi?.velo && !V('vb').hidden ? V('vb').offsetHeight : 0, surFond: t => info(t), surCadre: () => peser(), surMeteo: e => etatMeteo(e), meteoLibre: () => libreM(), surSuivi: o => { V('suCentre').hidden = o; }, surCarte: q => { if (ed && !V('aimant').checked) retoucher('inserer', ed.choisi, q); }, surTrace: d => ed ? retoucher('ajouter', d) : document.querySelector('#detail article')?.viser(d), surCap: a => { $('#nord svg').style.transform = `rotate(${a}rad)`; }, surChoix: i => choisir(i), surPoint: p => { if (vise) scene.viser(p); else if (document.body.dataset.o === 'r') poserPoint(p); } }); } catch (e) { console.warn(e); info('La carte 3D ne démarre pas sur ce navigateur. La recherche fonctionne quand même.'); }
+  try { scene = Scene3D.creer(V('vue'), { style: fondCarte(), leger: E.leger, centre: E.centre, bas: () => cache(), tete: () => enSuivi?.velo && !V('vb').hidden ? V('vb').offsetHeight : 0, surFond: t => info(t), surCadre: () => peser(), surMeteo: e => etatMeteo(e), meteoLibre: () => libreM(), surSuivi: o => { V('suCentre').hidden = o; }, surCarte: q => { if (ed && !V('aimant').checked) retoucher('inserer', ed.choisi, q); }, surTrace: d => ed ? retoucher('ajouter', d) : document.querySelector('#detail article')?.viser(d), surCap: a => { $('#nord svg').style.transform = `rotate(${a}rad)`; }, surChoix: i => choisir(i), surPoint: p => { if (vise) scene.viser(p); } }); } catch (e) { console.warn(e); info('La carte 3D ne démarre pas sur ce navigateur. La recherche fonctionne quand même.'); }
   const montrer = async (b, entier) => { if (!scene) return; try { await scene.secteur(b, info, entier); } catch (e) { info(/France/.test(e.message) ? e.message : 'Carte indisponible : vérifie le réseau.'); } };
   // exact : une adresse numérotée, ma position ou un point posé à la main font partir le parcours de là, pas des environs
   async function partir(c, nom, precis, exact) {
@@ -209,7 +209,7 @@
     if (scene?.meteo.on) meteo(false);
     couper(); vider(); recherche = null; V('versP').hidden = false; V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=62'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=63'); }
     ouvrier.onerror = () => { if (enPlus) return finPlus('Le calcul a échoué. Réessaie.'); ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return; if (enPlus) return recevoirPlus(data);
@@ -405,7 +405,7 @@
   const redessiner = p => { conserver(p); const k = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(k, false); lister(); choisir(k, false); };
   const messageE = (t, ko) => { if (!V('edJeter').hidden && ed?.r) t = 'Abandonner tes modifications ?'; V('edMsg').textContent = t; V('edMsg').classList.toggle('ko', !!ko); };
   function editer(p) {
-    if (ed || enSuivi || !scene?.etat) return; if (scene.meteo.on) meteo(false); const w = new Worker('travailleur.js?v=62'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
+    if (ed || enSuivi || !scene?.etat) return; if (scene.meteo.on) meteo(false); const w = new Worker('travailleur.js?v=63'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
     if (!estGrand()) grand(true); document.body.classList.add('edite'); V('editeur').hidden = false; V('styles').hidden = true; choixE(false); V('aimant').checked = true; aimantE(); plierE(); tracerE(p);
     V('edKm').textContent = fr(p.km, 1); V('edPlus').textContent = fr(p.plus); V('edRoute').textContent = fr(p.route * 100) + ' %'; V('edAvert').hidden = true; V('edRetour').disabled = V('edSuppr').disabled = V('edOui').disabled = true; messageE('Chargement des chemins');
     const panne = m => { if (ed !== moi) return; moi.occupe = true; moi.panne = true; scene.editer(null); messageE(m, true); V('edOui').disabled = V('edRetour').disabled = V('edSuppr').disabled = true; };
@@ -693,7 +693,7 @@
   // ---------- Vélo : calculs à part, pour ne jamais bloquer l'écran ----------
   let ouvV = null, nV = 0; const attV = new Map();
   function calculV(action, a, suivi) {
-    if (!ouvV) { ouvV = new Worker('travailleur.js?v=62'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
+    if (!ouvV) { ouvV = new Worker('travailleur.js?v=63'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
     return new Promise((oui, non) => { attV.set(++nV, { oui, non, suivi }); ouvV.postMessage({ type: 'velo', action, id: nV, a }); });
   }
   const guideOk = (p, v) => p.guide && p.guide.vtt === (v === 'vtt') && !p.guide.incomplet, ll = p => p.pts.map(q => [q[0], q[1]]);
