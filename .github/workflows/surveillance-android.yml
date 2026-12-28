@@ -1,0 +1,63 @@
+# Chaque mois, sans IA : l'appli marche-t-elle encore sur la dernière version d'Android ?
+# Prévient par un ticket GitHub (donc un mail) seulement si un point essentiel échoue trois fois de suite.
+name: Surveillance Android
+on:
+  schedule:
+    - cron: '23 4 3 * *'
+  workflow_dispatch:
+    inputs:
+      simuler:
+        description: "Vérifier l'alerte sans faire l'essai"
+        type: choice
+        default: non
+        options: ['non', casse, panne, 'ok']
+permissions:
+  contents: read
+  issues: write
+  actions: write
+concurrency: surveillance-android
+jobs:
+  surveiller:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DEPOT: ${{ github.repository }}
+      TITRE: 'Traces trail : alerte Android'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Rester actif
+        # GitHub coupe les tâches programmées après 60 jours sans activité
+        run: |
+          for f in surveillance-android.yml historique.yml; do gh api -X PUT "repos/$DEPOT/actions/workflows/$f/enable" || echo "non réactivé : $f"; done
+      - name: Essayer, trois fois au plus
+        id: essai
+        env:
+          SIMULER: ${{ inputs.simuler || 'non' }}
+        run: |
+          sudo chmod 666 /dev/kvm || true
+          r=panne; touch journal
+          case "$SIMULER" in
+            non) for n in 1 2 3; do
+                echo "== tentative $n"; c=0; timeout 1200 bash trail/android/essai.sh dernier 34 > "essai$n" 2>&1 || c=$?
+                cat "essai$n"; pkill -f qemu-system || true; pkill -f 'http.server 8407' || true; sleep 5
+                # 0 : tout va bien ; 1 : l'appli a échoué ; autre : l'essai n'a pas pu se faire
+                if [ "$c" = 0 ]; then r=ok; break; elif [ "$c" = 1 ]; then r=casse; cp "essai$n" journal; fi
+              done ;;
+            *) r="$SIMULER"; echo "KO  exemple (simulation)" > journal ;;
+          esac
+          echo "resultat=$r" >> "$GITHUB_OUTPUT"; echo "Résultat : $r"
+      - name: Prévenir ou refermer l'alerte
+        env:
+          R: ${{ steps.essai.outputs.resultat || 'panne' }}
+        if: always()
+        run: |
+          n=$(gh api "repos/$DEPOT/issues?state=open&per_page=100" --jq "[.[] | select(.title == \"$TITRE\" and .pull_request == null)][0].number // empty")
+          if [ "$R" = ok ]; then
+            if [ -n "$n" ]; then gh api "repos/$DEPOT/issues/$n/comments" -f body="L'essai repasse : l'appli marche sur la dernière version d'Android." > /dev/null; gh api -X PATCH "repos/$DEPOT/issues/$n" -f state=closed > /dev/null; fi
+            exit 0
+          fi
+          if [ "$R" = casse ]; then t="**L'appli ne marche plus correctement sur la dernière version d'Android.** Évite de mettre le téléphone à jour avant une correction."
+          else t="**L'essai mensuel n'a pas pu se faire**, trois fois de suite. Ton appli n'est pas forcément en cause."; fi
+          { echo "@${DEPOT%/*} $t"; echo; echo '```'; grep -h '^Android\|^KO' journal | cut -c1-200 | head -20 || true; echo '```'; echo "[Journal complet](https://github.com/$DEPOT/actions/runs/$GITHUB_RUN_ID)"; } > message
+          if [ -n "$n" ]; then gh api "repos/$DEPOT/issues/$n/comments" -F body=@message > /dev/null; else gh api "repos/$DEPOT/issues" -f title="$TITRE" -F body=@message > /dev/null; fi
