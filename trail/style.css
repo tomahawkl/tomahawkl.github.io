@@ -342,7 +342,7 @@ body:not(.grand)[data-p='2'] #vol{visibility:visible}
 .eco.velo #ligne{height:calc(100% - var(--tete,120px) - 186px)}
 .eco #vue{background:#000}
 .eco #carte{visibility:hidden}
-.eco .outils,.eco #styles,.eco #etatCarte,.eco #src,.eco #suivi .alertes,.eco #suMsg,.eco #suPart,.eco #suCentre{display:none}
+.eco .outils button:not(#nord),.verrou #calques,.eco #styles,.eco #etatCarte,.eco #src,.eco #suivi .alertes,.eco #suMsg,.eco #suPart,.eco #suCentre{display:none}
 .eco #vb,.eco #vb.bleu,.eco #vb.ko{background:#000;box-shadow:none;border-radius:0}
 .eco #vb.pres .vl{color:#ffe500}
 .eco #vb.bleu .vl{color:#5cc4ff}
@@ -372,7 +372,7 @@ body:not(.grand)[data-p='2'] #vol{visibility:visible}
 #dit[hidden]{display:none}
 #suVerrou{display:none}
 .verrou #suVerrou{display:block;flex:1}
-.verrou #suivi :is(#suStop,#suFin,#suSuite,#suEco,#suMic){display:none!important}
+.verrou #suivi :is(#suStop,#suFin,#suSuite,#suMic,.alertes){display:none!important}
 #suivi .deux #suMic{flex:0 0 68px;min-height:58px;display:flex;align-items:center;justify-content:center;padding:0;font-variant-numeric:tabular-nums}
 #suivi .deux #suMic.on{background:#c8371b;border-color:#c8371b;color:#fff;flex-basis:72px}
 #suMic svg{width:27px;height:27px}
@@ -494,3 +494,15 @@ body.grand #meteo:has(~#fiche[hidden]){bottom:calc(16px + env(safe-area-inset-bo
 .sombre.choisit .k[aria-pressed=true]::before{border-color:var(--o);background-color:var(--o)}
 .choisit .bas,.choisit #soSauve,.choisit #liste>.ch2{display:none}
 #mesPentes>div{display:flex;align-items:flex-end;gap:3px;padding:12px 12px 0}#mesPentes span{flex:1;display:flex;flex-direction:column;align-items:center;min-width:0}#mesPentes b{font-size:11.5px;font-weight:650;letter-spacing:-.02em}#mesPentes i{display:block;width:100%;border-radius:4px 4px 0 0;margin:3px 0 4px}#mesPentes small{font-size:11px;color:var(--d);white-space:nowrap}#mesPentes .peu{opacity:.45}#mesPentes .p{padding:6px 14px 10px;margin:0}
+
+/* Pendant le suivi : boutons à viser en courant ou à vélo */
+.suivi .outils{width:64px;border-radius:26px}
+.suivi .outils button{width:64px;min-height:66px;font-size:18px}
+.suivi .outils svg{transform-origin:center;scale:1.35}
+.suivi #styles{right:84px}
+.suivi #suivi .deux>*{min-height:66px}
+.suivi #suivi .deux #suJeu[data-m=oui],.suivi #suivi .deux .alertes{flex:1 0 58px;min-height:66px}
+.suivi #suivi .deux #suMic{flex:1 0 60px;min-height:66px}
+.suivi #suivi .deux #suJeu .i,.suivi #suivi .deux .alertes .i,.suivi #suivi .deux #suMic .i{width:28px;height:28px}
+.eco .outils{top:calc(var(--tete,120px) + 12px)!important;background:#000;border:1.5px solid #8a8a8a;color:#fff}
+.verrou #suivi .deux>*{min-height:74px;font-size:17px;flex:1}

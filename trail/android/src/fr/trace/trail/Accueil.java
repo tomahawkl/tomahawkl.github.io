@@ -47,10 +47,25 @@ public class Accueil extends Activity implements Suivi.Ecoute {
 
   // Pendant le suivi, l'appli reste visible par-dessus l'écran verrouillé. La page passe en vue éco dès l'extinction, pour être prête au réveil.
   private boolean surVerrou;
-  private final BroadcastReceiver ecranEteint = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { verrou(Intent.ACTION_SCREEN_OFF.equals(i.getAction())); } };
+  private final BroadcastReceiver ecranEteint = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { boolean o = Intent.ACTION_SCREEN_OFF.equals(i.getAction()); if (o && surVerrou && !devant) revenir(); verrou(o); } };
   private boolean verrouille() { return getSystemService(KeyguardManager.class).isKeyguardLocked(); }
   private void verrou(boolean o) { if (surVerrou || !o) js("self.__verrou&&__verrou(" + (o ? 1 : 0) + ")", null); }
-  @Override protected void onResume() { super.onResume(); verrou(verrouille()); }
+  @Override protected void onResume() { super.onResume(); devant = true; getSystemService(android.app.NotificationManager.class).cancel(2); verrou(verrouille()); }
+  @Override protected void onStop() { super.onStop(); if (getSystemService(android.os.PowerManager.class).isInteractive()) devant = false; }
+
+  // Sortie en cours et une autre appli à l'écran : au verrouillage, l'appli repasse devant, pour que le prochain appui montre la vue éco.
+  // Android l'interdit sans l'autorisation « Superposition » ; à défaut, on passe par une notification plein écran.
+  private boolean devant;
+  private void revenir() {
+    Intent i = new Intent(this, Accueil.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+    try {
+      if (android.provider.Settings.canDrawOverlays(this)) { startActivity(i); return; }
+      android.app.NotificationManager nm = getSystemService(android.app.NotificationManager.class); if (Build.VERSION.SDK_INT >= 34 && !nm.canUseFullScreenIntent()) return;
+      android.app.NotificationChannel k = new android.app.NotificationChannel("retour", "Vue éco au verrouillage", android.app.NotificationManager.IMPORTANCE_HIGH); k.setSound(null, null); k.enableVibration(false); nm.createNotificationChannel(k);
+      android.app.PendingIntent p = android.app.PendingIntent.getActivity(this, 2, i, android.app.PendingIntent.FLAG_IMMUTABLE);
+      nm.notify(2, new android.app.Notification.Builder(this, "retour").setSmallIcon(R.drawable.marque).setContentTitle("Sortie en cours").setContentText("Touche pour la vue éco").setContentIntent(p).setFullScreenIntent(p, true).setCategory(android.app.Notification.CATEGORY_NAVIGATION).build());
+    } catch (RuntimeException e) { /* Android refuse : l'écran de verrouillage normal reste */ }
+  }
 
   @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); lireGpx(i); }
 
@@ -170,6 +185,8 @@ public class Accueil extends Activity implements Suivi.Ecoute {
     /** À vélo, téléphone au guidon : l'écran reste allumé pendant le suivi. */
     @JavascriptInterface public void ecran(boolean o) { runOnUiThread(() -> { if (o) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }); }
     @JavascriptInterface public void verrou(boolean o) { runOnUiThread(() -> { surVerrou = o; setShowWhenLocked(o); }); }
+    @JavascriptInterface public boolean superposition() { return android.provider.Settings.canDrawOverlays(Accueil.this); }
+    @JavascriptInterface public void demanderSuperposition() { runOnUiThread(() -> { try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); } catch (Exception e) { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } }); }
     @JavascriptInterface public void deverrouiller() { runOnUiThread(() -> getSystemService(KeyguardManager.class).requestDismissKeyguard(Accueil.this, null)); }
     @JavascriptInterface public void sombre(boolean o) { runOnUiThread(() -> { getSharedPreferences("appli", MODE_PRIVATE).edit().putBoolean("sombre", o).apply(); teinter(o); }); }
     @JavascriptInterface public String gpxRecu() { synchronized (Accueil.this) { String t = recu; recu = null; return t; } }

@@ -13,7 +13,7 @@
     function chercher(q, d0, d1, cout, marche) {
       let r = null; for (let i = rang(Math.max(0, d0)); i < n && cum[i - 1] <= d1; i++) {
         const a = P[i - 1], b = P[i], vx = b[0] - a[0], vy = b[1] - a[1], l2 = vx * vx + vy * vy; if (!l2) continue; const u = Math.max(0, Math.min(1, ((q[0] - a[0]) * vx + (q[1] - a[1]) * vy) / l2)), e = Math.hypot(a[0] + vx * u - q[0], a[1] + vy * u - q[1]), d = cum[i - 1] + (cum[i] - cum[i - 1]) * u;
-        const c = e + cout(d) + (marche != null && e < 80 && ecartCap(cap(d), marche) > 110 ? 30 : 0); if (!r || c < r.c) r = { c, e, d, x: a[0] + vx * u, y: a[1] + vy * u };
+        const c = e + cout(d) + (marche != null && e < 80 && ecartCap(cap(d), marche) > 110 ? 30 : 0); if (!r || c < r.c) r = { c, e, d, x: a[0] + vx * u, y: a[1] + vy * u, dir: (Math.atan2(vx, vy) / RAD + 360) % 360 };
       } return r;
     }
     // Virages à annoncer : seulement aux carrefours, quand la suite n'est pas évidente. Un lacet sans croisement ne dit rien.
@@ -44,7 +44,7 @@
         if (!flou) { if (r.e > seuil) loin++; else if (r.e < seuil * .75) loin = 0; const h = loin >= 3 || (loin > 0 && (hors || !sur)); hors = h; if (!hors && !loin) { envers = d != null && marche != null && ecartCap(cap(r.d), marche) > 120 && r.d < d - .5 ? envers + (d - r.d) : r.d > d ? 0 : envers; d = r.d; max = Math.max(max, d); } else if (d == null) d = r.d; }
         else if (d == null) d = r.d;
         const cote = marche == null ? '' : (dx => dx > 0 ? 'droite' : 'gauche')((r.x - q[0]) * Math.cos(marche * RAD) - (r.y - q[1]) * Math.sin(marche * RAD));
-        return { d, reste: L - d, plusReste: Math.max(0, plus(L) - plus(d)), ecart: r.e, cote, hors, flou, precision, marche, cap: hors || flou ? marche : cap(d), envers: envers > 60, fini: sur && !hors && max > L * .6 && d > L - 30, pres: [pts[0][0] + r.x / kx, pts[0][1] + r.y / M] };
+        return { d, reste: L - d, plusReste: Math.max(0, plus(L) - plus(d)), ecart: r.e, cote, hors, flou, precision, marche, cap: hors || flou ? marche : cap(d), envers: envers > 60, fini: sur && !hors && max > L * .6 && d > L - 30, pres: [pts[0][0] + r.x / kx, pts[0][1] + r.y / M], sur: { x: r.x, y: r.y, e: r.e, dir: r.dir } };
       },
     };
   }
