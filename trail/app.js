@@ -209,7 +209,7 @@
     if (scene?.meteo.on) meteo(false);
     couper(); vider(); recherche = null; V('versP').hidden = false; V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=59'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=60'); }
     ouvrier.onerror = () => { if (enPlus) return finPlus('Le calcul a échoué. Réessaie.'); ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return; if (enPlus) return recevoirPlus(data);
@@ -405,7 +405,7 @@
   const redessiner = p => { conserver(p); const k = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(k, false); lister(); choisir(k, false); };
   const messageE = (t, ko) => { if (!V('edJeter').hidden && ed?.r) t = 'Abandonner tes modifications ?'; V('edMsg').textContent = t; V('edMsg').classList.toggle('ko', !!ko); };
   function editer(p) {
-    if (ed || enSuivi || !scene?.etat) return; if (scene.meteo.on) meteo(false); const w = new Worker('travailleur.js?v=59'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
+    if (ed || enSuivi || !scene?.etat) return; if (scene.meteo.on) meteo(false); const w = new Worker('travailleur.js?v=60'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
     if (!estGrand()) grand(true); document.body.classList.add('edite'); V('editeur').hidden = false; V('styles').hidden = true; choixE(false); V('aimant').checked = true; aimantE(); plierE(); tracerE(p);
     V('edKm').textContent = fr(p.km, 1); V('edPlus').textContent = fr(p.plus); V('edRoute').textContent = fr(p.route * 100) + ' %'; V('edAvert').hidden = true; V('edRetour').disabled = V('edSuppr').disabled = V('edOui').disabled = true; messageE('Chargement des chemins');
     const panne = m => { if (ed !== moi) return; moi.occupe = true; moi.panne = true; scene.editer(null); messageE(m, true); V('edOui').disabled = V('edRetour').disabled = V('edSuppr').disabled = true; };
@@ -693,7 +693,7 @@
   // ---------- Vélo : calculs à part, pour ne jamais bloquer l'écran ----------
   let ouvV = null, nV = 0; const attV = new Map();
   function calculV(action, a, suivi) {
-    if (!ouvV) { ouvV = new Worker('travailleur.js?v=59'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
+    if (!ouvV) { ouvV = new Worker('travailleur.js?v=60'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
     return new Promise((oui, non) => { attV.set(++nV, { oui, non, suivi }); ouvV.postMessage({ type: 'velo', action, id: nV, a }); });
   }
   const guideOk = (p, v) => p.guide && p.guide.vtt === (v === 'vtt') && !p.guide.incomplet, ll = p => p.pts.map(q => [q[0], q[1]]);
@@ -906,7 +906,7 @@
       <h2>Télécharger</h2><div class="duoS"><button type="button" class="ch2 zf">${BAS}<span>.fit<small>Garmin, Strava</small></span></button><button type="button" class="ch2 zg">${BAS}<span>.gpx<small>Toutes les applis</small></span></button></div>
       <button type="button" class="zx">Supprimer cette trace</button>`;
     const q = s => e.querySelector(s); q('.rtS').onclick = listeS; q('.zf').onclick = () => exporterS(m, 'fit'); q('.zg').onclick = () => exporterS(m, 'gpx'); confirmer(q('.zx'), async () => { taire(); listeS(); await Sorties.supprimer(m); peindreSorties(); });
-    q('.nm').onclick = () => { const h = q('h1'), i = document.createElement('input'); i.className = 'nomme'; i.maxLength = 60; i.value = m.nom; i.ariaLabel = 'Nom de la trace'; i.enterKeyHint = 'done'; q('.dt').classList.add('ecrit'); h.replaceWith(i); i.focus(); let fini = false; const clore = async o => { if (fini) return; fini = true; if (o && i.value.trim()) { m.nom = i.value.trim().replace(/\s+/g, ' '); await Sorties.noter({ ...m }); } h.textContent = m.nom; i.replaceWith(h); q('.dt').classList.remove('ecrit'); peindreSorties(); }; i.onblur = () => clore(true); i.onkeydown = v => { if (v.key === 'Enter') { v.preventDefault(); i.blur(); } if (v.key === 'Escape') { v.stopPropagation(); clore(false); } }; };
+    q('.nm').onclick = () => { const h = q('h1'), D = q('.dt'), i = document.createElement('input'); i.className = 'nomme'; i.maxLength = 60; i.value = m.nom; i.ariaLabel = 'Nom de la trace'; i.enterKeyHint = 'done'; D.classList.add('ecrit'); h.replaceWith(i); i.focus(); let fini = false; const clore = async o => { if (fini) return; fini = true; if (o && i.value.trim()) { m.nom = i.value.trim().replace(/\s+/g, ' '); if (!await Sorties.noter({ ...m })) annonce("Nom non enregistré : plus de place sur l'appareil"); } h.textContent = m.nom; i.replaceWith(h); D.classList.remove('ecrit'); peindreSorties(); }; i.onblur = () => clore(true); i.onkeydown = v => { if (v.key === 'Enter') { v.preventDefault(); i.blur(); } if (v.key === 'Escape') { v.stopPropagation(); clore(false); } }; };
     e.querySelectorAll('.nt').forEach(d => { const n = m.notes.find(x => x.n === +d.dataset.n); d.querySelector('.ne').onclick = () => ecouter(m, n, d.querySelector('.ne')); d.querySelector('.nf').onclick = () => exporterNote(m, n); confirmer(d.querySelector('.nx'), async () => { taire(); await Sorties.oterNote(m, n.n); await peindreSorties(); ficheS(m); }); });
     V('soTete').hidden = V('soListe').hidden = V('soSauve').hidden = V('soResume').hidden = true; e.hidden = false; $('main').scrollTop = 0; if (haut !== 1) poser(1, false); montrerS(m, l);
   }
