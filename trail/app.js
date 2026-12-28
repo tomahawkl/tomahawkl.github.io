@@ -10,7 +10,7 @@
   const NIV = [['frequente', 'Fréquenté', '#0f7a4d'], ['balise', 'Balisé', '#4aa36b'], ['connu', 'Connu', '#d9b13b'], ['a_verifier', 'À vérifier', '#d4551f']];
 
   // ---------- Réglages, gardés sur l'appareil ----------
-  const DEFAUT = { nom: 'Saint-Dié-des-Vosges', centre: [6.9497, 48.2889], rayon: 3, autour: 3, zone: 'vol', minutes: 20, sport: 'trail', km: 12, dmin: 200, dmax: 400, route: 10, tech: false, seance: false, ech: 20, nbc: 2, lmin: 300, lmax: 500, pmin: 10, pmax: 15, ret: 15, rep: true, allure: 6.5, style: 'nature', velo: 'route', vplatRoute: 26, vplatVtt: 16, kmRoute: 60, dminRoute: 400, dmaxRoute: 1000, kmVtt: 25, dminVtt: 200, dmaxVtt: 800, routeVtt: 30, infoVelo: 'heure', infoEco: 'km', infoPied: 'duree', eco: false, inedit: true, tuiles: false, transp: 0, vue: 'pente', profilEd: true, traces: false, carres: false, exig: { seance: 1, distance: 1, dplus: 1, route: 1 }, garderCarte: false, sombre: false, alertes: self.Natif ? 'tout' : 'vibre', leger: navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '') };
+  const DEFAUT = { nom: 'Saint-Dié-des-Vosges', centre: [6.9497, 48.2889], rayon: 3, autour: 3, zone: 'vol', minutes: 20, sport: 'trail', modele: 'arome', km: 12, dmin: 200, dmax: 400, route: 10, tech: false, seance: false, ech: 20, nbc: 2, lmin: 300, lmax: 500, pmin: 10, pmax: 15, ret: 15, rep: true, allure: 6.5, style: 'nature', velo: 'route', vplatRoute: 26, vplatVtt: 16, kmRoute: 60, dminRoute: 400, dmaxRoute: 1000, kmVtt: 25, dminVtt: 200, dmaxVtt: 800, routeVtt: 30, infoVelo: 'heure', infoEco: 'km', infoPied: 'duree', eco: false, inedit: true, tuiles: false, transp: 0, vue: 'pente', profilEd: true, traces: false, carres: false, exig: { seance: 1, distance: 1, dplus: 1, route: 1 }, garderCarte: false, sombre: false, alertes: self.Natif ? 'tout' : 'vibre', leger: navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '') };
   let E = structuredClone(DEFAUT);
   try { const s = JSON.parse(localStorage.getItem('trail-reglages')); if (s) { E = { ...E, ...s, exig: { ...E.exig, ...s.exig } }; if ('voix' in E) { if (!s.alertes) E.alertes = E.voix ? 'tout' : 'vibre'; delete E.voix; } if ('neuf' in E) { E.inedit = E.neuf !== 'non'; E.tuiles = E.neuf === 'tuiles'; delete E.neuf; } if (E.style === 'nuit') { E.style = 'nature'; E.sombre = true; } } } catch { /* réglages illisibles : valeurs par défaut */ }
   const garder = () => { try { localStorage.setItem('trail-reglages', JSON.stringify(E)); } catch { /* stockage refusé */ } };
@@ -187,7 +187,7 @@
     if (scene?.meteo.on) meteo(false);
     couper(); vider(); recherche = null; V('versP').hidden = false; V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=48'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=49'); }
     ouvrier.onerror = () => { if (enPlus) return finPlus('Le calcul a échoué. Réessaie.'); ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return; if (enPlus) return recevoirPlus(data);
@@ -382,7 +382,7 @@
   const redessiner = p => { conserver(p); const k = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(k, false); lister(); choisir(k, false); };
   const messageE = (t, ko) => { if (!V('edJeter').hidden && ed?.r) t = 'Abandonner tes modifications ?'; V('edMsg').textContent = t; V('edMsg').classList.toggle('ko', !!ko); };
   function editer(p) {
-    if (ed || enSuivi || !scene?.etat) return; if (scene.meteo.on) meteo(false); const w = new Worker('travailleur.js?v=48'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
+    if (ed || enSuivi || !scene?.etat) return; if (scene.meteo.on) meteo(false); const w = new Worker('travailleur.js?v=49'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
     if (!estGrand()) grand(true); document.body.classList.add('edite'); V('editeur').hidden = false; V('styles').hidden = true; choixE(false); V('aimant').checked = true; aimantE(); plierE(); tracerE(p);
     V('edKm').textContent = fr(p.km, 1); V('edPlus').textContent = fr(p.plus); V('edRoute').textContent = fr(p.route * 100) + ' %'; V('edAvert').hidden = true; V('edRetour').disabled = V('edSuppr').disabled = V('edOui').disabled = true; messageE('Chargement des chemins');
     const panne = m => { if (ed !== moi) return; moi.occupe = true; moi.panne = true; scene.editer(null); messageE(m, true); V('edOui').disabled = V('edRetour').disabled = V('edSuppr').disabled = true; };
@@ -627,7 +627,7 @@
   // ---------- Vélo : calculs à part, pour ne jamais bloquer l'écran ----------
   let ouvV = null, nV = 0; const attV = new Map();
   function calculV(action, a, suivi) {
-    if (!ouvV) { ouvV = new Worker('travailleur.js?v=48'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
+    if (!ouvV) { ouvV = new Worker('travailleur.js?v=49'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
     return new Promise((oui, non) => { attV.set(++nV, { oui, non, suivi }); ouvV.postMessage({ type: 'velo', action, id: nV, a }); });
   }
   const guideOk = (p, v) => p.guide && p.guide.vtt === (v === 'vtt') && !p.guide.incomplet, ll = p => p.pts.map(q => [q[0], q[1]]);
@@ -932,15 +932,18 @@
   }
   // Une heure de prévision passe en une seconde ; à la fin, on repart du début
   function pasM(t) { if (!meJeu || !meT) return; const dt = Math.min(.1, (t - meJeu) / 1000); meJeu = t; meT.x = (meT.x ?? +V('meB').value) + Math.max(0, dt); if (meT.x > meT.n - 1) meT.x = 0; scene.meteo.heure(meT.x); if (Math.round(meT.x) !== +V('meB').value) { V('meB').value = Math.round(meT.x); direM(); } requestAnimationFrame(pasM); }
+  const boutonsM = m => $$('#meM button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === m));
   function etatMeteo(e) {
+    if (e.modele && e.modele !== E.modele) { change({ modele: e.modele }); boutonsM(e.modele); }
     if (e.etat === 'panne') { meteo(false); return annonce('La météo a été fermée : ce téléphone ne parvient pas à la dessiner'); }
-    if (e.etat === 'charge') { if (e.neuf) { V('meH').textContent = 'Météo'; V('meV').textContent = libreM() ? 'Lecture des prévisions' : 'Prévisions lues après le calcul en cours'; } return; }
+    if (e.etat === 'charge') { if (e.neuf) V('meH').textContent = 'Météo'; V('meV').textContent = libreM() ? 'Lecture des prévisions' : 'Prévisions lues après le calcul en cours'; return; }
     const ok = e.etat === 'ok'; V('meB').disabled = V('mePlay').disabled = !meT && !ok; if (!ok) { V('meV').textContent = { reseau: 'La météo demande du réseau', quota: 'Service météo saturé, réessaie dans une minute' }[e.etat] || 'Prévisions indisponibles pour le moment'; return; }
     meT = { n: e.n, h0: e.h0 }; V('meB').max = e.n - 1; V('meB').value = Math.round(e.h); if (!meJeu) scene.meteo.heure(+V('meB').value); direM();
   }
   // La météo attend son tour : ni lecture ni animation pendant une recherche, une modification, un suivi ou l'enregistrement d'une carte
   const libreM = () => V('attente').hidden && !enPlus && !ed && !enSuivi && !encours.size;
-  function meteo(o) { if (!scene) return; V('meteoC').checked = o; V('meteo').hidden = V('srcM').hidden = !o; document.body.classList.toggle('meteo', o); if (!o) { jeuM(false); meT = null; } else { etatMeteo({ etat: 'charge', neuf: true }); V('meB').disabled = V('mePlay').disabled = true; } scene.meteo.activer(o); if (o && !estGrand()) grand(true); accorder(); }
+  function meteo(o) { if (!scene) return; V('meteoC').checked = o; V('meteo').hidden = V('srcM').hidden = !o; document.body.classList.toggle('meteo', o); if (!o) { jeuM(false); meT = null; } else { etatMeteo({ etat: 'charge', neuf: true }); V('meB').disabled = V('mePlay').disabled = true; } if (o) { boutonsM(E.modele); scene.meteo.modele(E.modele); } scene.meteo.activer(o); if (o && !estGrand()) grand(true); accorder(); }
+  $$('#meM button').forEach(b => b.onclick = () => { if (b.dataset.v === E.modele) return; change({ modele: b.dataset.v }); boutonsM(E.modele); scene.meteo.modele(E.modele); });
   V('meteoC').onchange = e => { const o = e.target.checked; menu(false); meteo(o); }; V('meX').onclick = () => meteo(false); V('mePlay').onclick = () => jeuM(!meJeu);
   V('meB').oninput = () => { jeuM(false); if (meT) meT.x = undefined; scene.meteo.heure(+V('meB').value); direM(); }; scene?.carte.on('moveend', () => { if (scene.meteo.on) direM(); });
   V('sombre').checked = E.sombre; V('sombre').onchange = e => { change({ sombre: e.target.checked }); peindreSombre(); scene?.style(fondCarte(), info).catch(() => {}); }; peindreSombre();

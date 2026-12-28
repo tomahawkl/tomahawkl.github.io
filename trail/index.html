@@ -6,17 +6,16 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#fbfbf8">
 <title>Traces trail</title>
-<link rel="icon" type="image/svg+xml" href="icone.svg?v=48">
+<link rel="icon" type="image/svg+xml" href="icone.svg?v=49">
 <link rel="preload" href="vendor/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css?v=1">
-<link rel="stylesheet" href="style.css?v=48">
+<link rel="stylesheet" href="style.css?v=49">
 </head>
 <body>
 <script>try{const r=JSON.parse(localStorage.getItem('trail-reglages'));if(r&&(r.sombre||r.style==='nuit'))document.body.classList.add('sombre')}catch{}</script>
 <div id="vue">
   <div id="carte"></div>
   <button type="button" id="plus" aria-expanded="false" aria-controls="menuP" aria-label="Mes parcours, mes traces et import" title="Menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="19" r="1.9"/></svg></button>
-  <div id="menuP" hidden role="group" aria-label="Menu"><button type="button" id="mesP" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-4-5 4z"/></svg><span></span></button><button type="button" id="soP" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18l5-7 4 4 7-9M15 6h5v5"/></svg><span></span></button><button type="button" class="imp"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M5 19.500h14"/></svg><span>Importer un GPX</span></button><label><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10z"/></svg><span>Mode sombre</span><input type="checkbox" id="sombre"></label></div><input type="file" id="fichier" hidden aria-label="Fichier GPX">
   <div class="outils">
     <button id="grand" aria-pressed="false" aria-label="Carte en grand" title="Carte en grand"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path class="ag" d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/><path class="re" d="M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7"/></svg></button>
     <button id="nord" aria-label="Remettre le nord en haut" title="Nord en haut"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M22 7 27.500 22h-11z" fill="#e8431a"/><path d="M22 37 27.500 22h-11z" fill="#a9b4ac"/></svg></button>
@@ -24,8 +23,7 @@
     <button id="recad" aria-label="Ma position, puis vue d'ensemble" title="Ma position, puis vue d'ensemble"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3"/><circle cx="12" cy="12" r="2.500"/></svg></button>
     <button id="calques" aria-expanded="false" aria-controls="styles" aria-label="Style de carte" title="Style de carte"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4 8.500 4.500L12 13 3.500 8.500zM4 12.500l8 4.300 8-4.300M4 16.500l8 4.300 8-4.300"/></svg></button>
   </div>
-  <div id="styles" hidden role="group" aria-label="Style de carte"><button data-v="nature"><i></i>Nature</button><button data-v="topo"><i></i>Topo</button><button data-v="satellite"><i></i>Satellite</button><label id="trLbl"><span>Transparence du tracé</span><output for="transp"></output><input type="range" id="transp" min="0" max="80" step="1" data-pas="10"></label><label class="c hl" hidden><span>Mes anciens tracés</span><input type="checkbox" id="traces"></label><label class="c hl" hidden><span>Grille Statshunters</span><input type="checkbox" id="carres"></label><label class="c hl"><span>Météo : nuages et pluie</span><input type="checkbox" id="meteoC"></label></div>
-  <div id="meteo" role="group" aria-label="Météo heure par heure" hidden><div class="mh"><button type="button" id="mePlay" aria-pressed="false" aria-label="Faire défiler les heures"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path class="ag" d="M8 5.500v13l10.500-6.500z" fill="currentColor"/><path class="re" d="M8 6v12M16 6v12"/></svg></button><span><b id="meH"></b><small id="meV" role="status"></small></span><button type="button" id="meX" aria-label="Fermer la météo"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><input type="range" id="meB" min="0" max="47" step="1" value="0" aria-label="Heure de la prévision"></div>
+  <div id="meteo" role="group" aria-label="Météo heure par heure" hidden><div class="mh"><button type="button" id="mePlay" aria-pressed="false" aria-label="Faire défiler les heures"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path class="ag" d="M8 5.500v13l10.500-6.500z" fill="currentColor"/><path class="re" d="M8 6v12M16 6v12"/></svg></button><span><b id="meH"></b></span><div class="s" id="meM" role="group" aria-label="Modèle de prévision"><button type="button" data-v="arome" title="Météo-France">AROME</button><button type="button" data-v="icon" title="Service météo allemand">ICON</button></div><button type="button" id="meX" aria-label="Fermer la météo"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><small id="meV" role="status"></small><input type="range" id="meB" min="0" max="47" step="1" value="0" aria-label="Heure de la prévision"></div>
   <button id="vol" hidden aria-pressed="false" aria-label="Survoler le parcours" title="Survoler le parcours"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path class="ag" d="M8 5.500v13l10.500-6.500z" fill="currentColor"/><path class="re" d="M8 6v12M16 6v12"/></svg></button>
   <svg id="viseur" hidden viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="15"/><path d="M24 2v14M24 32v14M2 24h14M32 24h14"/><circle class="c" cx="24" cy="24" r="2"/></svg>
   <div id="valider" hidden><p>Déplace la carte pour mettre le viseur sur ton départ. Deux doigts pour zoomer.</p><div class="s" id="fondPlan"><button data-v="plan">Plan</button><button data-v="photo">Photo</button></div><div class="deux"><button id="nonPoint" class="ch2">Annuler</button><button id="okPoint" class="go">Partir d'ici</button></div></div>
@@ -37,8 +35,10 @@
   <div id="etatCarte" role="status" hidden></div>
   <div id="lecteur" role="group" aria-label="Lecture de la note vocale" hidden><button type="button" id="leP"></button><div><span><strong id="leN"></strong><small id="leT"></small></span><input type="range" id="leB" min="0" step="0.1" value="0" aria-label="Avancer ou reculer"></div><button type="button" id="leX" aria-label="Arrêter la lecture"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div id="fiche" hidden><button id="prec" aria-label="Parcours précédent">‹</button><button id="fiches"></button><button id="suiv" aria-label="Parcours suivant">›</button></div>
-  <div id="src">IGN, © contributeurs OpenStreetMap, relief Mapzen<span id="srcM" hidden>, météo Open-Meteo et Météo-France</span></div>
+  <div id="src">IGN, © contributeurs OpenStreetMap, relief Mapzen<span id="srcM" hidden>, météo Open-Meteo, Météo-France et DWD</span></div>
 </div>
+<div id="menuP" hidden role="group" aria-label="Menu"><button type="button" id="mesP" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-4-5 4z"/></svg><span></span></button><button type="button" id="soP" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18l5-7 4 4 7-9M15 6h5v5"/></svg><span></span></button><button type="button" class="imp"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M5 19.500h14"/></svg><span>Importer un GPX</span></button><label><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10z"/></svg><span>Mode sombre</span><input type="checkbox" id="sombre"></label></div><input type="file" id="fichier" hidden aria-label="Fichier GPX">
+<div id="styles" hidden role="group" aria-label="Style de carte"><button data-v="nature"><i></i>Nature</button><button data-v="topo"><i></i>Topo</button><button data-v="satellite"><i></i>Satellite</button><label id="trLbl"><span>Transparence du tracé</span><output for="transp"></output><input type="range" id="transp" min="0" max="80" step="1" data-pas="10"></label><label class="c hl" hidden><span>Mes anciens tracés</span><input type="checkbox" id="traces"></label><label class="c hl" hidden><span>Grille Statshunters</span><input type="checkbox" id="carres"></label><label class="c hl"><span>Météo : nuages et pluie</span><input type="checkbox" id="meteoC"></label></div>
 <div id="dit" role="status" hidden></div>
 <div id="panneau">
 <button id="poignee" aria-label="Agrandir ou réduire le panneau"><i></i></button>
@@ -122,13 +122,13 @@
 <div id="choixM" hidden role="group" aria-label="Sélection"><div><b id="chN" role="status"></b><button type="button" class="lien" id="chTout">Tout choisir</button></div><div class="deux"><button type="button" class="ch2" id="chNon">Annuler</button><button type="button" class="go" id="chOui">Supprimer</button></div></div>
 </div>
 <script src="vendor/three.min.js"></script>
-<script src="parcours.js?v=48"></script><script src="boucles.js?v=48"></script><script src="isochrone.js?v=48"></script>
-<script src="cache.js?v=48"></script>
-<script src="historique.js?v=48"></script>
-<script src="hors.js?v=48"></script>
-<script src="suivi.js?v=48"></script>
-<script src="sorties.js?v=48"></script><script src="sauvegarde.js?v=48"></script>
-<script type="module" src="scene.js?v=48"></script>
-<script defer src="app.js?v=48"></script>
+<script src="parcours.js?v=49"></script><script src="boucles.js?v=49"></script><script src="isochrone.js?v=49"></script>
+<script src="cache.js?v=49"></script>
+<script src="historique.js?v=49"></script>
+<script src="hors.js?v=49"></script>
+<script src="suivi.js?v=49"></script>
+<script src="sorties.js?v=49"></script><script src="sauvegarde.js?v=49"></script>
+<script type="module" src="scene.js?v=49"></script>
+<script defer src="app.js?v=49"></script>
 </body>
 </html>

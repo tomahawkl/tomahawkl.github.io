@@ -15,7 +15,7 @@ button{border:0;background:none;cursor:pointer;min-height:44px;padding:0 12px}
 .outils{position:absolute;right:10px;top:10px;width:42px;background:var(--sv);border-radius:21px;box-shadow:0 1px 6px #0003;overflow:hidden}
 .outils button{display:grid;place-items:center;width:42px;min-height:44px;padding:0;font-size:13px;font-weight:700}
 .outils button:active{background:var(--b)}
-#styles{position:absolute;right:60px;top:10px;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--sv);border-radius:16px;box-shadow:0 2px 14px #0003;padding:6px;z-index:2}
+#styles{position:fixed;right:60px;top:10px;max-height:calc(100dvh - 20px);overflow-y:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--sv);border-radius:16px;box-shadow:0 2px 14px #0003;padding:6px;z-index:5}
 #styles button{display:grid;justify-items:center;gap:4px;padding:6px;border-radius:11px;font-size:12.5px;width:84px}
 #styles button[aria-pressed=true]{color:var(--v);font-weight:650}
 #trLbl{touch-action:pan-y;grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;font-size:12.5px;padding:6px 6px 0;border-top:1px solid var(--b)}
@@ -163,6 +163,8 @@ progress::-moz-progress-bar{background:var(--o)}
 @media(min-width:900px){
 #vue{right:420px}
 body.grand #vue{right:0}
+#styles{right:480px}
+body.grand #styles{right:60px}
 #panneau{left:auto;width:420px;top:0;border-radius:0;box-shadow:-2px 0 16px #1d2b251f}
 #poignee{display:none}
 main,[data-p] main{overflow-y:auto;padding-top:18px}
@@ -378,7 +380,7 @@ body:not(.grand)[data-p='2'] #vol{visibility:visible}
 #suivi .deux #suEco{flex:1}
 #plus{position:absolute;left:10px;top:10px;width:42px;height:42px;border-radius:21px;background:var(--sv);box-shadow:0 2px 14px #0003;display:grid;place-items:center;z-index:2}
 #plus circle{fill:currentColor;stroke:none}
-#menuP{position:absolute;left:10px;top:60px;display:grid;background:var(--sv);border-radius:16px;box-shadow:0 2px 14px #0003;padding:6px;z-index:3}
+#menuP{position:fixed;left:10px;top:60px;max-height:calc(100dvh - 70px);overflow-y:auto;display:grid;background:var(--sv);border-radius:16px;box-shadow:0 2px 14px #0003;padding:6px;z-index:5}
 #menuP[hidden]{display:none}
 #menuP button{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 18px 0 12px;border-radius:11px;font-size:15.5px;text-align:left;white-space:nowrap}
 #menuP button[hidden]{display:none}
@@ -445,10 +447,12 @@ body.sombre{color-scheme:dark;--s:#1d2622;--sv:#1d2622f5;--n:#e7ede8;--p:#131a17
 body.grand #meteo{bottom:calc(88px + env(safe-area-inset-bottom))}
 body.grand.meteo #src{top:8px;bottom:auto;max-width:calc(100% - 72px)}
 body.grand #meteo:has(~#fiche[hidden]){bottom:calc(16px + env(safe-area-inset-bottom))}
-.mh{display:flex;align-items:center;gap:10px}
+.mh{display:flex;align-items:center;gap:8px}
 .mh>span{flex:1;min-width:0}
-.mh b{display:block;font-size:17px;font-weight:700;line-height:1.2}
-.mh small{display:block;color:var(--d);font-size:13px;line-height:1.3}
+.mh b{display:block;white-space:nowrap;font-size:16px;font-weight:700;line-height:1.2}
+#meV{display:block;color:var(--d);font-size:13px;line-height:1.3;padding:5px 8px 0}
+#meM{flex:none;margin:0;width:124px}
+#meM button{flex:1;display:block;width:auto;height:auto;min-height:40px;border-radius:12px;font-size:13px;padding:0}
 .mh button{flex:none;width:44px;height:44px;padding:0;display:grid;place-items:center;border-radius:22px}
 #mePlay{background:var(--o);color:#fff}
 #mePlay:disabled{opacity:.4}
