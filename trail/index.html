@@ -8,10 +8,10 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#fbfbf8">
 <title>Traces trail</title>
-<link rel="icon" type="image/svg+xml" href="icone.svg?v=69">
+<link rel="icon" type="image/svg+xml" href="icone.svg?v=70">
 <link rel="preload" href="vendor/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css?v=1">
-<link rel="stylesheet" href="style.css?v=69">
+<link rel="stylesheet" href="style.css?v=70">
 </head>
 <body>
 <script>try{const r=JSON.parse(localStorage.getItem('trail-reglages'));if(r&&(r.sombre||r.style==='nuit'))document.body.classList.add('sombre')}catch{}</script>
@@ -28,7 +28,7 @@
   <div id="meteo" role="group" aria-label="Météo heure par heure" hidden><div class="mh"><button type="button" id="mePlay" aria-pressed="false" aria-label="Faire défiler les heures"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path class="ag" d="M8 5.500v13l10.500-6.500z" fill="currentColor"/><path class="re" d="M8 6v12M16 6v12"/></svg></button><span><b id="meH"></b></span><div class="s" id="meM" role="group" aria-label="Modèle de prévision"><button type="button" data-v="arome" title="Météo-France">AROME</button><button type="button" data-v="icon" title="Service météo allemand">ICON</button></div><button type="button" id="meX" aria-label="Fermer la météo"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="mv"><div class="s" id="meL" role="group" aria-label="Lieu de la prévision"><button type="button" data-v="centre" aria-pressed="false">Centre</button><button type="button" data-v="depart" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-7.200 7-12.500a7 7 0 1 0-14 0C5 14.800 12 22 12 22z" fill="currentColor"/><circle cx="12" cy="9.500" r="2.600" fill="var(--s)"/></svg>Départ</button></div><button type="button" id="meR" aria-pressed="false">Région</button></div><small id="meV" role="status"></small><canvas id="meF" role="img" aria-label="Pluie, nuages et risque de pluie heure par heure"></canvas><input type="range" id="meB" min="0" max="47" step="1" value="0" aria-label="Heure de la prévision"><div class="ml" aria-hidden="true"><span><i style="background:#73c7f2"></i>très faible</span><span><i style="background:#2978e0"></i>faible</span><span><i style="background:#4a35c9"></i>modérée</span><span><i style="background:#d11f73"></i>forte</span><span id="meRi"><i class="tr"></i>risque</span></div></div>
   <button id="vol" hidden aria-pressed="false" aria-label="Survoler le parcours" title="Survoler le parcours"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path class="ag" d="M8 5.500v13l10.500-6.500z" fill="currentColor"/><path class="re" d="M8 6v12M16 6v12"/></svg></button>
   <svg id="viseur" hidden viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="15"/><path d="M24 2v14M24 32v14M2 24h14M32 24h14"/><circle class="c" cx="24" cy="24" r="2"/></svg>
-  <div id="valider" hidden><p>Déplace la carte pour mettre le viseur sur ton départ. Deux doigts pour zoomer.</p><div class="s" id="fondPlan"><button data-v="plan">Plan</button><button data-v="photo">Photo</button></div><div class="deux"><button id="nonPoint" class="ch2">Annuler</button><button id="okPoint" class="go">Partir d'ici</button></div></div>
+  <div id="valider" hidden><p>Déplace la carte pour mettre le viseur sur ton départ. Deux doigts pour zoomer.</p><div class="s" id="fondPlan"><button data-v="plan">Ma carte</button><button data-v="photo">Photo</button></div><div class="deux"><button id="nonPoint" class="ch2">Annuler</button><button id="okPoint" class="go">Partir d'ici</button></div></div>
   <div id="cadre" hidden aria-hidden="true"></div>
   <div id="garder" hidden><p>Déplace et zoome la carte pour mettre ton secteur dans le cadre.</p><p id="gaPoids" role="status"></p><label class="f c"><span>Avec la photo aérienne<small>Pour le style Satellite</small></span><input type="checkbox" id="gaPhoto"></label><div class="deux"><button id="gaNon" class="ch2">Annuler</button><button id="gaOui" class="go">Enregistrer</button></div></div>
   <div id="vb" hidden role="status"></div><canvas id="ligne" hidden role="img" aria-label="Tracé à suivre, ta position en bas"></canvas>
@@ -134,15 +134,15 @@
 <div id="choixM" hidden role="group" aria-label="Sélection"><div><b id="chN" role="status"></b><button type="button" class="lien" id="chTout">Tout choisir</button></div><div class="deux"><button type="button" class="ch2" id="chNon">Annuler</button><button type="button" class="go" id="chOui">Supprimer</button></div></div>
 </div>
 <script src="vendor/three.min.js"></script>
-<script src="parcours.js?v=69"></script><script src="monde.js?v=69"></script><script src="boucles.js?v=69"></script><script src="isochrone.js?v=69"></script>
-<script src="cache.js?v=69"></script>
-<script src="pentes.js?v=69"></script>
-<script src="historique.js?v=69"></script>
-<script src="hors.js?v=69"></script>
-<script src="suivi.js?v=69"></script>
-<script src="aimant.js?v=69"></script>
-<script src="sorties.js?v=69"></script><script src="sauvegarde.js?v=69"></script>
-<script type="module" src="scene.js?v=69"></script>
-<script defer src="app.js?v=69"></script>
+<script src="parcours.js?v=70"></script><script src="monde.js?v=70"></script><script src="boucles.js?v=70"></script><script src="isochrone.js?v=70"></script>
+<script src="cache.js?v=70"></script>
+<script src="pentes.js?v=70"></script>
+<script src="historique.js?v=70"></script>
+<script src="hors.js?v=70"></script>
+<script src="suivi.js?v=70"></script>
+<script src="aimant.js?v=70"></script>
+<script src="sorties.js?v=70"></script><script src="sauvegarde.js?v=70"></script>
+<script type="module" src="scene.js?v=70"></script>
+<script defer src="app.js?v=70"></script>
 </body>
 </html>

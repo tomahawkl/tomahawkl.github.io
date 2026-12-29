@@ -130,14 +130,13 @@ function style(nom, D, o) {
   // Sens de course, sur le parcours choisi
   C.push({ id: 'tr-fleche', type: 'symbol', source: 'sens', layout: { 'symbol-placement': 'line', 'symbol-spacing': 95, 'icon-image': ['concat', 'fleche-', ['get', 'couleur']], 'icon-size': .5, 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map' }, paint: { 'icon-opacity': Math.min(1, (o.alpha ?? 1) + .2) } });
   // Fonds du mode « placer un point »
-  C.push({ id: 'viser-plan', type: 'raster', source: 'plan', layout: { visibility: 'none' } }, { id: 'viser-photo', type: 'raster', source: 'photo', layout: { visibility: 'none' }, paint: { 'raster-brightness-min': .06 } });
+  C.push({ id: 'viser-photo', type: 'raster', source: 'photo', layout: { visibility: 'none' }, paint: { 'raster-brightness-min': .06 } });
   const mnt = { type: 'raster-dem', tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, maxzoom: 13 };
   return {
     version: 8, glyphs: 'https://data.geopf.fr/annexes/ressources/vectorTiles/fonts/{fontstack}/{range}.pbf', transition: { duration: 0 },
     sources: {
       ign: { type: 'vector', tiles: ['https://data.geopf.fr/tms/1.0.0/PLAN.IGN/{z}/{x}/{y}.pbf'], maxzoom: 18 },
       photo: { type: 'raster', tiles: [WMTS('ORTHOIMAGERY.ORTHOPHOTOS') + '&FORMAT=image/jpeg'], tileSize: 256, maxzoom: 19 },
-      plan: { type: 'raster', tiles: [WMTS('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2') + '&FORMAT=image/png'], tileSize: 256, maxzoom: 18 },
       ...(c.fondu ? { fondu: { type: 'raster', tiles: [FONDS[c.fondu]], tileSize: 256, maxzoom: 19 } } : {}),
       ...(c.officiel ? Object.fromEntries(offs().map(([k, o]) => ['off-' + k, { type: 'raster', tiles: [o.u.replace('{cle}', CLE) + '#{z}_{x}_{y}'], tileSize: k === 'fr' ? 256 : 128, minzoom: 7, maxzoom: o.max || 17, bounds: o.b }])) : {}),
       ...(c.fondu ? {} : { monde: { type: 'vector', tiles: ['https://tiles.openfreemap.org/planet/latest/{z}/{x}/{y}.pbf'], maxzoom: 14 }, france: { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: FRANCE() }, tolerance: .2 } }),
@@ -161,7 +160,7 @@ function creer(boite, { ign = '', surIgn = () => {}, surChoix, surPoint, surCap 
   const occuper = t => { dire(t); carte.off('idle', repos); carte.on('idle', repos); carte.triggerRepaint(); };
   const repos = () => { carte.off('idle', repos); if (recues) { pret = true; dire(''); } };
   carte.on('data', e => { if (e.tile && e.sourceId === 'ign') recues++; });
-  carte.on('error', e => { console.warn(e.error?.message || e); if (!recues || vise) { dire(vise ? 'Impossible de charger ' + (vise.photo ? 'la photo' : 'le plan') + ' : vérifie le réseau.' : 'Carte indisponible : vérifie le réseau.'); carte.off('idle', repos); if (!recues) carte.once('data', () => occuper('Chargement de la carte')); } });
+  carte.on('error', e => { console.warn(e.error?.message || e); if (!recues || vise?.photo) { dire(vise?.photo ? 'Impossible de charger la photo : vérifie le réseau.' : 'Carte indisponible : vérifie le réseau.'); carte.off('idle', repos); if (!recues) carte.once('data', () => occuper('Chargement de la carte')); } });
   // Flèche blanche bordée de la couleur du parcours, dessinée à la demande
   function fleche(coul) {
     const id = 'fleche-' + coul; if (!carte.style || carte.hasImage(id)) return; const c = document.createElement('canvas'); c.width = c.height = 48; const g = c.getContext('2d');
@@ -262,7 +261,7 @@ function creer(boite, { ign = '', surIgn = () => {}, surChoix, surPoint, surCap 
   carte.on('moveend', () => { if (libre && !vol) { cible = vue(); azV = cible.az; elV = Math.max(.35, cible.el); } griller(); });
   carte.on('rotate', () => surCap(-carte.getBearing() * RAD));
 
-  carte.on('move', () => { if (cadre) surCadre(); });
+  carte.on('move', () => { if (cadre || vise) surCadre(); });
   carte.on('click', e => {
     if (sortie) return;
     if (cadre || suivi || e.originalEvent?.target.closest?.('.poi')) return;
@@ -298,7 +297,7 @@ function creer(boite, { ign = '', surIgn = () => {}, surChoix, surPoint, surCap 
   const montrerHist = () => { const o = !sortie && !suivi; voir('hist', opt.traces && o); voir('carres', opt.carres && o); voir('grille', opt.carres && o); }; // caché pendant le guidage : il gênait la lecture de la route
 
   // ---------- Décor vivant ----------
-  const decor = creerDecor(carte, { palette: () => P[nom], actif: () => !leger && !vise && !P[nom].photo && !P[nom].fondu && !P[nom].officiel, tracés: () => vise ? [] : sel >= 0 ? [R[sel]] : R, nuages: () => !R.length && !meteo.on, calme }), meteo = meteoSiBesoin(carte, { sombre: () => !P[nom].jour, calme, dire: e => surMeteo(e), libre: () => meteoLibre() });
+  const decor = creerDecor(carte, { palette: () => P[nom], actif: () => !leger && !vise?.photo && !P[nom].photo && !P[nom].fondu && !P[nom].officiel, tracés: () => sel >= 0 ? [R[sel]] : R, nuages: () => !R.length && !meteo.on && !vise, calme }), meteo = meteoSiBesoin(carte, { sombre: () => !P[nom].jour, calme, dire: e => surMeteo(e), libre: () => meteoLibre() });
   const poserDecor = () => { if (!carte.getLayer('decor') && carte.getLayer('n-rues')) carte.addLayer(decor.couche, 'n-rues'); meteo.poser(); };
   carte.on('style.load', () => { poserDecor(); carte.getSource('tr')?.setData(D.tr); carte.getSource('teinte')?.setData(D.teinte); tracer(); carte.getSource('hist')?.setData(D.hist); carte.getSource('carres')?.setData(D.carres); carte.getSource('zones')?.setData(D.zones); carte.getSource('iso')?.setData(D.iso); montrerHist(); if (vise) fondVise(); });
   // Appli laissée de côté : Android peut reprendre la mémoire graphique. Au retour, la carte est reconstruite en entier, sinon elle reste vide ou abîmée
@@ -307,13 +306,13 @@ function creer(boite, { ign = '', surIgn = () => {}, surChoix, surPoint, surCap 
   carte.on('webglcontextrestored', () => { carte.setStyle(style(nom, D, etatStyle()), { diff: false }); carte.once('style.load', () => { decor.refaire(); voisiner(true); }); occuper('La carte se recharge'); });
   function habiller() { meteo.oter(); if (carte.getLayer('decor')) carte.removeLayer('decor'); carte.setStyle(style(nom, D, etatStyle()), { diff: true }); poserDecor(); tracer(); if (vise) fondVise(); voisiner(true); }
 
-  // ---------- Placement précis : vue du dessus, le point visé est au centre de l'écran ----------
-  function fondVise() { for (const l of carte.getStyle().layers) if (l.type === 'symbol') voir(l.id, !vise); voir('maisons', !vise && !leger); voir('viser-plan', !!vise && !vise.photo); voir('viser-photo', !!vise?.photo); if (vise) occuper('Chargement de ' + (vise.photo ? 'la photo' : 'le plan')); voisiner(true); }
+  // ---------- Placement précis : le point visé est au centre de l'écran. La carte garde son fond, sa place et son inclinaison ----------
+  function fondVise() { for (const l of carte.getStyle().layers) if (l.type === 'symbol') voir(l.id, !vise?.photo); voir('maisons', !vise?.photo && !leger); voir('viser-photo', !!vise?.photo); if (vise?.photo) occuper('Chargement de la photo'); decor.refaire(); voisiner(true); }
 
   // ---------- Boucle : repère, survol, décor ----------
   // Carte des pays voisins : allumée quand un coin de la vue sort de France, éteinte sinon. En France, aucune de ses tuiles n'est demandée
   let dehors = false; const sort = () => { if (carte.getZoom() < 10.8) return dehors; const b = carte.getBounds(), c = carte.getCenter(), l = 12000 / M, k = l / Math.cos(c.lat * RAD), B = [Math.max(b.getWest(), c.lng - k), Math.max(b.getSouth(), c.lat - l), Math.min(b.getEast(), c.lng + k), Math.min(b.getNorth(), c.lat + l)]; for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) if (!Monde.enFrance([B[0] + (B[2] - B[0]) * i / 5, B[1] + (B[3] - B[1]) * j / 5])) return true; return false; };
-  const voisiner = (force = false) => { try { const y = carte.getStyle()?.layers; if (!y) return; const o = sort(); if (o === dehors && !force) return; dehors = o; const m = document.getElementById('srcE'); if (m) { const w = P[nom].officiel ? offs().map(x => x[1]) : []; m.hidden = !!P[nom].fondu || (!o && !(CLE && w.length)); m.textContent = (o ? ', OpenFreeMap © OpenMapTiles' : '') + (w.length ? ', ' + w.filter(x => { if (!o && x !== OFF.fr) return false; const q = carte.getCenter(); return q.lng > x.b[0] && q.lng < x.b[2] && q.lat > x.b[1] && q.lat < x.b[3]; }).map(x => x.de).join(', ') : ''); } if (!P[nom].fondu) for (const l of y) if (l.source === 'monde' || l.source === 'france' || l.id === 'mo-ombre' || (l.id.startsWith('off-') && l.id !== 'off-fr')) carte.setLayoutProperty(l.id, 'visibility', dehors && !(vise && l.type === 'symbol') ? 'visible' : 'none'); } catch (e) { console.warn(e); } };
+  const voisiner = (force = false) => { try { const y = carte.getStyle()?.layers; if (!y) return; const o = sort(); if (o === dehors && !force) return; dehors = o; const m = document.getElementById('srcE'); if (m) { const w = P[nom].officiel ? offs().map(x => x[1]) : []; m.hidden = !!P[nom].fondu || (!o && !(CLE && w.length)); m.textContent = (o ? ', OpenFreeMap © OpenMapTiles' : '') + (w.length ? ', ' + w.filter(x => { if (!o && x !== OFF.fr) return false; const q = carte.getCenter(); return q.lng > x.b[0] && q.lng < x.b[2] && q.lat > x.b[1] && q.lat < x.b[3]; }).map(x => x.de).join(', ') : ''); } if (!P[nom].fondu) for (const l of y) if (l.source === 'monde' || l.source === 'france' || l.id === 'mo-ombre' || (l.id.startsWith('off-') && l.id !== 'off-fr')) carte.setLayoutProperty(l.id, 'visibility', dehors && !(vise?.photo && l.type === 'symbol') ? 'visible' : 'none'); } catch (e) { console.warn(e); } };
   carte.on('moveend', () => voisiner()); carte.once('load', () => voisiner(true));
   let pr = 0, dessin = 0, trous = false; carte.on('error', () => { trous = true; }); addEventListener('online', () => { if (trous) { trous = false; for (const k of ['ign', 'mnt', 'pente', ...(P[nom].photo ? ['photo'] : []), ...(P[nom].fondu ? ['fondu'] : [])]) try { carte.refreshTiles(k); } catch { /* source absente du style */ } } });
   function tour(t) {
@@ -354,10 +353,12 @@ function creer(boite, { ign = '', surIgn = () => {}, surChoix, surPoint, surCap 
     historique, editer, pointiller, teinter, transparence,
     ign: k => { CLE = k; nonIgn = 0; if (P[nom].officiel) habiller(); },
     style: async (n, info = dire) => { if (!P[n] || n === nom) return; dire = info; nom = n; habiller(); occuper('Chargement de la carte'); },
-    plan: photo => { if (vise) { vise.photo = photo; fondVise(); } },
-    viser: p => { const deja = !!vise; if (!deja) avant = cible || vue(); vol = null; surVol(false); libre = true; vise ||= { photo: false }; if (!deja) { tracer(); boule.remove(); } montrerPin(); if (!deja) fondVise(); aller({ c: p, az: 0, el: Math.PI / 2, d: deja ? vue().d : Math.min(vue().d, 1500) }); },
+    plan: photo => { if (vise && vise.photo !== photo) { vise.photo = photo; fondVise(); } },
+    viser: p => { vol = null; surVol(false); libre = true; aVerifier = 0; if (!vise) { carte.stop(); vise = { photo: false }; tracer(); boule.remove(); montrerPin(); } if (p) aller({ ...vue(), c: p }); },
+    // Après validation, le panneau remonte : la carte ne glisse que s'il cache le point
+    devoiler: p => { const H = boite.clientHeight || 1, y = carte.project(p).y, l = H - bas(); if (y > l - 24 && l > 80) carte.panBy([0, y - l / 2], { duration: 500 }); },
     milieu: () => { const c = carte.getCenter(); return [c.lng, c.lat]; },
-    finViser: () => { if (!vise) return; vise = null; carte.stop(); fondVise(); occuper('Chargement de la carte'); tracer(); montrerPin(); if (R[sel]) boule.addTo(carte); if (avant) aller(avant); libre = false; },
+    finViser: () => { if (!vise) return; const photo = vise.photo; vise = null; carte.stop(); if (photo) fondVise(); tracer(); montrerPin(); if (R[sel]) boule.addTo(carte); cible = null; },
     // Suivi en direct. Décor figé pendant ce temps : moins de batterie
     // Mode économie : la carte n'est plus dessinée du tout
     // Pixels par mètre du suivi, d'après le zoom choisi sur la carte : la vue éco garde le même recul
@@ -404,7 +405,7 @@ function creer(boite, { ign = '', surIgn = () => {}, surChoix, surPoint, surCap 
     tout: () => { elV = .7; cadrer(null); }, 
     // Du dessus ou en perspective : seule l'inclinaison change. Le lieu au milieu de la carte visible ne bouge pas, ni le zoom, ni l'orientation
     dessus: o => {
-      elV = o ? Math.PI / 2 : .7; if (vise || cadre) return; if (suivi && !libre) return centrer(); vol = null; surVol(false); aVerifier = 0; premier = false; libre = true;
+      elV = o ? Math.PI / 2 : .7; if (vise) return void carte.easeTo({ pitch: 90 - elV / RAD, duration: 700 }); if (cadre) return; if (suivi && !libre) return centrer(); vol = null; surVol(false); aVerifier = 0; premier = false; libre = true;
       const H = boite.clientHeight || 1, w = boite.clientWidth || 1, y = tete() + (H - bas() - tete()) / 2; carte.easeTo({ center: carte.unproject([w / 2, y]), offset: [0, y - H / 2], zoom: carte.getZoom(), pitch: 90 - elV / RAD, duration: 700 });
     },
     survoler: f => { surVol = f; if (sel < 0) return; if (vol) return cadrer(R[sel]); carte.stop(); aVerifier = 0; vol = { d: 0, v: vue() }; f(true); }, curseur: d => { av = d; fige = performance.now() + 4000; },
@@ -412,7 +413,7 @@ function creer(boite, { ign = '', surIgn = () => {}, surChoix, surPoint, surCap 
     meteo, region(v) { carte.stop(); const a = { center: carte.getCenter(), zoom: carte.getZoom(), pitch: carte.getPitch(), bearing: carte.getBearing() }; carte.easeTo({ ...(v === true ? { center: a.center, zoom: 7.5, pitch: 0, bearing: 0 } : v), duration: calme ? 0 : 900 }); return a; }, get carte() { return carte; }, get decor() { return decor; },
     get etat() {
       if (!carte.style?._loaded) return null; const v = vue(), r = R[sel], a = (x, n) => +x.toFixed(n), k = [(v.c[0] - centre[0]) * M * Math.cos(centre[1] * RAD), (centre[1] - v.c[1]) * M];
-      return { calques: ['hist', 'carres', 'grille'].filter(k => carte.getLayer(k) && carte.getLayoutProperty(k, 'visibility') !== 'none'), depart: posee, plan: vise && carte.areTilesLoaded() ? (vise.photo ? 'photo' : 'plan') : null, large: Math.round(v.d), haut: r ? part(r, true) : null, visible: r ? part(r) : null, fleches: r ? +(carte.queryRenderedFeatures({ layers: ['tr-fleche'] }).length > 0) : null, vue: { az: a(v.az, 4), el: a(v.el, 4), d: Math.round(v.d), x: Math.round(k[0]), z: Math.round(k[1]) }, decor: pret, betes: decor.betes, enVille: decor.enVille, vie: decor.vie, chamois: decor.chamois, especes: decor.especes, arbres: decor.arbres, parcours: R.length };
+      return { calques: ['hist', 'carres', 'grille'].filter(k => carte.getLayer(k) && carte.getLayoutProperty(k, 'visibility') !== 'none'), depart: posee, plan: vise && carte.areTilesLoaded() ? (vise.photo ? 'photo' : 'carte') : null, large: Math.round(v.d), haut: r ? part(r, true) : null, visible: r ? part(r) : null, fleches: r ? +(carte.queryRenderedFeatures({ layers: ['tr-fleche'] }).length > 0) : null, vue: { az: a(v.az, 4), el: a(v.el, 4), d: Math.round(v.d), x: Math.round(k[0]), z: Math.round(k[1]) }, decor: pret, betes: decor.betes, enVille: decor.enVille, vie: decor.vie, chamois: decor.chamois, especes: decor.especes, arbres: decor.arbres, parcours: R.length };
     },
   };
 }
@@ -447,7 +448,7 @@ function creerMeteo(carte, { sombre, calme, dire, libre, panne }) {
     try {
       // D'abord la carte et les calculs en cours, ensuite seulement la météo
       while (!libre() || carte.isMoving() || !carte.areTilesLoaded()) { await new Promise(r => setTimeout(r, 300)); if (moi !== tour || !on) return; }
-      if (!self.Meteo) await new Promise((oui, non) => { const e = document.createElement('script'); e.src = 'meteo.js?v=69'; e.onload = oui; e.onerror = () => { e.remove(); non(new Error('reseau')); }; document.head.append(e); }); if (moi !== tour || !on) return;
+      if (!self.Meteo) await new Promise((oui, non) => { const e = document.createElement('script'); e.src = 'meteo.js?v=70'; e.onload = oui; e.onerror = () => { e.remove(); non(new Error('reseau')); }; document.head.append(e); }); if (moi !== tour || !on) return;
       const r = await Meteo.charger([co.lng, co.lat], z, modele, ctrl.signal, g); if (moi !== tour || !on) return; if (!g) { h = cible = Math.max(0, Math.min(r.n - 1, (Date.now() - r.h0) / 36e5)); } else if (g.h0 !== r.h0) { const e = (g.h0 - r.h0) / 36e5; h += e; cible += e; } h = Math.max(0, Math.min(r.n - 1, h)); cible = Math.max(0, Math.min(r.n - 1, cible)); g = r; calcul = 0; dire({ etat: 'ok', n: r.n, h0: r.h0, h: cible, modele }); carte.triggerRepaint(); } catch (e) { if (moi === tour && on) { if (g) modele = g.m; /* le ciel affiché reste celui de l'ancien modèle, le bouton aussi */ dire({ etat: e.message, modele }); } } finally { if (moi === tour) attendu = ''; }
   }
   carte.on('moveend', () => { clearTimeout(attente); if (on) attente = setTimeout(verifier, 450); });

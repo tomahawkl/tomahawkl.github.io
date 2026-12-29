@@ -407,6 +407,7 @@ body:not(.grand)[data-p='2'] #vol{visibility:visible}
 #menuP label span{flex:1;padding-right:12px}
 body.grand #plus,body.grand #menuP,.vise #plus,.vise #menuP{display:none}
 body.grand #etatCarte,.vise #etatCarte{left:10px}
+.vise #etatCarte{top:40px}
 .so .fo{width:48px;height:48px;flex:none;background:var(--ch);border-radius:12px}
 .fo polyline{fill:none;stroke:#1769d2;stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round}
 .so .ch{color:var(--n)}

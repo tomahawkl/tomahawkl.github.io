@@ -55,7 +55,7 @@
     if (x < S[0][0]) return !(x > -5.3 && y > S[0][1] - (S[0][0] - x) * .22); if (x > S[n][0]) return y < S[n][1] || x > S[n][0] + .4;
     let sous = false; for (let i = 1; i <= n; i++) { const a = S[i - 1], b = S[i]; if ((a[0] > x) !== (b[0] > x) && y < a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0])) sous = !sous; } return sous;
   }
-  const royaume = p => p[0] < 1.9 && p[0] > -11 && p[1] > 49.8 && !(p[1] < 50.96 && p[0] > 1.2);
+  const royaume = p => (p[0] > -2.75 && p[0] < -1.99 && p[1] > 49.1 && p[1] < 49.8) /* Jersey et Guernesey */ || p[0] < 1.9 && p[0] > -11 && p[1] > 49.8 && !(p[1] < 50.96 && p[0] > 1.2);
   // Droit britannique lu sur les étiquettes : cavaliers et vélos partagent les « bridleways », les sentiers piétons sont interdits aux vélos
   const ouvert = v => /^(yes|designated|permissive|official)$/.test(v || ''), veloGB = q => ouvert(q.bicycle) || (q.bicycle !== 'no' && (q.subclass === 'bridleway' || q.subclass === 'cycleway' || ouvert(q.horse))), piedGB = q => ouvert(q.foot) || veloGB(q) || q.class === 'path';
   // Type de voie à pied, ou -1 : [sentier 0, chemin 1, route 2]

@@ -105,7 +105,7 @@
   V('ignC').oninput = ditIgn; V('ignF').onsubmit = e => { e.preventDefault(); const v = V('ignC').value.trim(); if (v && !/^[\w-]{4,80}$/.test(v)) { etatIgn = "Cette clé n'a pas la bonne forme."; return ditIgn(); } if (!v && !cleIGN) return; cleIGN = v; etatIgn = ''; V('ignC').value = ''; V('ignC').blur(); try { v ? localStorage.setItem('trail-ign', v) : localStorage.removeItem('trail-ign'); } catch { /* stockage refusé */ } scene?.ign(v); ditIgn(); };
   const info = t => { V('etatCarte').textContent = t; V('etatCarte').hidden = !t; };
   const boite = (c, m) => { const y = m / M, x = y / Math.cos(c[1] * Math.PI / 180); return [c[0] - x, c[1] - y, c[0] + x, c[1] + y]; };
-  try { scene = Scene3D.creer(V('vue'), { style: fondCarte(), leger: E.leger, centre: E.centre, bas: () => cache(), tete: () => enSuivi?.velo && !V('vb').hidden ? V('vb').offsetHeight : 0, surFond: t => info(t), ign: cleIGN, surIgn: e => { etatIgn = e; ditIgn(); if (e) info(e); setTimeout(() => info(''), 7000); }, surCadre: () => peser(), surMeteo: e => etatMeteo(e), meteoLibre: () => libreM(), surSuivi: o => { V('suCentre').hidden = o; }, surCarte: q => { if (ed && !V('aimant').checked) retoucher('inserer', ed.choisi, q); }, surTrace: d => ed ? retoucher('ajouter', d) : document.querySelector('#detail article')?.viser(d), surCap: a => { $('#nord svg').style.transform = `rotate(${a}rad)`; }, surChoix: i => choisir(i), surPoint: p => { if (vise) scene.viser(p); } }); } catch (e) { console.warn(e); info('La carte 3D ne démarre pas sur ce navigateur. La recherche fonctionne quand même.'); }
+  try { scene = Scene3D.creer(V('vue'), { style: fondCarte(), leger: E.leger, centre: E.centre, bas: () => cache(), tete: () => enSuivi?.velo && !V('vb').hidden ? V('vb').offsetHeight : 0, surFond: t => info(t), ign: cleIGN, surIgn: e => { etatIgn = e; ditIgn(); if (e) info(e); setTimeout(() => info(''), 7000); }, surCadre: () => vise ? photoIci() : peser(), surMeteo: e => etatMeteo(e), meteoLibre: () => libreM(), surSuivi: o => { V('suCentre').hidden = o; }, surCarte: q => { if (ed && !V('aimant').checked) retoucher('inserer', ed.choisi, q); }, surTrace: d => ed ? retoucher('ajouter', d) : document.querySelector('#detail article')?.viser(d), surCap: a => { $('#nord svg').style.transform = `rotate(${a}rad)`; }, surChoix: i => choisir(i), surPoint: p => { if (vise) scene.viser(p); } }); } catch (e) { console.warn(e); info('La carte 3D ne démarre pas sur ce navigateur. La recherche fonctionne quand même.'); }
   const montrer = async (b, entier) => { if (!scene) return; try { await scene.secteur(b, info, entier); } catch (e) { info(/France/.test(e.message) ? e.message : 'Carte indisponible : vérifie le réseau.'); } };
   // exact : une adresse numérotée, ma position ou un point posé à la main font partir le parcours de là, pas des environs
   async function partir(c, nom, precis, exact) {
@@ -114,11 +114,13 @@
     if (!(precis && scene?.contient(boite(c, 1500)))) { vider(); await montrer(boite(c, 5000)); }
   }
   function poserPoint(c) {
-    partir(c, 'Point sur la carte', true, true); const m = E.centre;
+    partir(c, 'Point sur la carte', true, true); const m = E.centre; if (V('attente').hidden && scene?.contient(boite(c, 1500))) scene.devoiler(c);
     // Nom lisible du point, si le réseau répond
     fetch(`https://data.geopf.fr/geocodage/reverse?index=address&limit=1&lon=${m[0]}&lat=${m[1]}`).then(r => r.json()).then(j => { const f = j.features?.[0]; if (f && E.centre === m && Parcours.dist(f.geometry.coordinates, m) < 400) change({ nom: 'Près de ' + f.properties.label }); }).catch(() => {});
   }
-  const viser = o => { vise = o; document.body.classList.toggle('vise', o); V('viseur').toggleAttribute('hidden', !o); V('valider').hidden = !o; if (o) { V('styles').hidden = true; V('dessus').setAttribute('aria-pressed', false); scene.viser(E.centre); $('#fondPlan [data-v=plan]').click(); } else scene.finViser(); };
+  const viser = o => { vise = o; document.body.classList.toggle('vise', o); V('viseur').toggleAttribute('hidden', !o); V('valider').hidden = !o; if (o) { V('styles').hidden = true; scene.viser(); $('#fondPlan [data-v=plan]').click(); photoIci(); } else scene.finViser(); };
+  // La photo aérienne ne couvre que la France
+  const photoIci = () => { if (!vise) return; const p = scene.milieu(), o = !!p && Monde.enFrance(p); V('fondPlan').hidden = !o; if (!o && $('#fondPlan [data-v=photo]').getAttribute('aria-pressed') === 'true') $('#fondPlan [data-v=plan]').click(); };
   V('placer').onclick = () => { if (scene?.etat) viser(true); else erreur("La carte n'est pas encore prête."); };
   $$('#fondPlan button').forEach(b => b.onclick = () => { $$('#fondPlan button').forEach(x => x.setAttribute('aria-pressed', x === b)); scene.plan(b.dataset.v === 'photo'); });
   V('nonPoint').onclick = () => viser(false);
@@ -151,7 +153,7 @@
 
   // Recherche de lieu
   let minut, tour = 0;
-  const PAYS = { BE: 'Belgique', LU: 'Luxembourg', DE: 'Allemagne', CH: 'Suisse', IT: 'Italie', MC: 'Monaco', ES: 'Espagne', AD: 'Andorre', GB: 'Royaume-Uni', IM: 'Île de Man' };
+  const PAYS = { BE: 'Belgique', LU: 'Luxembourg', DE: 'Allemagne', CH: 'Suisse', IT: 'Italie', MC: 'Monaco', ES: 'Espagne', AD: 'Andorre', GB: 'Royaume-Uni', IM: 'Île de Man', JE: 'Jersey', GG: 'Guernesey' };
   V('lieu').oninput = e => {
     clearTimeout(minut); const q = e.target.value.trim(), t = ++tour; if (q.length < 3) return V('props').hidden = true;
     minut = setTimeout(() => {
@@ -216,7 +218,7 @@
     if (scene?.meteo.on) meteo(false);
     couper(); vider(); recherche = null; V('versP').hidden = false; V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=69'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=70'); }
     ouvrier.onerror = () => { if (enPlus) return finPlus('Le calcul a échoué. Réessaie.'); ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return; if (enPlus) return recevoirPlus(data);
@@ -420,7 +422,7 @@
   const redessiner = p => { conserver(p); const k = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(k, false); lister(); choisir(k, false); };
   const messageE = (t, ko) => { if (!V('edJeter').hidden && ed?.r) t = 'Abandonner tes modifications ?'; V('edMsg').textContent = t; V('edMsg').classList.toggle('ko', !!ko); };
   function editer(p) {
-    if (ed || enSuivi || !scene?.etat) return; if (scene.meteo.on) meteo(false); const w = new Worker('travailleur.js?v=69'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
+    if (ed || enSuivi || !scene?.etat) return; if (scene.meteo.on) meteo(false); const w = new Worker('travailleur.js?v=70'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
     if (!estGrand()) grand(true); document.body.classList.add('edite'); V('editeur').hidden = false; V('styles').hidden = true; choixE(false); V('aimant').checked = true; aimantE(); plierE(); tracerE(p);
     V('edKm').textContent = fr(p.km, 1); V('edPlus').textContent = dplus(p); V('edRoute').textContent = fr(p.route * 100) + ' %'; V('edAvert').hidden = true; V('edRetour').disabled = V('edSuppr').disabled = V('edOui').disabled = true; messageE('Chargement des chemins');
     const panne = m => { if (ed !== moi) return; moi.occupe = true; moi.panne = true; scene.editer(null); messageE(m, true); V('edOui').disabled = V('edRetour').disabled = V('edSuppr').disabled = true; };
@@ -708,7 +710,7 @@
   // ---------- Vélo : calculs à part, pour ne jamais bloquer l'écran ----------
   let ouvV = null, nV = 0; const attV = new Map();
   function calculV(action, a, suivi) {
-    if (!ouvV) { ouvV = new Worker('travailleur.js?v=69'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
+    if (!ouvV) { ouvV = new Worker('travailleur.js?v=70'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
     return new Promise((oui, non) => { attV.set(++nV, { oui, non, suivi }); ouvV.postMessage({ type: 'velo', action, id: nV, a }); });
   }
   const guideOk = (p, v) => p.guide && p.guide.vtt === (v === 'vtt') && !p.guide.incomplet, ll = p => p.pts.map(q => [q[0], q[1]]);
