@@ -39,7 +39,7 @@ public class Accueil extends Activity implements Suivi.Ecoute {
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
     IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF); f.addAction(Intent.ACTION_USER_PRESENT); f.addAction(Intent.ACTION_SCREEN_ON); registerReceiver(ecranEteint, f);
-    lireGpx(getIntent());
+    lireGpx(getIntent()); relance = b != null; // Android avait arrêté l'appli : la page remet les derniers parcours
     // Nouveau circuit du bouton retour : ignoré tant qu'Android garde l'ancien, prêt le jour où il l'abandonne
     if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::reculer);
     creerPage();
@@ -58,8 +58,8 @@ public class Accueil extends Activity implements Suivi.Ecoute {
   private boolean visible;
   private boolean verrouille() { return getSystemService(KeyguardManager.class).isKeyguardLocked(); }
   private void verrou(boolean o) { if (surVerrou || !o) js("self.__verrou&&__verrou(" + (o ? 1 : 0) + ")", null); }
-  @Override protected void onResume() { super.onResume(); devant = visible = true; getSystemService(android.app.NotificationManager.class).cancel(2); verrou(verrouille()); }
-  @Override protected void onPause() { super.onPause(); visible = false; }
+  @Override protected void onResume() { super.onResume(); devant = visible = true; getSystemService(android.app.NotificationManager.class).cancel(2); verrou(verrouille()); surveiller(); }
+  @Override protected void onPause() { super.onPause(); visible = false; ronde++; }
   @Override protected void onStop() { super.onStop(); if (getSystemService(android.os.PowerManager.class).isInteractive()) devant = false; }
 
   // Sortie en cours et une autre appli à l'écran : au verrouillage, l'appli repasse devant, pour que le prochain appui montre la vue éco.
@@ -97,7 +97,39 @@ public class Accueil extends Activity implements Suivi.Ecoute {
     if (Build.VERSION.SDK_INT >= 30 && w.getInsetsController() != null) { int m = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS; w.getInsetsController().setSystemBarsAppearance(o ? 0 : m, m); }
   }
 
+  // ---------- Retour dans l'appli : la page doit répondre et s'afficher. Sinon un message, puis une relance ----------
+  private android.widget.TextView voile; // recouvre la page tant qu'elle n'a rien à montrer
+  private volatile boolean relance; // la page redémarre sans que l'utilisateur l'ait demandé
+  private boolean chargee, voulu; private int ronde; private long derniere = -60000;
+  private void voiler(String t, View.OnClickListener c) { if (voile == null) return; voile.setText(t); voile.setOnClickListener(c); voile.setVisibility(View.VISIBLE); }
+  private void devoiler() { if (voile != null) { voile.setVisibility(View.GONE); voile.setOnClickListener(null); } }
+  private void surveiller() {
+    if (page == null || !chargee) return; final WebView p = page; final int n = ++ronde; final boolean[] vu = {false, Suivi.actif != null}; // en sortie, seule la réponse compte
+    Runnable bon = () -> { if (n != ronde || !vu[0] || !vu[1]) return; ronde++; devoiler(); if (alerte != null) { alerte.dismiss(); alerte = null; } };
+    p.invalidate(); p.evaluateJavascript("1", r -> { vu[0] = true; bon.run(); });
+    if (!vu[1]) p.postVisualStateCallback(n, new WebView.VisualStateCallback() { @Override public void onComplete(long i) { vu[1] = true; bon.run(); } });
+    attente.postDelayed(() -> { if (n == ronde && visible && page == p && Suivi.actif == null) voiler("L'appli se réveille", null); }, 2500);
+    attente.postDelayed(() -> { if (n != ronde || !visible || page != p) return; if (Suivi.actif != null) proposer(); else relancer(false); }, 10000);
+  }
+  // Pendant une sortie, rien n'est relancé sans accord
+  private android.app.AlertDialog alerte;
+  private void proposer() {
+    if (alerte != null || isFinishing()) return;
+    alerte = new android.app.AlertDialog.Builder(this).setTitle("L'appli ne répond plus").setMessage("Relancer la page ? La trace déjà enregistrée est gardée et le suivi reprend tout seul.").setPositiveButton("Relancer", (d, w) -> { alerte = null; relancer(true); }).setNegativeButton("Attendre", (d, w) -> alerte = null).setOnCancelListener(d -> alerte = null).show();
+  }
+  private void relancer(boolean accord) {
+    if (page == null) return; long t = android.os.SystemClock.elapsedRealtime();
+    if (!accord && t - derniere < 60000) { voiler("L'appli ne répond pas.\nTouche ici pour la relancer.", v -> relancer(true)); return; }
+    derniere = t; voulu = true; voiler("L'appli redémarre", null); WebViewRenderProcess q = page.getWebViewRenderProcess();
+    if (q == null || !q.terminate()) refaire(); // arrêtée, la page est recréée par onRenderProcessGone
+  }
+  private void refaire() {
+    WebView v = page; if (v != null) { ((android.view.ViewGroup) v.getParent()).removeView(v); v.destroy(); page = null; }
+    if (Suivi.actif != null && !voulu) Suivi.actif.panne(); voulu = false; relance = true; creerPage();
+  }
+
   private void creerPage() {
+    chargee = false; ronde++;
     // Pendant une mise à jour du moteur web d'Android, il peut manquer quelques secondes
     try { page = new WebView(this); } catch (RuntimeException e) {
       page = null; android.widget.TextView t = new android.widget.TextView(this); t.setText("Android met à jour son moteur web.\nTouche ici pour réessayer."); t.setTextSize(18); t.setGravity(android.view.Gravity.CENTER); t.setOnClickListener(v -> creerPage()); setContentView(t); return;
@@ -117,9 +149,10 @@ public class Accueil extends Activity implements Suivi.Ecoute {
       @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
         if (r.isForMainFrame()) v.loadDataWithBaseURL(null, "<meta name=viewport content='width=device-width'><body style='font:17px sans-serif;padding:30vh 24px;text-align:center'>La première ouverture demande du réseau.<p><a href='" + SITE + "' style='color:#24573f;font-weight:bold'>Réessayer</a>", "text/html", "utf-8", null);
       }
+      @Override public void onPageCommitVisible(WebView v, String u) { if (v == page) { chargee = true; devoiler(); } }
+      @Override public void onPageFinished(WebView v, String u) { if (v == page) { chargee = true; devoiler(); } }
       @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
-        if (v != page) return true; ((android.view.ViewGroup) v.getParent()).removeView(v); v.destroy(); page = null;
-        if (Suivi.actif != null) Suivi.actif.panne(); creerPage(); return true;
+        if (v == page) refaire(); return true;
       }
     });
     page.setWebChromeClient(new WebChromeClient() {
@@ -139,6 +172,8 @@ public class Accueil extends Activity implements Suivi.Ecoute {
     });
     // Si Android étend l'appli sous ses barres (obligatoire pour les applis récentes), la page garde sa place ; sinon ces marges valent zéro
     android.widget.FrameLayout cadre = new android.widget.FrameLayout(this); cadre.addView(page);
+    boolean o = getSharedPreferences("appli", MODE_PRIVATE).getBoolean("sombre", false); final android.widget.TextView e = voile = new android.widget.TextView(this); e.setTextSize(18); e.setGravity(android.view.Gravity.CENTER); e.setBackgroundColor(o ? Color.rgb(19, 26, 23) : Color.rgb(251, 251, 248)); e.setTextColor(o ? Color.rgb(230, 236, 232) : Color.rgb(36, 87, 63)); cadre.addView(e);
+    if (relance) e.setText("L'appli redémarre"); else attente.postDelayed(() -> { if (voile == e && !chargee) e.setText("Ouverture de l'appli"); }, 900); // une ouverture normale n'affiche rien
     if (Build.VERSION.SDK_INT >= 30) cadre.setOnApplyWindowInsetsListener((v, i) -> { android.graphics.Insets m = i.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime()); v.setPadding(m.left, m.top, m.right, m.bottom); return android.view.WindowInsets.CONSUMED; });
     setContentView(cadre); page.loadUrl(SITE);
   }
@@ -196,6 +231,8 @@ public class Accueil extends Activity implements Suivi.Ecoute {
     @JavascriptInterface public void verrou(boolean o) { runOnUiThread(() -> { surVerrou = o; setShowWhenLocked(o); }); }
     /** oui, pause ou attente : règle le sigle de la barre d'état. */
     @JavascriptInterface public void enregistrement(String m) { runOnUiThread(() -> { marche = m; if (Suivi.actif != null) Suivi.actif.marche(m); }); }
+    /** Vrai une seule fois, quand la page a redémarré toute seule. */
+    @JavascriptInterface public boolean relance() { boolean r = relance; relance = false; return r; }
     @JavascriptInterface public boolean superposition() { return android.provider.Settings.canDrawOverlays(Accueil.this); }
     @JavascriptInterface public void demanderSuperposition() { runOnUiThread(() -> { try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); } catch (Exception e) { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } }); }
     @JavascriptInterface public void deverrouiller() { runOnUiThread(() -> getSystemService(KeyguardManager.class).requestDismissKeyguard(Accueil.this, null)); }

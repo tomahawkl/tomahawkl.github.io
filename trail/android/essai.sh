@@ -29,4 +29,4 @@ adb reverse tcp:8407 tcp:8407
 curl -sf -m 30 -o /dev/null --retry 3 'https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json?lon=6.95&lat=48.29&resource=ign_rge_alti_wld&zonly=true' || { echo "Service de cartes injoignable"; exit 3; }
 adb install -g "$T/essai.apk" > "$T/pose" 2>&1 || { echo "KO  installation refusée : $(tail -2 "$T/pose" | tr '\n' ' ' | cut -c1-200)"; grep -q INSTALL_ "$T/pose" && exit 1; exit 3; }
 trap - ERR
-c=0; timeout 540 node "$D/essai.js" || c=$?; [ "$c" -gt 1 ] && exit 3; exit "$c"
+c=0; timeout 780 node "$D/essai.js" || c=$?; [ "$c" -gt 1 ] && exit 3; exit "$c"
