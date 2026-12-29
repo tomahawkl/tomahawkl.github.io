@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <!-- Seuls ces serveurs et nos propres fichiers sont permis. Le code du script en ligne plus bas est contrôlé par son empreinte : la recalculer s'il change (tests/securite.js). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-DgK6GOZBfx3Q+vuw38bpm1j7i86l2Ghq8w2xNQE43mc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://data.geopf.fr https://s3.amazonaws.com/elevation-tiles-prod/; font-src 'self'; connect-src 'self' data: blob: https://data.geopf.fr https://s3.amazonaws.com/elevation-tiles-prod/ https://overpass-api.de https://api.open-meteo.com https://raw.githubusercontent.com/tomahawkl/; worker-src 'self' blob:; media-src blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-DgK6GOZBfx3Q+vuw38bpm1j7i86l2Ghq8w2xNQE43mc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://data.geopf.fr https://s3.amazonaws.com/elevation-tiles-prod/ https://tile.openstreetmap.org https://a.tile-cyclosm.openstreetmap.fr; font-src 'self'; connect-src 'self' data: blob: https://data.geopf.fr https://s3.amazonaws.com/elevation-tiles-prod/ https://tile.openstreetmap.org https://a.tile-cyclosm.openstreetmap.fr https://overpass-api.de https://api.open-meteo.com https://raw.githubusercontent.com/tomahawkl/; worker-src 'self' blob:; media-src blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#fbfbf8">
 <title>Traces trail</title>
-<link rel="icon" type="image/svg+xml" href="icone.svg?v=64">
+<link rel="icon" type="image/svg+xml" href="icone.svg?v=65">
 <link rel="preload" href="vendor/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css?v=1">
-<link rel="stylesheet" href="style.css?v=64">
+<link rel="stylesheet" href="style.css?v=65">
 </head>
 <body>
 <script>try{const r=JSON.parse(localStorage.getItem('trail-reglages'));if(r&&(r.sombre||r.style==='nuit'))document.body.classList.add('sombre')}catch{}</script>
@@ -37,10 +37,10 @@
   <div id="etatCarte" role="status" hidden></div>
   <div id="lecteur" role="group" aria-label="Lecture de la note vocale" hidden><button type="button" id="leP"></button><div><span><strong id="leN"></strong><small id="leT"></small></span><input type="range" id="leB" min="0" step="0.1" value="0" aria-label="Avancer ou reculer"></div><button type="button" id="leX" aria-label="Arrêter la lecture"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div id="fiche" hidden><button id="prec" aria-label="Parcours précédent">‹</button><button id="fiches"></button><button id="suiv" aria-label="Parcours suivant">›</button></div>
-  <div id="src">IGN, © contributeurs OpenStreetMap, relief Mapzen<span id="srcM" hidden>, météo Open-Meteo, Météo-France et DWD</span></div>
+  <div id="src">IGN, © contributeurs OpenStreetMap, relief Mapzen<span id="srcV" hidden>, CyclOSM (OSM France)</span><span id="srcM" hidden>, météo Open-Meteo, Météo-France et DWD</span></div>
 </div>
 <div id="menuP" hidden role="group" aria-label="Menu"><button type="button" id="mesP" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-4-5 4z"/></svg><span></span></button><button type="button" id="soP" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18l5-7 4 4 7-9M15 6h5v5"/></svg><span></span></button><button type="button" class="imp"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M5 19.500h14"/></svg><span>Importer un GPX</span></button><hr><button type="button" data-pm="histo"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 12a7.500 7.500 0 1 0 2.300-5.400L4.500 9M4.500 4.500V9H9M12 8v4.500l3 1.800"/></svg><span>Historique</span></button><button type="button" data-pm="hors"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 7v12l5-2 6 2 5-2V5l-5 2zM9 5v12M15 7v12"/></svg><span>Cartes hors réseau</span></button><button type="button" data-pm="sortie"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M15.500 8.500 13.500 13.500 8.500 15.500l2-5z"/></svg><span>Pendant la sortie</span></button><button type="button" data-pm="sauve"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 8h15v10.500a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1zM3.500 4.500h17V8h-17zM10 12h4"/></svg><span>Sauvegarde</span></button><label><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10z"/></svg><span>Mode sombre</span><input type="checkbox" id="sombre"></label></div><input type="file" id="fichier" hidden aria-label="Fichier GPX">
-<div id="styles" hidden role="group" aria-label="Style de carte"><button data-v="nature"><i></i>Nature</button><button data-v="topo"><i></i>Topo</button><button data-v="satellite"><i></i>Satellite</button><label id="trLbl"><span>Transparence du tracé</span><output for="transp"></output><input type="range" id="transp" min="0" max="80" step="1" data-pas="10"></label><label class="c hl" hidden><span>Mes anciens tracés</span><input type="checkbox" id="traces"></label><label class="c hl" hidden><span>Grille Statshunters</span><input type="checkbox" id="carres"></label><label class="c hl"><span>Météo : nuages et pluie</span><input type="checkbox" id="meteoC"></label></div>
+<div id="styles" hidden role="group" aria-label="Style de carte"><button data-v="nature"><i></i>Nature</button><button data-v="topo"><i></i>Topo</button><button data-v="satellite"><i></i>Satellite</button><button data-v="osm" aria-label="OpenStreetMap"><i></i>OSM</button><button data-v="cyclosm" aria-label="CyclOSM, carte vélo"><i></i>CyclOSM</button><label id="trLbl"><span>Transparence du tracé</span><output for="transp"></output><input type="range" id="transp" min="0" max="80" step="1" data-pas="10"></label><label class="c hl" hidden><span>Mes anciens tracés</span><input type="checkbox" id="traces"></label><label class="c hl" hidden><span>Grille Statshunters</span><input type="checkbox" id="carres"></label><label class="c hl"><span>Météo : nuages et pluie</span><input type="checkbox" id="meteoC"></label></div>
 <div id="dit" role="status" hidden></div>
 <div id="panneau">
 <button id="poignee" aria-label="Agrandir ou réduire le panneau"><i></i></button>
@@ -134,15 +134,15 @@
 <div id="choixM" hidden role="group" aria-label="Sélection"><div><b id="chN" role="status"></b><button type="button" class="lien" id="chTout">Tout choisir</button></div><div class="deux"><button type="button" class="ch2" id="chNon">Annuler</button><button type="button" class="go" id="chOui">Supprimer</button></div></div>
 </div>
 <script src="vendor/three.min.js"></script>
-<script src="parcours.js?v=64"></script><script src="boucles.js?v=64"></script><script src="isochrone.js?v=64"></script>
-<script src="cache.js?v=64"></script>
-<script src="pentes.js?v=64"></script>
-<script src="historique.js?v=64"></script>
-<script src="hors.js?v=64"></script>
-<script src="suivi.js?v=64"></script>
-<script src="aimant.js?v=64"></script>
-<script src="sorties.js?v=64"></script><script src="sauvegarde.js?v=64"></script>
-<script type="module" src="scene.js?v=64"></script>
-<script defer src="app.js?v=64"></script>
+<script src="parcours.js?v=65"></script><script src="boucles.js?v=65"></script><script src="isochrone.js?v=65"></script>
+<script src="cache.js?v=65"></script>
+<script src="pentes.js?v=65"></script>
+<script src="historique.js?v=65"></script>
+<script src="hors.js?v=65"></script>
+<script src="suivi.js?v=65"></script>
+<script src="aimant.js?v=65"></script>
+<script src="sorties.js?v=65"></script><script src="sauvegarde.js?v=65"></script>
+<script type="module" src="scene.js?v=65"></script>
+<script defer src="app.js?v=65"></script>
 </body>
 </html>

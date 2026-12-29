@@ -31,12 +31,14 @@ button{border:0;background:none;cursor:pointer;min-height:44px;padding:0 12px}
 #styles [aria-pressed=true] i{outline:2px solid var(--o);outline-offset:1px}
 #styles [data-v=nature] i{background:linear-gradient(150deg,#5b7f65 38%,#fdfcf8 38% 43%,#bac89c 43% 78%,#5fa0c0 78%)}
 #styles [data-v=topo] i{background:linear-gradient(150deg,#c3d8ad 38%,#a66c38 38% 41%,#f4f0e2 41% 78%,#7fbce0 78%)}
+#styles [data-v=osm] i{background:linear-gradient(150deg,#add19e 38%,#f7a35c 38% 43%,#f2efe9 43% 78%,#aad3df 78%)}
+#styles [data-v=cyclosm] i{background:linear-gradient(150deg,#c8dcae 38%,#1f55d8 38% 43%,#f7f4ec 43% 78%,#9fd0ea 78%)}
 #styles [data-v=satellite] i{background:linear-gradient(150deg,#2f4a30 38%,#cfc8b4 38% 40%,#7f8d5c 40% 60%,#a39a6e 60% 80%,#2c5568 80%)}
 [data-style=satellite] #src{color:#fff;text-shadow:0 0 3px #000,0 0 3px #000}
 #nord svg{width:36px;height:36px;display:block}
 [aria-pressed=true] .ag,[aria-pressed=false] .re,[aria-pressed=true] .d3,[aria-pressed=false] .d2{display:none}
 #vol{position:absolute;right:10px;bottom:calc(100% - var(--y) + 12px);width:44px;height:44px;padding:0;display:grid;place-items:center;border-radius:50%;background:var(--n);color:#fff;box-shadow:0 1px 6px #0004}
-#src{position:absolute;left:10px;bottom:calc(100% - var(--y) + 5px);font-size:10px;color:#2c423a;text-shadow:0 0 3px #fff,0 0 3px #fff}
+#src{position:absolute;max-width:calc(100% - 74px);left:10px;bottom:calc(100% - var(--y) + 5px);font-size:10px;color:#2c423a;text-shadow:0 0 3px #fff,0 0 3px #fff}
 #etatCarte{position:absolute;left:62px;top:14px;background:var(--sv);font-size:13px;padding:6px 12px;border-radius:16px;box-shadow:0 1px 6px #0003;max-width:calc(100% - 126px)}
 body.grand #panneau{display:none}
 body:not(.grand)[data-p='2'] #vol{visibility:hidden}

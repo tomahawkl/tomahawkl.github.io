@@ -13,6 +13,10 @@ const P = {
 P.sombreTopo = { ...P.nuit, opC: .5 };
 P.satellite = { ...P.nuit, photo: 1, ciel: '#bcd8e8', brume: '#dbe8ec', ombre: '#1c241c', lum: '#ffffff', arbres: null, jour: 1 };
 
+// Fonds tout faits d'OpenStreetMap, posés sur la carte IGN : une image absente ou un réseau coupé laisse voir l'IGN, jamais du vide
+const FONDS = { osm: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', cyclosm: 'https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png' };
+for (const k in FONDS) P[k] = { ...P.topo, fondu: k, arbres: null };
+
 const vide = () => ({ type: 'FeatureCollection', features: [] });
 const s = ['get', 'symbo'], dans = (...l) => ['match', s, l, true, false], z = (...l) => ['interpolate', ['exponential', 1.5], ['zoom'], ...l], classe = ['slice', s, 0, 5];
 const rond = { layout: { 'line-cap': 'round', 'line-join': 'round' } }, vis = o => o ? 'visible' : 'none';
@@ -39,6 +43,7 @@ function style(nom, D, o) {
     }
     ajout('fer', 'ferre', 'line', { 'line-color': c.bord, 'line-width': z(9, .6, 16, 2.4), 'line-dasharray': [4, 1.5] }, { minzoom: 9 });
   }
+  if (c.fondu) C.push({ id: 'fondu', type: 'raster', source: 'fondu', paint: { 'raster-fade-duration': 150 } });
   ajout('etat', 'limite_lin', 'line', { 'line-color': c.photo ? '#fff' : c.bord, 'line-width': ['match', s, ['LIM_ETAT', 'LIM_ETAT_ETRANGER'], 1.6, .7], 'line-opacity': .7 }, { filter: dans('LIM_ETAT', 'LIM_ETAT_ETRANGER', 'LIM_REGION', 'LIM_DEPARTEMENT', 'LIM_COTE'), maxzoom: 12 });
   // Historique
   C.push({ id: 'carres', type: 'fill', source: 'carres', layout: { visibility: vis(o.carres) }, paint: { 'fill-color': c.hist, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 5, .5, 11, .24, 15, .14] } });
@@ -54,9 +59,10 @@ function style(nom, D, o) {
   C.push({ id: 'tr-cote', type: 'line', source: 'tr', filter: ['has', 'cote'], ...rond, paint: { 'line-color': '#ffc21a', 'line-width': 5.5, 'line-opacity': ['case', etat('fort'), o.alpha ?? 1, 0] } });
   C.push({ id: 'iso-f', type: 'fill', source: 'iso', paint: { 'fill-color': '#e8782f', 'fill-opacity': c.photo ? .16 : .1 } }, { id: 'iso', type: 'line', source: 'iso', layout: { 'line-join': 'round' }, paint: { 'line-color': c.jour && !c.photo ? '#c9541a' : '#ffb27d', 'line-width': 2 } });
   C.push({ id: 'zones-f', type: 'fill', source: 'zones', paint: { 'fill-color': '#24573f', 'fill-opacity': .16 } }, { id: 'fait-bord', type: 'line', source: 'fait', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#06302e', 'line-width': 5.5 } }, { id: 'fait', type: 'line', source: 'fait', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1fe0cc', 'line-width': 3.2 } }, { id: 'detour-bord', type: 'line', source: 'detour', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 12 } }, { id: 'detour', type: 'line', source: 'detour', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1769d2', 'line-width': 7 } }, { id: 'lien', type: 'line', source: 'lien', paint: { 'line-color': '#1668d6', 'line-width': 4, 'line-dasharray': [1.5, 1.5] } }, { id: 'zones', type: 'line', source: 'zones', paint: { 'line-color': c.jour && !c.photo ? '#24573f' : '#9fe0bd', 'line-width': 2, 'line-dasharray': [3, 2] } });
-  if (!c.photo) C.push({ id: 'maisons', source: 'ign', 'source-layer': 'bati_surf', type: 'fill-extrusion', minzoom: 14, layout: { visibility: vis(!o.leger) }, filter: ['match', s, ['CIMETIERE_SURF', 'CIMETIERE_MILI_SURF', 'NECROPOLE_NATIONALE', 'BARRAGE_SURF', 'ECLUSE_SURF', 'RESERVOIR_EAU_SURF', 'PECHERIE_SURF'], false, true], paint: { 'fill-extrusion-color': c.mur, 'fill-extrusion-height': ['*', EX, ['match', ['slice', s, 0, 6], ['EGLISE', 'CHATEA', 'FORTIF'], 16, ['BATI_P', 'MAIRIE'], 10, ['BATI_C', 'BATI_I', 'HANGAR'], 8, 6.5]], 'fill-extrusion-opacity': .95 } });
+  if (!c.photo && !c.fondu) C.push({ id: 'maisons', source: 'ign', 'source-layer': 'bati_surf', type: 'fill-extrusion', minzoom: 14, layout: { visibility: vis(!o.leger) }, filter: ['match', s, ['CIMETIERE_SURF', 'CIMETIERE_MILI_SURF', 'NECROPOLE_NATIONALE', 'BARRAGE_SURF', 'ECLUSE_SURF', 'RESERVOIR_EAU_SURF', 'PECHERIE_SURF'], false, true], paint: { 'fill-extrusion-color': c.mur, 'fill-extrusion-height': ['*', EX, ['match', ['slice', s, 0, 6], ['EGLISE', 'CHATEA', 'FORTIF'], 16, ['BATI_P', 'MAIRIE'], 10, ['BATI_C', 'BATI_I', 'HANGAR'], 8, 6.5]], 'fill-extrusion-opacity': .95 } });
   // Noms
   const nom2 = (id, couche, types, taille, o = {}) => ajout('n-' + id, couche, 'symbol', { 'text-color': o.coul || c.txt, 'text-halo-color': c.halo, 'text-halo-width': 1.5 }, { minzoom: o.min || 0, ...(types ? { filter: ['match', ['get', 'txt_typo'], types, true, false] } : {}), layout: { 'text-field': ['get', 'texte'], 'text-font': [o.police || 'Source Sans Pro Semibold'], 'text-size': taille, 'text-max-width': 8, ...(o.ligne ? { 'symbol-placement': 'line' } : {}) } });
+  if (!c.fondu) { // ces fonds ont déjà leurs noms
   nom2('rues', 'toponyme_routier_odonyme_lin', null, 12, { min: 15, ligne: 1, police: 'Source Sans Pro Regular' });
   nom2('eaux', 'toponyme_hydro_lin', null, 12, { min: 11, ligne: 1, police: 'Source Sans Pro Italic', coul: c.eau === P.nuit.eau || c.photo ? '#a9d6ee' : '#2b6f94' });
   nom2('bois', 'toponyme_ocs_ponc', null, 12, { min: 12, police: 'Source Sans Pro Italic' });
@@ -67,6 +73,7 @@ function style(nom, D, o) {
   nom2('v3', 'toponyme_localite_ponc', ['commune 3 capitale', 'commune 3', 'TYPO_A_3', 'BAT_COMMUNE_3', 'BAT_COMMUNE_3_T'], 15.5, { min: 5 });
   nom2('v2', 'toponyme_localite_ponc', ['commune 2 capitale', 'commune 2', 'TYPO_A_2', 'BAT_COMMUNE_2', 'BAT_COMMUNE-2', 'BAT_COMMUNE_2_T'], 16.5, { min: 4, police: 'Source Sans Pro Bold' });
   nom2('v1', 'toponyme_localite_ponc', ['commune 1', 'TYPO_A_1', 'BAT_COMMUNE_1', 'BAT_COMMUNE_1_T'], 18, { min: 3, police: 'Source Sans Pro Bold' });
+  }
   // Sens de course, sur le parcours choisi
   C.push({ id: 'tr-fleche', type: 'symbol', source: 'sens', layout: { 'symbol-placement': 'line', 'symbol-spacing': 95, 'icon-image': ['concat', 'fleche-', ['get', 'couleur']], 'icon-size': .5, 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map' }, paint: { 'icon-opacity': Math.min(1, (o.alpha ?? 1) + .2) } });
   // Fonds du mode « placer un point »
@@ -78,6 +85,7 @@ function style(nom, D, o) {
       ign: { type: 'vector', tiles: ['https://data.geopf.fr/tms/1.0.0/PLAN.IGN/{z}/{x}/{y}.pbf'], maxzoom: 18 },
       photo: { type: 'raster', tiles: [WMTS('ORTHOIMAGERY.ORTHOPHOTOS') + '&FORMAT=image/jpeg'], tileSize: 256, maxzoom: 19 },
       plan: { type: 'raster', tiles: [WMTS('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2') + '&FORMAT=image/png'], tileSize: 256, maxzoom: 18 },
+      ...(c.fondu ? { fondu: { type: 'raster', tiles: [FONDS[c.fondu]], tileSize: 256, maxzoom: 19 } } : {}),
       mnt, pente: mnt, hist: { type: 'geojson', data: D.hist, tolerance: .5 }, carres: { type: 'geojson', data: D.carres }, grille: { type: 'geojson', data: D.grille }, tr: { type: 'geojson', data: D.tr, tolerance: .2 }, teinte: { type: 'geojson', data: D.teinte, tolerance: .2 }, sens: { type: 'geojson', data: D.sens, tolerance: .2 }, zones: { type: 'geojson', data: D.zones }, iso: { type: 'geojson', data: D.iso }, lien: { type: 'geojson', data: D.lien }, fait: { type: 'geojson', data: D.fait, tolerance: .5 }, detour: { type: 'geojson', data: D.detour },
     },
     terrain: { source: 'mnt', exaggeration: EX }, sky: { 'sky-color': c.ciel, 'horizon-color': c.brume, 'fog-color': c.brume, 'fog-ground-blend': .7, 'horizon-fog-blend': .6, 'sky-horizon-blend': .7 },
@@ -234,7 +242,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
   const montrerHist = () => { const o = !sortie && !suivi; voir('hist', opt.traces && o); voir('carres', opt.carres && o); voir('grille', opt.carres && o); }; // caché pendant le guidage : il gênait la lecture de la route
 
   // ---------- Décor vivant ----------
-  const decor = creerDecor(carte, { palette: () => P[nom], actif: () => !leger && !vise && !P[nom].photo, tracés: () => vise ? [] : sel >= 0 ? [R[sel]] : R, nuages: () => !R.length && !meteo.on, calme }), meteo = meteoSiBesoin(carte, { sombre: () => !P[nom].jour, calme, dire: e => surMeteo(e), libre: () => meteoLibre() });
+  const decor = creerDecor(carte, { palette: () => P[nom], actif: () => !leger && !vise && !P[nom].photo && !P[nom].fondu, tracés: () => vise ? [] : sel >= 0 ? [R[sel]] : R, nuages: () => !R.length && !meteo.on, calme }), meteo = meteoSiBesoin(carte, { sombre: () => !P[nom].jour, calme, dire: e => surMeteo(e), libre: () => meteoLibre() });
   const poserDecor = () => { if (!carte.getLayer('decor') && carte.getLayer('n-rues')) carte.addLayer(decor.couche, 'n-rues'); meteo.poser(); };
   carte.on('style.load', () => { poserDecor(); carte.getSource('tr')?.setData(D.tr); carte.getSource('teinte')?.setData(D.teinte); tracer(); carte.getSource('hist')?.setData(D.hist); carte.getSource('carres')?.setData(D.carres); carte.getSource('zones')?.setData(D.zones); carte.getSource('iso')?.setData(D.iso); montrerHist(); if (vise) fondVise(); });
   function habiller() { meteo.oter(); if (carte.getLayer('decor')) carte.removeLayer('decor'); carte.setStyle(style(nom, D, etatStyle()), { diff: true }); poserDecor(); tracer(); if (vise) fondVise(); }
@@ -243,7 +251,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
   function fondVise() { for (const l of carte.getStyle().layers) if (l.type === 'symbol') voir(l.id, !vise); voir('maisons', !vise && !leger); voir('viser-plan', !!vise && !vise.photo); voir('viser-photo', !!vise?.photo); if (vise) occuper('Chargement de ' + (vise.photo ? 'la photo' : 'le plan')); }
 
   // ---------- Boucle : repère, survol, décor ----------
-  let pr = 0, dessin = 0, trous = false; carte.on('error', () => { trous = true; }); addEventListener('online', () => { if (trous) { trous = false; for (const k of ['ign', 'mnt', 'pente', ...(P[nom].photo ? ['photo'] : [])]) try { carte.refreshTiles(k); } catch { /* source absente du style */ } } });
+  let pr = 0, dessin = 0, trous = false; carte.on('error', () => { trous = true; }); addEventListener('online', () => { if (trous) { trous = false; for (const k of ['ign', 'mnt', 'pente', ...(P[nom].photo ? ['photo'] : []), ...(P[nom].fondu ? ['fondu'] : [])]) try { carte.refreshTiles(k); } catch { /* source absente du style */ } } });
   function tour(t) {
     requestAnimationFrame(tour); const dt = Math.min(.05, (t - pr) / 1000 || 0); pr = t; if (document.hidden || suivi?.dort) return; const r = R[sel];
     if (r && !vise && !cadre && !suivi && !edition) {
@@ -374,7 +382,7 @@ function creerMeteo(carte, { sombre, calme, dire, libre, panne }) {
     try {
       // D'abord la carte et les calculs en cours, ensuite seulement la météo
       while (!libre() || carte.isMoving() || !carte.areTilesLoaded()) { await new Promise(r => setTimeout(r, 300)); if (moi !== tour || !on) return; }
-      if (!self.Meteo) await new Promise((oui, non) => { const e = document.createElement('script'); e.src = 'meteo.js?v=64'; e.onload = oui; e.onerror = () => { e.remove(); non(new Error('reseau')); }; document.head.append(e); }); if (moi !== tour || !on) return;
+      if (!self.Meteo) await new Promise((oui, non) => { const e = document.createElement('script'); e.src = 'meteo.js?v=65'; e.onload = oui; e.onerror = () => { e.remove(); non(new Error('reseau')); }; document.head.append(e); }); if (moi !== tour || !on) return;
       const r = await Meteo.charger([co.lng, co.lat], z, modele, ctrl.signal, g); if (moi !== tour || !on) return; if (!g) { h = cible = Math.max(0, Math.min(r.n - 1, (Date.now() - r.h0) / 36e5)); } else if (g.h0 !== r.h0) { const e = (g.h0 - r.h0) / 36e5; h += e; cible += e; } h = Math.max(0, Math.min(r.n - 1, h)); cible = Math.max(0, Math.min(r.n - 1, cible)); g = r; calcul = 0; dire({ etat: 'ok', n: r.n, h0: r.h0, h: cible, modele }); carte.triggerRepaint(); } catch (e) { if (moi === tour && on) { if (g) modele = g.m; /* le ciel affiché reste celui de l'ancien modèle, le bouton aussi */ dire({ etat: e.message, modele }); } } finally { if (moi === tour) attendu = ''; }
   }
   carte.on('moveend', () => { clearTimeout(attente); if (on) attente = setTimeout(verifier, 450); });

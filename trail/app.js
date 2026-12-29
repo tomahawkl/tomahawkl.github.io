@@ -16,7 +16,7 @@
   const garder = () => { try { localStorage.setItem('trail-reglages', JSON.stringify(E)); } catch { /* stockage refusé */ } };
   const CURS = { rayon: v => '± ' + fr(v, v % 1 ? 1 : 0) + ' km', minutes: v => v + ' min', km: v => v + ' km', route: v => v + ' %', transp: v => v + ' %' };
   // Mode sombre : les menus et la carte ; la photo aérienne reste telle quelle
-  const fondCarte = () => !E.sombre || E.style === 'satellite' ? E.style : E.style === 'topo' ? 'sombreTopo' : 'nuit';
+  const fondCarte = () => !E.sombre || ['satellite', 'osm', 'cyclosm'].includes(E.style) ? E.style : E.style === 'topo' ? 'sombreTopo' : 'nuit';
   function peindreSombre() { document.body.classList.toggle('sombre', E.sombre); $('meta[name=theme-color]').content = E.sombre ? '#131a17' : '#fbfbf8'; self.Natif?.sombre?.(E.sombre); }
   const NOMBRES = ['dmin', 'dmax', 'ech', 'nbc', 'lmin', 'lmax', 'pmin', 'pmax', 'ret', 'allure'];
 
@@ -58,7 +58,7 @@
     $$('#exact button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.v === '0') === !E.rayon)); V('rayon').closest('.g').hidden = !E.rayon; $$('#zone button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === E.zone)); V('minL').hidden = E.zone !== 'voiture'; V('rayL').hidden = !V('minL').hidden;
     V('seanceDetail').hidden = !E.seance; $('[data-k=seance]').hidden = !E.seance || E.sport === 'velo' || E.sport === 'rando'; $('[data-k=route]').hidden = E.sport === 'velo' && E.velo === 'route';
     $$('[data-e]').forEach(s => [...s.children].forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === E.exig[s.dataset.e])));
-    V('vue').dataset.style = E.style; $$('#styles button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === E.style));
+    V('vue').dataset.style = E.style; V('srcV').hidden = E.style !== 'cyclosm'; $$('#styles button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === E.style));
     if (document.activeElement !== V('lieu')) V('lieu').value = E.nom;
   }
   const change = o => { Object.assign(E, o); garder(); peindre(); if (['centre', 'rayon', 'zone', 'minutes'].some(k => k in o)) peindreIso(); };
@@ -209,7 +209,7 @@
     if (scene?.meteo.on) meteo(false);
     couper(); vider(); recherche = null; V('versP').hidden = false; V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=64'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=65'); }
     ouvrier.onerror = () => { if (enPlus) return finPlus('Le calcul a échoué. Réessaie.'); ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return; if (enPlus) return recevoirPlus(data);
@@ -408,7 +408,7 @@
   const redessiner = p => { conserver(p); const k = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(k, false); lister(); choisir(k, false); };
   const messageE = (t, ko) => { if (!V('edJeter').hidden && ed?.r) t = 'Abandonner tes modifications ?'; V('edMsg').textContent = t; V('edMsg').classList.toggle('ko', !!ko); };
   function editer(p) {
-    if (ed || enSuivi || !scene?.etat) return; if (scene.meteo.on) meteo(false); const w = new Worker('travailleur.js?v=64'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
+    if (ed || enSuivi || !scene?.etat) return; if (scene.meteo.on) meteo(false); const w = new Worker('travailleur.js?v=65'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
     if (!estGrand()) grand(true); document.body.classList.add('edite'); V('editeur').hidden = false; V('styles').hidden = true; choixE(false); V('aimant').checked = true; aimantE(); plierE(); tracerE(p);
     V('edKm').textContent = fr(p.km, 1); V('edPlus').textContent = fr(p.plus); V('edRoute').textContent = fr(p.route * 100) + ' %'; V('edAvert').hidden = true; V('edRetour').disabled = V('edSuppr').disabled = V('edOui').disabled = true; messageE('Chargement des chemins');
     const panne = m => { if (ed !== moi) return; moi.occupe = true; moi.panne = true; scene.editer(null); messageE(m, true); V('edOui').disabled = V('edRetour').disabled = V('edSuppr').disabled = true; };
@@ -696,7 +696,7 @@
   // ---------- Vélo : calculs à part, pour ne jamais bloquer l'écran ----------
   let ouvV = null, nV = 0; const attV = new Map();
   function calculV(action, a, suivi) {
-    if (!ouvV) { ouvV = new Worker('travailleur.js?v=64'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
+    if (!ouvV) { ouvV = new Worker('travailleur.js?v=65'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
     return new Promise((oui, non) => { attV.set(++nV, { oui, non, suivi }); ouvV.postMessage({ type: 'velo', action, id: nV, a }); });
   }
   const guideOk = (p, v) => p.guide && p.guide.vtt === (v === 'vtt') && !p.guide.incomplet, ll = p => p.pts.map(q => [q[0], q[1]]);
