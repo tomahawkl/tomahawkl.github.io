@@ -218,7 +218,7 @@
     if (scene?.meteo.on) meteo(false);
     couper(); vider(); recherche = null; V('versP').hidden = false; V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=72'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=73'); }
     ouvrier.onerror = () => { if (enPlus) return finPlus('Le calcul a échoué. Réessaie.'); ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return; if (enPlus) return recevoirPlus(data);
@@ -238,7 +238,7 @@
   const dDe = (d, p) => p.secteur ? { ...d, deja: undefined, minutes: undefined, centre: p.secteur, rayon: Isochrone.RAYON, source: { ...d, deja: undefined } } : d;
   // Quinze parcours de plus : même demande, autre tirage, et rien qui ressemble à ceux déjà proposés
   function encore() {
-    if (enPlus || !res.length) return; if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=72'); ouvrier.onerror = () => { ouvrier = null; finPlus('Le calcul a échoué. Réessaie.'); }; ouvrier.onmessage = ({ data }) => { if (data.id === id && enPlus) recevoirPlus(data); }; } const d = { ...(res[0].d.source || res[0].d), graine: 1 + Math.floor(Math.random() * 1e6), deja: res.map(p => (p.initial?.pts || p.pts).map(q => [q[0], q[1]])) }, z = boite(d.centre, emprise(d));
+    if (enPlus || !res.length) return; if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=73'); ouvrier.onerror = () => { ouvrier = null; finPlus('Le calcul a échoué. Réessaie.'); }; ouvrier.onmessage = ({ data }) => { if (data.id === id && enPlus) recevoirPlus(data); }; } const d = { ...(res[0].d.source || res[0].d), graine: 1 + Math.floor(Math.random() * 1e6), deja: res.map(p => (p.initial?.pts || p.pts).map(q => [q[0], q[1]])) }, z = boite(d.centre, emprise(d));
     enPlus = { part: 0 }; id++; boutonPlus(); ouvrier.postMessage({ id, demande: d, connu: histo && { lignes: histo.autour(z), carres: [...histo.carres] } });
   }
   const boutonPlus = m => { const b = V('encore'); if (!b) return; b.disabled = !!enPlus; b.textContent = enPlus ? `Recherche en cours, ${Math.round(enPlus.part * 100)} %` : '15 parcours de plus'; if (m) b.insertAdjacentHTML('afterend', `<p class="p" role="status">${m}</p>`); };
@@ -424,7 +424,7 @@
   const redessiner = p => { conserver(p); const k = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(k, false); lister(); choisir(k, false); };
   const messageE = (t, ko) => { if (!V('edJeter').hidden && ed?.r) t = 'Abandonner tes modifications ?'; V('edMsg').textContent = t; V('edMsg').classList.toggle('ko', !!ko); };
   function editer(p) {
-    if (ed || enSuivi || !scene?.etat) return; if (scene.meteo.on) meteo(false); const w = new Worker('travailleur.js?v=72'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
+    if (ed || enSuivi || !scene?.etat) return; if (scene.meteo.on) meteo(false); const w = new Worker('travailleur.js?v=73'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
     if (!estGrand()) grand(true); document.body.classList.add('edite'); V('editeur').hidden = false; V('styles').hidden = true; choixE(false); V('aimant').checked = true; aimantE(); plierE(); tracerE(p);
     V('edKm').textContent = fr(p.km, 1); V('edPlus').textContent = dplus(p); V('edRoute').textContent = fr(p.route * 100) + ' %'; V('edAvert').hidden = true; V('edRetour').disabled = V('edSuppr').disabled = V('edOui').disabled = true; messageE('Chargement des chemins');
     const panne = m => { if (ed !== moi) return; moi.occupe = true; moi.panne = true; scene.editer(null); messageE(m, true); V('edOui').disabled = V('edRetour').disabled = V('edSuppr').disabled = true; };
@@ -725,7 +725,7 @@
   // ---------- Vélo : calculs à part, pour ne jamais bloquer l'écran ----------
   let ouvV = null, nV = 0; const attV = new Map();
   function calculV(action, a, suivi) {
-    if (!ouvV) { ouvV = new Worker('travailleur.js?v=72'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
+    if (!ouvV) { ouvV = new Worker('travailleur.js?v=73'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
     return new Promise((oui, non) => { attV.set(++nV, { oui, non, suivi }); ouvV.postMessage({ type: 'velo', action, id: nV, a }); });
   }
   const guideOk = (p, v) => p.guide && p.guide.vtt === (v === 'vtt') && !p.guide.incomplet, ll = p => p.pts.map(q => [q[0], q[1]]);
@@ -1014,6 +1014,7 @@
   self.__suiviRefuse = () => { if (enSuivi) messageS("Android a refusé le suivi : arrête-le, garde l'appli à l'écran et relance-le.", 'ko'); };
   self.__gpsPerdu = () => { if (enSuivi) { messageS('Signal GPS perdu, dernière position affichée.', 'ko'); annoncer('', 'alerte'); } return enSuivi ? 1 : 0; };
   self.__gpsRefus = () => { if (enSuivi) messageS("Position refusée : autorise-la dans les réglages de l'appli.", 'ko'); };
+  if (iphone && navigator.standalone) navigator.storage?.persist?.().catch(() => {}); // installée : demande à garder la copie de l'appli et les traces
   navigator.serviceWorker?.register('sw.js').catch(e => console.warn(e));
 
   // ---------- Historique Statshunters ----------
