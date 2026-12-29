@@ -3,15 +3,20 @@
 <head>
 <meta charset="utf-8">
 <!-- Seuls ces serveurs et nos propres fichiers sont permis. Le code du script en ligne plus bas est contrôlé par son empreinte : la recalculer s'il change (tests/securite.js). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-DgK6GOZBfx3Q+vuw38bpm1j7i86l2Ghq8w2xNQE43mc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://data.geopf.fr https://s3.amazonaws.com/elevation-tiles-prod/ https://tile.openstreetmap.org https://a.tile-cyclosm.openstreetmap.fr; font-src 'self'; connect-src 'self' data: blob: https://data.geopf.fr https://s3.amazonaws.com/elevation-tiles-prod/ https://tile.openstreetmap.org https://a.tile-cyclosm.openstreetmap.fr https://tiles.openfreemap.org https://wmts.geo.admin.ch https://sgx.geodatenzentrum.de https://www.ign.es https://photon.komoot.io https://valhalla1.openstreetmap.de https://overpass-api.de https://api.open-meteo.com https://raw.githubusercontent.com/tomahawkl/; worker-src 'self' blob:; media-src blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-DgK6GOZBfx3Q+vuw38bpm1j7i86l2Ghq8w2xNQE43mc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://data.geopf.fr https://s3.amazonaws.com/elevation-tiles-prod/ https://tile.openstreetmap.org https://a.tile-cyclosm.openstreetmap.fr; font-src 'self'; manifest-src 'self'; connect-src 'self' data: blob: https://data.geopf.fr https://s3.amazonaws.com/elevation-tiles-prod/ https://tile.openstreetmap.org https://a.tile-cyclosm.openstreetmap.fr https://tiles.openfreemap.org https://wmts.geo.admin.ch https://sgx.geodatenzentrum.de https://www.ign.es https://photon.komoot.io https://valhalla1.openstreetmap.de https://overpass-api.de https://api.open-meteo.com https://raw.githubusercontent.com/tomahawkl/; worker-src 'self' blob:; media-src blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#fbfbf8">
 <title>Traces trail</title>
-<link rel="icon" type="image/svg+xml" href="icone.svg?v=71">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Traces">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icone-180.png">
+<link rel="icon" type="image/svg+xml" href="icone.svg?v=72">
 <link rel="preload" href="vendor/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css?v=1">
-<link rel="stylesheet" href="style.css?v=71">
+<link rel="stylesheet" href="style.css?v=72">
 </head>
 <body>
 <script>try{const r=JSON.parse(localStorage.getItem('trail-reglages'));if(r&&(r.sombre||r.style==='nuit'))document.body.classList.add('sombre')}catch{}</script>
@@ -46,6 +51,7 @@
 <button id="poignee" aria-label="Agrandir ou réduire le panneau"><i></i></button>
 <main>
   <form id="reglages" data-o="r" novalidate>
+    <p class="avert" id="iph" hidden>Sur iPhone, installe l'appli : touche Partager, puis « Sur l'écran d'accueil ». Ouvre-la ensuite depuis son icône : tes réglages et tes traces y sont gardés.</p>
     <div class="tete"><h1>Ma sortie</h1><button type="button" class="lien" data-n="p" id="versP" hidden>Parcours<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
     <button type="button" class="ch2 pl" id="reprise" hidden></button>
     <h2><label for="lieu">Départ</label></h2>
@@ -134,15 +140,15 @@
 <div id="choixM" hidden role="group" aria-label="Sélection"><div><b id="chN" role="status"></b><button type="button" class="lien" id="chTout">Tout choisir</button></div><div class="deux"><button type="button" class="ch2" id="chNon">Annuler</button><button type="button" class="go" id="chOui">Supprimer</button></div></div>
 </div>
 <script src="vendor/three.min.js"></script>
-<script src="parcours.js?v=71"></script><script src="monde.js?v=71"></script><script src="boucles.js?v=71"></script><script src="isochrone.js?v=71"></script>
-<script src="cache.js?v=71"></script>
-<script src="pentes.js?v=71"></script>
-<script src="historique.js?v=71"></script>
-<script src="hors.js?v=71"></script>
-<script src="suivi.js?v=71"></script>
-<script src="aimant.js?v=71"></script>
-<script src="sorties.js?v=71"></script><script src="sauvegarde.js?v=71"></script>
-<script type="module" src="scene.js?v=71"></script>
-<script defer src="app.js?v=71"></script>
+<script src="parcours.js?v=72"></script><script src="monde.js?v=72"></script><script src="boucles.js?v=72"></script><script src="isochrone.js?v=72"></script>
+<script src="cache.js?v=72"></script>
+<script src="pentes.js?v=72"></script>
+<script src="historique.js?v=72"></script>
+<script src="hors.js?v=72"></script>
+<script src="suivi.js?v=72"></script>
+<script src="aimant.js?v=72"></script>
+<script src="sorties.js?v=72"></script><script src="sauvegarde.js?v=72"></script>
+<script type="module" src="scene.js?v=72"></script>
+<script defer src="app.js?v=72"></script>
 </body>
 </html>

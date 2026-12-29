@@ -1,0 +1,29 @@
+# Essaie le site sur le moteur de Safari et dans un iPhone virtuel. Aucun secret, aucune donnée personnelle : réglages d'origine, position inventée.
+name: Essai iPhone
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths: ['trail/iphone/**', '.github/workflows/essai-iphone.yml']
+permissions:
+  contents: read
+jobs:
+  essayer:
+    runs-on: macos-15
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [webkit, simu]
+    env:
+      SORTIE: ${{ github.workspace }}/vues
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Essayer
+        continue-on-error: true # le résultat se lit dans le journal ; un échec n'envoie pas de mail
+        run: bash trail/iphone/essai.sh ${{ matrix.mode }}
+      - name: Vues réduites, dans le journal
+        if: always()
+        run: |
+          cd "$SORTIE" 2>/dev/null || exit 0
+          for f in *.png; do [ -f "$f" ] || continue; sips -s format jpeg -s formatOptions 45 --resampleHeight 700 "$f" --out "$f.jpg" >/dev/null; echo "VUE $f $(base64 -i "$f.jpg" | tr -d '\n')"; done
