@@ -21,7 +21,7 @@ sh "$T/android/construire.sh" "$S" "$T/cle.jks" "$T/passe" "$T/essai.apk" > "$T/
 
 (cd "$D/.." && exec python3 -m http.server 8407 --bind 127.0.0.1 > /dev/null 2>&1) &
 echo no | "$M/avdmanager" create avd -n essai -k "$I" -d pixel_7 > "$T/creation" 2>&1 || { tail -5 "$T/creation"; exit 3; }
-emulator -avd essai -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 -gpu swiftshader_indirect > "$T/emulateur" 2>&1 &
+emulator -avd essai -no-window -no-audio -no-boot-anim -no-snapshot -memory ${MEMOIRE:-4096} -gpu swiftshader_indirect > "$T/emulateur" 2>&1 &
 timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { echo "Android n'a pas démarré"; tail -15 "$T/emulateur"; exit 3; }
 adb shell settings put global window_animation_scale 0
 adb reverse tcp:8407 tcp:8407
@@ -29,4 +29,4 @@ adb reverse tcp:8407 tcp:8407
 curl -sf -m 30 -o /dev/null --retry 3 'https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json?lon=6.95&lat=48.29&resource=ign_rge_alti_wld&zonly=true' || { echo "Service de cartes injoignable"; exit 3; }
 adb install -g "$T/essai.apk" > "$T/pose" 2>&1 || { echo "KO  installation refusée : $(tail -2 "$T/pose" | tr '\n' ' ' | cut -c1-200)"; grep -q INSTALL_ "$T/pose" && exit 1; exit 3; }
 trap - ERR
-c=0; timeout 780 node "$D/essai.js" || c=$?; [ "$c" -gt 1 ] && exit 3; exit "$c"
+c=0; timeout 780 node "$D/${3:-essai}.js" || c=$?; [ "$c" -gt 1 ] && exit 3; exit "$c"

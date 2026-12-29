@@ -39,7 +39,7 @@ public class Accueil extends Activity implements Suivi.Ecoute {
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
     IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF); f.addAction(Intent.ACTION_USER_PRESENT); f.addAction(Intent.ACTION_SCREEN_ON); registerReceiver(ecranEteint, f);
-    lireGpx(getIntent()); relance = b != null; // Android avait arrêté l'appli : la page remet les derniers parcours
+    lireGpx(getIntent()); relance = b != null || arretBrutal(); // Android avait arrêté l'appli, ou elle a planté : la page remet les derniers parcours
     // Nouveau circuit du bouton retour : ignoré tant qu'Android garde l'ancien, prêt le jour où il l'abandonne
     if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::reculer);
     creerPage();
@@ -58,7 +58,7 @@ public class Accueil extends Activity implements Suivi.Ecoute {
   private boolean visible;
   private boolean verrouille() { return getSystemService(KeyguardManager.class).isKeyguardLocked(); }
   private void verrou(boolean o) { if (surVerrou || !o) js("self.__verrou&&__verrou(" + (o ? 1 : 0) + ")", null); }
-  @Override protected void onResume() { super.onResume(); devant = visible = true; getSystemService(android.app.NotificationManager.class).cancel(2); verrou(verrouille()); surveiller(); }
+  @Override protected void onResume() { super.onResume(); devant = visible = true; if (aFaire) { aFaire = false; creerPage(); } getSystemService(android.app.NotificationManager.class).cancel(2); verrou(verrouille()); surveiller(); }
   @Override protected void onPause() { super.onPause(); visible = false; ronde++; }
   @Override protected void onStop() { super.onStop(); if (getSystemService(android.os.PowerManager.class).isInteractive()) devant = false; }
 
@@ -105,11 +105,39 @@ public class Accueil extends Activity implements Suivi.Ecoute {
   private void devoiler() { if (voile != null) { voile.setVisibility(View.GONE); voile.setOnClickListener(null); } }
   private void surveiller() {
     if (page == null || !chargee) return; final WebView p = page; final int n = ++ronde; final boolean[] vu = {false, Suivi.actif != null}; // en sortie, seule la réponse compte
-    Runnable bon = () -> { if (n != ronde || !vu[0] || !vu[1]) return; ronde++; devoiler(); if (alerte != null) { alerte.dismiss(); alerte = null; } };
+    Runnable bon = () -> { if (n != ronde || !vu[0] || !vu[1]) return; ronde++; devoiler(); regarder(p, 0); if (alerte != null) { alerte.dismiss(); alerte = null; } };
     p.invalidate(); p.evaluateJavascript("1", r -> { vu[0] = true; bon.run(); });
     if (!vu[1]) p.postVisualStateCallback(n, new WebView.VisualStateCallback() { @Override public void onComplete(long i) { vu[1] = true; bon.run(); } });
     attente.postDelayed(() -> { if (n == ronde && visible && page == p && Suivi.actif == null) voiler("L'appli se réveille", null); }, 2500);
-    attente.postDelayed(() -> { if (n != ronde || !visible || page != p) return; if (Suivi.actif != null) proposer(); else relancer(false); }, 10000);
+    attente.postDelayed(() -> { if (n != ronde || !visible || page != p) return; if (Suivi.actif != null) proposer(); else { noter("page figée, relancée"); relancer(false); } }, 10000);
+  }
+  // La page répond mais l'écran peut rester vide : on regarde ce qui est vraiment affiché. Une seule couleur partout, trois fois de suite, n'est jamais normal
+  private void regarder(WebView p, int fois) {
+    final int n = ronde; attente.postDelayed(() -> {
+      if (n != ronde || page != p || !visible || !chargee || voile == null || voile.getVisibility() == View.VISIBLE || getWindow().peekDecorView() == null || p.getWidth() == 0) return;
+      final android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(216, 480, android.graphics.Bitmap.Config.ARGB_8888);
+      try { android.view.PixelCopy.request(getWindow(), b, r -> {
+        if (r != android.view.PixelCopy.SUCCESS || n != ronde || page != p || !visible || !uni(b)) return;
+        if (fois < 2) { regarder(p, fois + 1); return; }
+        noter("écran vide, page relancée"); if (Suivi.actif != null) proposer(); else relancer(false);
+      }, attente); } catch (IllegalArgumentException e) { /* fenêtre pas encore prête */ }
+    }, fois == 0 ? 800 : 1200);
+  }
+  private static boolean uni(android.graphics.Bitmap b) {
+    int[] t = new int[b.getWidth() * b.getHeight()]; b.getPixels(t, 0, b.getWidth(), 0, 0, b.getWidth(), b.getHeight()); int c = t[t.length / 2];
+    for (int v : t) if (Math.abs((v >> 16 & 255) - (c >> 16 & 255)) > 6 || Math.abs((v >> 8 & 255) - (c >> 8 & 255)) > 6 || Math.abs((v & 255) - (c & 255)) > 6) return false; return true;
+  }
+
+  // ---------- Journal des arrêts : gardé sur le téléphone, lu dans la page Sauvegarde ----------
+  private void noter(String quoi) {
+    android.content.SharedPreferences s = getSharedPreferences("journal", MODE_PRIVATE); String[] l = s.getString("l", "").split("\n"); StringBuilder o = new StringBuilder(System.currentTimeMillis() + "|" + quoi);
+    for (int i = 0; i < l.length && i < 11; i++) if (!l[i].isEmpty()) o.append("\n").append(l[i]); s.edit().putString("l", o.toString()).apply();
+  }
+  private java.util.List<android.app.ApplicationExitInfo> arrets() { return Build.VERSION.SDK_INT < 30 ? new java.util.ArrayList<>() : getSystemService(android.app.ActivityManager.class).getHistoricalProcessExitReasons(null, 0, 10); }
+  private static boolean anormal(int r) { return r == android.app.ApplicationExitInfo.REASON_LOW_MEMORY || r == android.app.ApplicationExitInfo.REASON_CRASH || r == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE || r == android.app.ApplicationExitInfo.REASON_ANR || r == android.app.ApplicationExitInfo.REASON_SIGNALED || r == android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE; }
+  // Vrai si le dernier arrêt n'était pas voulu ; chaque arrêt n'est pris en compte qu'une fois
+  private boolean arretBrutal() {
+    try { java.util.List<android.app.ApplicationExitInfo> l = arrets(); if (l.isEmpty()) return false; android.content.SharedPreferences s = getSharedPreferences("journal", MODE_PRIVATE); long t = l.get(0).getTimestamp(), vu = s.getLong("vu", 0); s.edit().putLong("vu", t).apply(); return t > vu && vu > 0 && anormal(l.get(0).getReason()); } catch (RuntimeException e) { return false; }
   }
   // Pendant une sortie, rien n'est relancé sans accord
   private android.app.AlertDialog alerte;
@@ -123,9 +151,12 @@ public class Accueil extends Activity implements Suivi.Ecoute {
     derniere = t; voulu = true; voiler("L'appli redémarre", null); WebViewRenderProcess q = page.getWebViewRenderProcess();
     if (q == null || !q.terminate()) refaire(); // arrêtée, la page est recréée par onRenderProcessGone
   }
+  private boolean aFaire; // page à recréer au prochain affichage
   private void refaire() {
     WebView v = page; if (v != null) { ((android.view.ViewGroup) v.getParent()).removeView(v); v.destroy(); page = null; }
-    if (Suivi.actif != null && !voulu) Suivi.actif.panne(); voulu = false; relance = true; creerPage();
+    if (Suivi.actif != null && !voulu) Suivi.actif.panne(); voulu = false; relance = true;
+    // Appli derrière ou écran éteint : la page n'est recréée qu'au retour, sinon Android manque de mémoire et l'arrête encore
+    if (!visible && Suivi.actif == null) { chargee = false; ronde++; aFaire = true; return; } creerPage();
   }
 
   private void creerPage() {
@@ -150,9 +181,9 @@ public class Accueil extends Activity implements Suivi.Ecoute {
         if (r.isForMainFrame()) v.loadDataWithBaseURL(null, "<meta name=viewport content='width=device-width'><body style='font:17px sans-serif;padding:30vh 24px;text-align:center'>La première ouverture demande du réseau.<p><a href='" + SITE + "' style='color:#24573f;font-weight:bold'>Réessayer</a>", "text/html", "utf-8", null);
       }
       @Override public void onPageCommitVisible(WebView v, String u) { if (v == page) { chargee = true; devoiler(); } }
-      @Override public void onPageFinished(WebView v, String u) { if (v == page) { chargee = true; devoiler(); } }
+      @Override public void onPageFinished(WebView v, String u) { if (v == page) { chargee = true; devoiler(); if (visible) regarder(v, 0); } }
       @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
-        if (v == page) refaire(); return true;
+        if (v == page) { if (!voulu) noter(d.didCrash() ? "page plantée" : "page arrêtée par Android (mémoire)"); refaire(); } return true;
       }
     });
     page.setWebChromeClient(new WebChromeClient() {
@@ -233,6 +264,12 @@ public class Accueil extends Activity implements Suivi.Ecoute {
     @JavascriptInterface public void enregistrement(String m) { runOnUiThread(() -> { marche = m; if (Suivi.actif != null) Suivi.actif.marche(m); }); }
     /** Vrai une seule fois, quand la page a redémarré toute seule. */
     @JavascriptInterface public boolean relance() { boolean r = relance; relance = false; return r; }
+    /** Derniers arrêts, un par ligne : heure en millisecondes, puis la cause. Rien d'autre que l'état de l'appli. */
+    @JavascriptInterface public String journal() {
+      StringBuilder o = new StringBuilder(getSharedPreferences("journal", MODE_PRIVATE).getString("l", ""));
+      try { for (android.app.ApplicationExitInfo x : arrets()) o.append("\n").append(x.getTimestamp()).append("|appli arrêtée, cause ").append(x.getReason()).append(", signal ").append(x.getStatus()).append(", importance ").append(x.getImportance()).append(", ").append(x.getPss() / 1024).append(" Mo").append(x.getDescription() == null ? "" : ", " + x.getDescription().replace('\n', ' ')); } catch (RuntimeException e) { /* ancien Android */ }
+      return o.toString().trim();
+    }
     @JavascriptInterface public boolean superposition() { return android.provider.Settings.canDrawOverlays(Accueil.this); }
     @JavascriptInterface public void demanderSuperposition() { runOnUiThread(() -> { try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); } catch (Exception e) { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } }); }
     @JavascriptInterface public void deverrouiller() { runOnUiThread(() -> getSystemService(KeyguardManager.class).requestDismissKeyguard(Accueil.this, null)); }

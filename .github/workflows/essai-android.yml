@@ -17,10 +17,17 @@ jobs:
       matrix:
         android: ['36', dernier]
         cible: ['34', '36']
+        scenario: [essai]
+        memoire: ['4096']
+        include:
+          - { android: '36', cible: '34', scenario: essai-veille, memoire: '4096' }
+          - { android: '36', cible: '34', scenario: essai-veille, memoire: '2560' }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Autoriser l'accélération
         run: sudo chmod 666 /dev/kvm
       - name: Essayer
         continue-on-error: true # le résultat se lit dans le journal ; un échec n'envoie pas de mail
-        run: bash trail/android/essai.sh ${{ matrix.android }} ${{ matrix.cible }}
+        env:
+          MEMOIRE: ${{ matrix.memoire }}
+        run: bash trail/android/essai.sh ${{ matrix.android }} ${{ matrix.cible }} ${{ matrix.scenario }}

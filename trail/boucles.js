@@ -58,8 +58,9 @@
     return { N, idx, A, sortie, entree };
   }
   // Plus courts chemins depuis s, ou vers s si retour ; usage : arcs déjà pris, dans un sens ou dans l'autre
+  // Avec usage, le résultat est lu tout de suite puis oublié : toujours les mêmes tableaux, remis à neuf
   function arbre(h, s, max, retour, usage) {
-    const n = h.N.length, D = new Float64Array(n).fill(Infinity), L = new Float32Array(n), U = new Float32Array(n), X = new Float32Array(n), Pr = new Int32Array(n).fill(-1), liste = retour ? h.entree : h.sortie, hk = [0], hv = [s]; D[s] = 0;
+    const n = h.N.length, j = usage && h.jet, D = j ? j.D : new Float64Array(n), L = j ? j.L.fill(0) : new Float32Array(n), U = j ? j.U.fill(0) : new Float32Array(n), X = j ? j.X.fill(0) : new Float32Array(n), Pr = j ? j.P : new Int32Array(n), liste = retour ? h.entree : h.sortie, hk = [0], hv = [s]; D.fill(Infinity); Pr.fill(-1); if (usage && !j) h.jet = { D, L, U, X, P: Pr }; D[s] = 0;
     while (hk.length) {
       const k = hk[0], v = hv[0], lk = hk.pop(), lv = hv.pop(), m = hk.length; if (m) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= m) break; if (c + 1 < m && hk[c + 1] < hk[c]) c++; if (hk[c] >= lk) break; hk[i] = hk[c]; hv[i] = hv[c]; i = c; } hk[i] = lk; hv[i] = lv; }
       if (k > D[v] || L[v] > max) continue;
@@ -82,7 +83,7 @@
     const deps = [d0]; if (o.rayon > 300) { const l = []; for (let i = 0; i < g.X.length; i++) if (bon[i] && g.adj[i].length > 2 && dist(o.centre, pos(i)) < o.rayon && permis(i)) l.push(i); for (let e = 0; e < 200 && l.length && deps.length < 6; e++) { const i = l[Math.floor(alea() * l.length)]; if (deps.every(k => dist(pos(k), pos(i)) > o.rayon / 3)) deps.push(i); } }
     const h = reduire(g, deps, cout); suivi('Réseau prêt', .1); const X = Object.fromEntries(['distance', 'dplus'].map(k => [k, [.12, 1, 3][o.exigences?.[k] ?? 1]])), horsD = u => u < o.dplus[0] ? (o.dplus[0] - u) / Math.max(150, dMoy) : u > o.dplus[1] ? (u - o.dplus[1]) / Math.max(150, dMoy) : 0;
     const noter = r => Math.abs(r.l / Dm - 1) * 5 * X.distance + horsD(r.u) * 2.5 * X.dplus + r.x / r.l * 5, GAIN = .12;
-    let B = []; const F = new Map(), aller = i => { let t = F.get(i); if (!t) F.set(i, t = arbre(h, i, Dm * .55)); return t; };
+    let B = []; const aller = root.Parcours.garder(h.N.length * 24, i => arbre(h, i, Dm * .55));
     deps.forEach((dep, nd) => {
       const S = h.idx[dep], TA = aller(S), TR = arbre(h, S, Dm * .55, true), l = [], pts = [], esp = Dm / 30, cand = []; for (let i = 0; i < h.N.length; i++) if (TA.L[i] > Dm * .12 && TA.L[i] < Dm * .48 && isFinite(TA.D[i]) && isFinite(TR.D[i])) cand.push(i);
       const vers = chasse ? cand.filter(i => h.sortie[i].some(a => h.A[a].q)) : [], NP = deps.length > 1 ? 24 : 64, hauts = grimpe ? [...cand].sort((a, b) => pos(h.N[b])[2] - pos(h.N[a])[2]).slice(0, Math.ceil(cand.length * .2)) : []; for (const [q, max] of [[vers, NP * .7], [hauts, NP * .6], [cand, NP]]) for (let e = 0; e < q.length * 2 && pts.length < max; e++) { const i = q[Math.floor(alea() * q.length)]; if (pts.every(k => dist(pos(h.N[k]), pos(h.N[i])) > esp)) pts.push(i); }

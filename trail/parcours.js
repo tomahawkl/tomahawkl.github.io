@@ -200,9 +200,15 @@
     }
     return { N, idx, A, sortie };
   }
+  // Résultats gardés dans une mémoire plafonnée (90 Mo, mais jamais moins de 40) : le plus ancien part et sera recalculé à l'identique.
+  // Sans plafond, une recherche VTT montait à 500 Mo et Android arrêtait l'appli dès que l'écran s'éteignait
+  function garder(octets, faire) { const m = new Map(), max = Math.max(40, Math.floor(9e7 / octets)); return i => { let t = m.get(i); if (t) m.delete(i); else { t = faire(i); if (m.size >= max) m.delete(m.keys().next().value); } m.set(i, t); return t; }; }
   // Plus courts chemins depuis s ; longueurs et dénivelés cumulés au passage
-  function arbre(h, s, max, usage, rk = 0) {
-    const n = h.N.length, D = new Float64Array(n).fill(Infinity), L = new Float32Array(n), U = new Float32Array(n), B = new Float32Array(n), R = new Float32Array(n), V = new Float32Array(n), K = new Float32Array(n), F = new Float32Array(n), P = new Int32Array(n).fill(-1), O = new Int32Array(n).fill(-1);
+  // jetable : résultat lu tout de suite puis oublié ; toujours les mêmes tableaux, remis à neuf, au lieu de centaines de copies
+  function arbre(h, s, max, usage, rk = 0, jetable) {
+    const n = h.N.length, R0 = () => new Float32Array(n), T = (jetable && h.jet) || { D: new Float64Array(n), L: R0(), U: R0(), B: R0(), R: R0(), V: R0(), K: R0(), F: R0(), P: new Int32Array(n), O: new Int32Array(n) };
+    if (jetable) { if (h.jet) for (const k of ['L', 'U', 'B', 'R', 'V', 'K', 'F']) T[k].fill(0); h.jet = T; }
+    const { D, L, U, B, R, V, K, F, P, O } = T; D.fill(Infinity); P.fill(-1); O.fill(-1);
     let hk = [0], hv = [s]; D[s] = 0;
     const pousser = (k, v) => { let i = hk.length; hk.push(k); hv.push(v); while (i) { const p = (i - 1) >> 1; if (hk[p] <= k) break; hk[i] = hk[p]; hv[i] = hv[p]; i = p; } hk[i] = k; hv[i] = v; };
     while (hk.length) {
@@ -215,7 +221,7 @@
           P[t] = a; O[t] = v; pousser(c, t); }
       }
     }
-    return { s, D, L, U, B, R, V, K, F, P, O };
+    T.s = s; return T;
   }
   const cleArc = A => { const a = A.es[0], b = A.es[A.es.length - 1]; return a < b ? a * 1e7 + b : b * 1e7 + a; };
   function chemin(h, T, t) { const r = []; while (T.P[t] >= 0) { r.push(T.P[t]); t = T.O[t]; } return r.reverse(); }
@@ -250,7 +256,7 @@
     const utiles = new Set(deps); C.forEach(c => { utiles.add(c.ch[0]); utiles.add(c.ch[c.ch.length - 1]); });
     const h = reduire(g, utiles, cout), I = i => h.idx[i], bas = c => I(c.ch[0]), haut = c => I(c.ch[c.ch.length - 1]);
     suivi('Réseau prêt', .15);
-    const memo = new Map(), rk = s ? s.retour * 1000 : 0, A = i => { let t = memo.get(i); if (!t) memo.set(i, t = arbre(h, i, Dm * .7, null, rk)); return t; };
+    const rk = s ? s.retour * 1000 : 0, A = garder(h.N.length * 44, i => arbre(h, i, Dm * .7, null, rk));
     const somme = (l) => { // l : [arbre, cible, sens inverse ?]
       const r = { l: 0, u: 0, r: 0, v: 0, k: 0, c: 0 };
       for (const [T, t, inv] of l) { if (!isFinite(T.D[t])) return null; r.l += T.L[t]; r.u += inv ? T.B[t] : T.U[t]; r.r += T.R[t]; r.v += T.V[t]; r.k += T.K[t]; r.c += T.D[t]; }
@@ -261,7 +267,7 @@
     const noter = (r) => Math.abs(r.l / Dm - 1) * 5 * X.distance + horsD(r.u) * (s ? .5 : 2.5) * X.dplus
       + X.route * (trail ? Math.max(0, r.r / r.l - routeMax) * 12 + r.r / r.l * .5 : Math.max(0, .95 - r.r / r.l) * 14) + r.v / r.l * 1.5 + (doux ? r.k / r.l * 1.5 : 0);
     // Chasse aux tuiles : celles que traverse un chemin, sans compter deux fois la même
-    const memoQ = new Map(), traverse = (T, t) => { let m = memoQ.get(T); if (!m) memoQ.set(T, m = new Map()); let q = m.get(t); if (!q) { q = new Set(); for (const a of chemin(h, T, t)) h.A[a].q?.forEach(c => q.add(c)); m.set(t, q); } return q; };
+    const memoQ = new WeakMap(), traverse = (T, t) => { let m = memoQ.get(T); if (!m) memoQ.set(T, m = new Map()); let q = m.get(t); if (!q) { q = new Set(); for (const a of chemin(h, T, t)) h.A[a].q?.forEach(c => q.add(c)); m.set(t, q); } return q; };
     const GAIN = .35, prime = l => { if (!chasse) return 0; const q = new Set(); for (const [T, t] of l) for (const c of traverse(T, t)) q.add(c); return q.size * GAIN; };
     // Parcours déjà proposés : retrouvés dans le réseau, pour n'en chercher que de différents
     const deja = (o.deja || []).map(l => { const ens = new Set(); let a; for (const q of l) { const v = g.trouver(q); if (v === undefined) continue; if (a !== undefined && a !== v) for (const e of g.adj[a]) if (g.E[e].a === v || g.E[e].b === v) ens.add(e); a = v; } return { ens }; }).filter(r => r.ens.size), CIBLE = nb * (s ? 20 : 8) * (deja.length ? 1.6 : 1) * (chasse ? 2 : 1);
@@ -269,7 +275,7 @@
     // Trail : on garde les départs d'où l'on rejoint le plus vite les sentiers
     if (!s && trail && deps.length > 10) {
       const max = Math.min(2500, Dm * .2), v = deps.slice(1).map(d => {
-        const T = arbre(h, I(d), max), q = []; for (let i = 0; i < T.L.length; i++) if (T.L[i] > max * .6 && isFinite(T.D[i])) q.push(T.R[i] / T.L[i]);
+        const T = arbre(h, I(d), max, null, 0, true), q = []; for (let i = 0; i < T.L.length; i++) if (T.L[i] > max * .6 && isFinite(T.D[i])) q.push(T.R[i] / T.L[i]);
         q.sort((a, b) => a - b); return { d, n: q.length > 8 ? q[q.length >> 2] : 1 };
       }).sort((a, b) => a.n - b.n), g = [];
       // En les gardant dispersés dans le rayon demandé
@@ -279,7 +285,7 @@
     // Séance : on garde les départs qui offrent un échauffement calme jusqu'à une côte, puis un retour calme
     if (s && deps.length > 20) {
       const ech = s.echauffement * 1000, v = deps.slice(1).map(d => {
-        const T = arbre(h, I(d), ech * 1.5, null, rk), l = C.map(bas).filter(b => T.L[b] > ech * .7 && T.L[b] < ech * 1.45 && isFinite(T.D[b])).map(b => T.K[b] / T.L[b] * .8 + (rk ? T.F[b] / rk * 1.5 : 0) + (trail ? T.R[b] / T.L[b] : 0)).sort((a, b) => a - b).slice(0, 4);
+        const T = arbre(h, I(d), ech * 1.5, null, rk, true), l = C.map(bas).filter(b => T.L[b] > ech * .7 && T.L[b] < ech * 1.45 && isFinite(T.D[b])).map(b => T.K[b] / T.L[b] * .8 + (rk ? T.F[b] / rk * 1.5 : 0) + (trail ? T.R[b] / T.L[b] : 0)).sort((a, b) => a - b).slice(0, 4);
         return { d, n: l.length ? l.reduce((a, b) => a + b, 0) / l.length + (4 - l.length) * .3 : 9 };
       }).sort((a, b) => a.n - b.n);
       deps.splice(1, deps.length, ...v.slice(0, 19).map(x => x.d));
@@ -353,7 +359,7 @@
   function tracer(g, h, b, o, A, noter, X) {
     const usage = new Set(), blocs = [], arcs = (l) => { l.forEach(a => usage.add(cleArc(h.A[a]))); return l.flatMap(a => h.A[a].es); };
     const I = i => h.idx[i]; let cur = b.S;
-    const aller = (t, neuf) => { const T = neuf ? arbre(h, cur, o.km * 700, usage) : A(cur); if (!isFinite(T.D[t])) return null; const e = arcs(chemin(h, T, t)); cur = t; return e; };
+    const aller = (t, neuf) => { const T = neuf ? arbre(h, cur, o.km * 700, usage, 0, true) : A(cur); if (!isFinite(T.D[t])) return null; const e = arcs(chemin(h, T, t)); cur = t; return e; };
     for (let i = 0; i < b.cotes.length; i++) {
       const c = b.cotes[i], e = aller(I(c.ch[0]), i > 0 && c !== b.cotes[i - 1]); if (!e) return null;
       blocs.push({ nom: i ? 'liaison' : 'echauffement', es: e }, { nom: 'cote', es: c.es, l: c.l, p: c.p }); cur = I(c.ch[c.ch.length - 1]);
@@ -431,5 +437,5 @@
     const osm = await osmP, gps = sources.gps ? await sources.gps().catch(() => null) : null;
     return { graphe: construire(res.flat(), osm, gps, o.centre, sources.connu), osm: !!osm, tuiles: l.length, manquants, etranger };
   }
-  root.Parcours = { completer, mesurer, dejaCouru, carre, charger, calculer, construire, cotes, tuiles, emprise, lireIGN, lireOSM, voieOSM, alleger, dist, NIVEAUX };
+  root.Parcours = { garder, completer, mesurer, dejaCouru, carre, charger, calculer, construire, cotes, tuiles, emprise, lireIGN, lireOSM, voieOSM, alleger, dist, NIVEAUX };
 })(typeof self !== 'undefined' ? self : globalThis);
