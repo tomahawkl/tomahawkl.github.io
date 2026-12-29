@@ -111,14 +111,17 @@ public class Accueil extends Activity implements Suivi.Ecoute {
     attente.postDelayed(() -> { if (n == ronde && visible && page == p && Suivi.actif == null) voiler("L'appli se réveille", null); }, 2500);
     attente.postDelayed(() -> { if (n != ronde || !visible || page != p) return; if (Suivi.actif != null) proposer(); else { noter("page figée, relancée"); relancer(false); } }, 10000);
   }
-  // La page répond mais l'écran peut rester vide : on regarde ce qui est vraiment affiché. Une seule couleur partout, trois fois de suite, n'est jamais normal
+  // La page répond mais l'écran peut rester vide : on regarde ce qui est vraiment affiché. Une seule couleur partout n'est jamais normal :
+  // on fait redessiner la page, puis on la raccroche à la fenêtre, et seulement si rien n'y fait on la relance
   private void regarder(WebView p, int fois) {
     final int n = ronde; attente.postDelayed(() -> {
       if (n != ronde || page != p || !visible || !chargee || voile == null || voile.getVisibility() == View.VISIBLE || getWindow().peekDecorView() == null || p.getWidth() == 0) return;
       final android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(216, 480, android.graphics.Bitmap.Config.ARGB_8888);
       try { android.view.PixelCopy.request(getWindow(), b, r -> {
-        if (r != android.view.PixelCopy.SUCCESS || n != ronde || page != p || !visible || !uni(b)) return;
-        if (fois < 2) { regarder(p, fois + 1); return; }
+        if (r != android.view.PixelCopy.SUCCESS || n != ronde || page != p || !visible) return;
+        if (!uni(b)) { if (fois > 0) noter("écran vide, rétabli par le geste " + fois); return; }
+        if (fois == 0) { p.setVisibility(View.INVISIBLE); attente.post(() -> p.setVisibility(View.VISIBLE)); regarder(p, 1); return; }
+        if (fois == 1) { android.view.ViewGroup g = (android.view.ViewGroup) p.getParent(); if (g != null) { g.removeView(p); g.addView(p, 0); p.requestFocus(); } regarder(p, 2); return; }
         noter("écran vide, page relancée"); if (Suivi.actif != null) proposer(); else relancer(false);
       }, attente); } catch (IllegalArgumentException e) { /* fenêtre pas encore prête */ }
     }, fois == 0 ? 800 : 1200);
