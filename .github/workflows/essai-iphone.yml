@@ -17,6 +17,8 @@ jobs:
         include:
           - { mode: webkit, sur: ubuntu-24.04 }
           - { mode: simu, sur: macos-15 }
+          - { mode: simu, sur: macos-14 }
+          - { mode: simu, sur: macos-15-intel }
     env:
       SORTIE: ${{ github.workspace }}/vues
     steps:
