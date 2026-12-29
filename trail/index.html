@@ -8,10 +8,10 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#fbfbf8">
 <title>Traces trail</title>
-<link rel="icon" type="image/svg+xml" href="icone.svg?v=68">
+<link rel="icon" type="image/svg+xml" href="icone.svg?v=69">
 <link rel="preload" href="vendor/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css?v=1">
-<link rel="stylesheet" href="style.css?v=68">
+<link rel="stylesheet" href="style.css?v=69">
 </head>
 <body>
 <script>try{const r=JSON.parse(localStorage.getItem('trail-reglages'));if(r&&(r.sombre||r.style==='nuit'))document.body.classList.add('sombre')}catch{}</script>
@@ -40,7 +40,7 @@
   <div id="src">IGN, © contributeurs OpenStreetMap, relief Mapzen<span id="srcE" hidden>, OpenFreeMap © OpenMapTiles</span><span id="srcV" hidden>, CyclOSM (OSM France)</span><span id="srcM" hidden>, météo Open-Meteo, Météo-France et DWD</span></div>
 </div>
 <div id="menuP" hidden role="group" aria-label="Menu"><button type="button" id="mesP" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-4-5 4z"/></svg><span></span></button><button type="button" id="soP" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18l5-7 4 4 7-9M15 6h5v5"/></svg><span></span></button><button type="button" class="imp"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M5 19.500h14"/></svg><span>Importer un GPX</span></button><hr><button type="button" data-pm="histo"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 12a7.500 7.500 0 1 0 2.300-5.400L4.500 9M4.500 4.500V9H9M12 8v4.500l3 1.800"/></svg><span>Historique</span></button><button type="button" data-pm="hors"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 7v12l5-2 6 2 5-2V5l-5 2zM9 5v12M15 7v12"/></svg><span>Cartes hors réseau</span></button><button type="button" data-pm="sortie"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M15.500 8.500 13.500 13.500 8.500 15.500l2-5z"/></svg><span>Pendant la sortie</span></button><button type="button" data-pm="sauve"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 8h15v10.500a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1zM3.500 4.500h17V8h-17zM10 12h4"/></svg><span>Sauvegarde</span></button><label><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10z"/></svg><span>Mode sombre</span><input type="checkbox" id="sombre"></label></div><input type="file" id="fichier" hidden aria-label="Fichier GPX">
-<div id="styles" hidden role="group" aria-label="Style de carte"><button data-v="nature"><i></i>Nature</button><button data-v="topo"><i></i>Topo</button><button data-v="satellite"><i></i>Satellite</button><button data-v="osm" aria-label="OpenStreetMap"><i></i>OSM</button><button data-v="cyclosm" aria-label="CyclOSM, carte vélo"><i></i>CyclOSM</button><button data-v="officiel" aria-label="Cartes officielles des pays voisins, IGN en France"><i></i>Officielle</button><form id="ignF" hidden><label for="ignC">Clé IGN 1:25 000</label><span><input id="ignC" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="80" placeholder="Facultatif" aria-describedby="ignDit"><button id="ignB">OK</button></span><small id="ignDit" role="status"></small></form><label id="trLbl"><span>Transparence du tracé</span><output for="transp"></output><input type="range" id="transp" min="0" max="80" step="1" data-pas="10"></label><label class="c hl" hidden><span>Mes anciens tracés</span><input type="checkbox" id="traces"></label><label class="c hl" hidden><span>Grille Statshunters</span><input type="checkbox" id="carres"></label><label class="c hl"><span>Météo : nuages et pluie</span><input type="checkbox" id="meteoC"></label></div>
+<div id="styles" hidden role="group" aria-label="Style de carte"><button data-v="nature"><i></i>Nature</button><button data-v="topo"><i></i>Topo</button><button data-v="satellite"><i></i>Satellite</button><button data-v="osm" aria-label="OpenStreetMap"><i></i>OSM</button><button data-v="cyclosm" aria-label="CyclOSM, carte vélo"><i></i>CyclOSM</button><button data-v="officiel" aria-label="Cartes officielles des pays voisins, IGN en France"><i></i>IGN 25'000</button><form id="ignF" hidden><label for="ignC">Clé IGN 1:25 000</label><span><input id="ignC" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="80" placeholder="Facultatif" aria-describedby="ignDit"><button id="ignB">OK</button></span><small id="ignDit" role="status"></small></form><label id="trLbl"><span>Transparence du tracé</span><output for="transp"></output><input type="range" id="transp" min="0" max="80" step="1" data-pas="10"></label><label class="c hl" hidden><span>Mes anciens tracés</span><input type="checkbox" id="traces"></label><label class="c hl" hidden><span>Grille Statshunters</span><input type="checkbox" id="carres"></label><label class="c hl"><span>Météo : nuages et pluie</span><input type="checkbox" id="meteoC"></label></div>
 <div id="dit" role="status" hidden></div>
 <div id="panneau">
 <button id="poignee" aria-label="Agrandir ou réduire le panneau"><i></i></button>
@@ -134,15 +134,15 @@
 <div id="choixM" hidden role="group" aria-label="Sélection"><div><b id="chN" role="status"></b><button type="button" class="lien" id="chTout">Tout choisir</button></div><div class="deux"><button type="button" class="ch2" id="chNon">Annuler</button><button type="button" class="go" id="chOui">Supprimer</button></div></div>
 </div>
 <script src="vendor/three.min.js"></script>
-<script src="parcours.js?v=68"></script><script src="monde.js?v=68"></script><script src="boucles.js?v=68"></script><script src="isochrone.js?v=68"></script>
-<script src="cache.js?v=68"></script>
-<script src="pentes.js?v=68"></script>
-<script src="historique.js?v=68"></script>
-<script src="hors.js?v=68"></script>
-<script src="suivi.js?v=68"></script>
-<script src="aimant.js?v=68"></script>
-<script src="sorties.js?v=68"></script><script src="sauvegarde.js?v=68"></script>
-<script type="module" src="scene.js?v=68"></script>
-<script defer src="app.js?v=68"></script>
+<script src="parcours.js?v=69"></script><script src="monde.js?v=69"></script><script src="boucles.js?v=69"></script><script src="isochrone.js?v=69"></script>
+<script src="cache.js?v=69"></script>
+<script src="pentes.js?v=69"></script>
+<script src="historique.js?v=69"></script>
+<script src="hors.js?v=69"></script>
+<script src="suivi.js?v=69"></script>
+<script src="aimant.js?v=69"></script>
+<script src="sorties.js?v=69"></script><script src="sauvegarde.js?v=69"></script>
+<script type="module" src="scene.js?v=69"></script>
+<script defer src="app.js?v=69"></script>
 </body>
 </html>

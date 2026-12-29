@@ -123,6 +123,8 @@ function style(nom, D, o) {
   nom2('v2', 'toponyme_localite_ponc', ['commune 2 capitale', 'commune 2', 'TYPO_A_2', 'BAT_COMMUNE_2', 'BAT_COMMUNE-2', 'BAT_COMMUNE_2_T'], 16.5, { min: 4, police: 'Source Sans Pro Bold' });
   nom2('v1', 'toponyme_localite_ponc', ['commune 1', 'TYPO_A_1', 'BAT_COMMUNE_1', 'BAT_COMMUNE_1_T'], 18, { min: 3, police: 'Source Sans Pro Bold' });
   if (c.officiel) for (const [k] of offs()) C.push({ id: 'off-' + k, type: 'raster', source: 'off-' + k, minzoom: ETR - 2.5, layout: { visibility: k === 'fr' ? 'visible' : 'none' }, paint: { 'raster-fade-duration': 150 } });
+  // Les cartes officielles recouvrent le fond et ses noms : l'historique et les parcours repassent au-dessus d'elles
+  if (c.officiel) { const i = C.findIndex(q => q.id === 'carres'), n = C.findIndex(q => q.id === 'maisons') - i; C.push(...C.splice(i, n)); }
   C.push(...nomsVoisins(c));
   }
   // Sens de course, sur le parcours choisi
@@ -299,6 +301,10 @@ function creer(boite, { ign = '', surIgn = () => {}, surChoix, surPoint, surCap 
   const decor = creerDecor(carte, { palette: () => P[nom], actif: () => !leger && !vise && !P[nom].photo && !P[nom].fondu && !P[nom].officiel, tracés: () => vise ? [] : sel >= 0 ? [R[sel]] : R, nuages: () => !R.length && !meteo.on, calme }), meteo = meteoSiBesoin(carte, { sombre: () => !P[nom].jour, calme, dire: e => surMeteo(e), libre: () => meteoLibre() });
   const poserDecor = () => { if (!carte.getLayer('decor') && carte.getLayer('n-rues')) carte.addLayer(decor.couche, 'n-rues'); meteo.poser(); };
   carte.on('style.load', () => { poserDecor(); carte.getSource('tr')?.setData(D.tr); carte.getSource('teinte')?.setData(D.teinte); tracer(); carte.getSource('hist')?.setData(D.hist); carte.getSource('carres')?.setData(D.carres); carte.getSource('zones')?.setData(D.zones); carte.getSource('iso')?.setData(D.iso); montrerHist(); if (vise) fondVise(); });
+  // Appli laissée de côté : Android peut reprendre la mémoire graphique. Au retour, la carte est reconstruite en entier, sinon elle reste vide ou abîmée
+  // Le relief est coupé à l'instant de la perte, avant la bibliothèque : ses images 3D mortes seraient réutilisées ensuite
+  carte.getContainer().addEventListener('webglcontextlost', () => { try { meteo.oter(); if (carte.getLayer('decor')) carte.removeLayer('decor'); carte.setTerrain(null); } catch { /* style pas encore chargé */ } carte.rendu3 = null; dire('La carte se recharge'); }, true);
+  carte.on('webglcontextrestored', () => { carte.setStyle(style(nom, D, etatStyle()), { diff: false }); carte.once('style.load', () => { decor.refaire(); voisiner(true); }); occuper('La carte se recharge'); });
   function habiller() { meteo.oter(); if (carte.getLayer('decor')) carte.removeLayer('decor'); carte.setStyle(style(nom, D, etatStyle()), { diff: true }); poserDecor(); tracer(); if (vise) fondVise(); voisiner(true); }
 
   // ---------- Placement précis : vue du dessus, le point visé est au centre de l'écran ----------
@@ -441,7 +447,7 @@ function creerMeteo(carte, { sombre, calme, dire, libre, panne }) {
     try {
       // D'abord la carte et les calculs en cours, ensuite seulement la météo
       while (!libre() || carte.isMoving() || !carte.areTilesLoaded()) { await new Promise(r => setTimeout(r, 300)); if (moi !== tour || !on) return; }
-      if (!self.Meteo) await new Promise((oui, non) => { const e = document.createElement('script'); e.src = 'meteo.js?v=68'; e.onload = oui; e.onerror = () => { e.remove(); non(new Error('reseau')); }; document.head.append(e); }); if (moi !== tour || !on) return;
+      if (!self.Meteo) await new Promise((oui, non) => { const e = document.createElement('script'); e.src = 'meteo.js?v=69'; e.onload = oui; e.onerror = () => { e.remove(); non(new Error('reseau')); }; document.head.append(e); }); if (moi !== tour || !on) return;
       const r = await Meteo.charger([co.lng, co.lat], z, modele, ctrl.signal, g); if (moi !== tour || !on) return; if (!g) { h = cible = Math.max(0, Math.min(r.n - 1, (Date.now() - r.h0) / 36e5)); } else if (g.h0 !== r.h0) { const e = (g.h0 - r.h0) / 36e5; h += e; cible += e; } h = Math.max(0, Math.min(r.n - 1, h)); cible = Math.max(0, Math.min(r.n - 1, cible)); g = r; calcul = 0; dire({ etat: 'ok', n: r.n, h0: r.h0, h: cible, modele }); carte.triggerRepaint(); } catch (e) { if (moi === tour && on) { if (g) modele = g.m; /* le ciel affiché reste celui de l'ancien modèle, le bouton aussi */ dire({ etat: e.message, modele }); } } finally { if (moi === tour) attendu = ''; }
   }
   carte.on('moveend', () => { clearTimeout(attente); if (on) attente = setTimeout(verifier, 450); });
