@@ -296,6 +296,7 @@ body:not(.grand)[data-p='2'] #vol{visibility:visible}
 .nm .i{width:19px;height:19px}
 .nomme{flex:1;min-width:0;min-height:44px;font:inherit;font-size:18px;font-weight:650;border:1px solid var(--v);border-radius:12px;padding:0 12px;background:var(--s);color:var(--n)}
 .dt.ecrit>:is(.nm,small,.nav){display:none}
+.dt h1.nor{white-space:nowrap;display:block;flex:none}
 .kn{display:block;font-weight:700;overflow-wrap:anywhere}
 #encore:disabled{opacity:.6}
 .gdr{margin-top:10px;display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;border-radius:20px}
