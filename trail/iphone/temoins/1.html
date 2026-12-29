@@ -1,0 +1,3 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body style="margin:0;background:#9cf"><h1 id="t">1 triangle</h1><canvas id="c" width="600" height="800"></canvas><script>
+const g=c.getContext('webgl2'),s=(t,x)=>{const o=g.createShader(t);g.shaderSource(o,x);g.compileShader(o);return o},p=g.createProgram();g.attachShader(p,s(g.VERTEX_SHADER,'#version 300 es\nvoid main(){gl_Position=vec4(gl_VertexID==1?1.:-1.,gl_VertexID==2?1.:-1.,0,1);}'));g.attachShader(p,s(g.FRAGMENT_SHADER,'#version 300 es\nprecision highp float;out vec4 o;void main(){o=vec4(1,.3,0,1);}'));g.linkProgram(p);g.useProgram(p);let n=0;(function f(){g.drawArrays(g.TRIANGLES,0,3);t.textContent='1 triangle '+(++n);requestAnimationFrame(f)})();
+</script>
