@@ -20,6 +20,12 @@ button{border:0;background:none;cursor:pointer;min-height:44px;padding:0 12px}
 #styles button[aria-pressed=true]{color:var(--v);font-weight:650}
 #trLbl{touch-action:pan-y;grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;font-size:12.5px;padding:6px 6px 0;border-top:1px solid var(--b)}
 #trLbl output{font-weight:650}
+#ignF{grid-column:1/-1;font-size:12.5px;padding:8px 6px 4px;border-top:1px solid var(--b)}
+#ignF[hidden],body.suivi #ignF{display:none}
+#ignF span{display:flex;gap:6px;margin:4px 0}
+#ignF input{flex:1;min-width:0;min-height:44px;border:1px solid var(--b);border-radius:10px;padding:0 10px;font:inherit;font-size:16px;background:transparent;color:inherit}
+#styles #ignF button{width:auto;display:block;min-height:44px;padding:0 12px;font-weight:650;color:var(--v)}
+#ignF small{display:block;opacity:.8}
 #styles .hl{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;min-height:44px;font-size:13.5px;padding:0 6px;border-top:1px solid var(--b);cursor:pointer}
 #styles .hl[hidden],body.suivi #styles .hl{display:none}
 .yv{min-height:44px;margin:0 0 6px;width:fit-content;text-decoration:none}

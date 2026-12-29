@@ -48,6 +48,16 @@
       for (const f of F) { if (f.y !== 2) continue; const q = {}; for (let i = 0; i < f.t.length; i += 2) q[cles[f.t[i]]] = vals[f.t[i + 1]]; let x = 0, y = 0, c = null; const z = a => a % 2 ? -(a + 1) / 2 : a / 2, m = EXT / ext; for (let i = 0; i < f.g.length;) { const h = f.g[i++], cmd = h & 7; for (let k = h >> 3; k > 0; k--) { x += z(f.g[i++]); y += z(f.g[i++]); if (cmd === 1) L.push({ q, c: c = [] }); c.push([Math.round(x * m), Math.round(y * m)]); } } } });
     return L;
   }
+  // Angleterre, pays de Galles, île d'Irlande : on ne passe que sur les chemins ouverts au public. En Écosse, l'accès est libre, à pied comme à vélo
+  const ECOSSE = [[-3.05,54.982],[-3.026,55.051],[-2.954,55.041],[-2.928,55.068],[-2.883,55.084],[-2.822,55.135],[-2.719,55.167],[-2.661,55.213],[-2.625,55.227],[-2.623,55.266],[-2.552,55.314],[-2.452,55.363],[-2.413,55.365],[-2.388,55.355],[-2.359,55.363],[-2.325,55.398],[-2.232,55.425],[-2.189,55.449],[-2.184,55.466],[-2.213,55.49],[-2.217,55.509],[-2.257,55.549],[-2.281,55.592],[-2.327,55.625],[-2.328,55.638],[-2.243,55.65],[-2.168,55.72],[-2.092,55.757],[-2.078,55.79],[-2.023,55.805]];
+  function strict(p) {
+    const [x, y] = p; if (x > 1.9 || x < -11 || y < 49.8 || (y < 50.96 && x > 1.2)) return false; if (y > 55.82 || (y > 55.42 && x < -4.9)) return false; const S = ECOSSE, n = S.length - 1;
+    if (x < S[0][0]) return !(x > -5.3 && y > S[0][1] - (S[0][0] - x) * .22); if (x > S[n][0]) return y < S[n][1] || x > S[n][0] + .4;
+    let sous = false; for (let i = 1; i <= n; i++) { const a = S[i - 1], b = S[i]; if ((a[0] > x) !== (b[0] > x) && y < a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0])) sous = !sous; } return sous;
+  }
+  const royaume = p => p[0] < 1.9 && p[0] > -11 && p[1] > 49.8 && !(p[1] < 50.96 && p[0] > 1.2);
+  // Droit britannique lu sur les étiquettes : cavaliers et vélos partagent les « bridleways », les sentiers piétons sont interdits aux vélos
+  const ouvert = v => /^(yes|designated|permissive|official)$/.test(v || ''), veloGB = q => ouvert(q.bicycle) || (q.bicycle !== 'no' && (q.subclass === 'bridleway' || q.subclass === 'cycleway' || ouvert(q.horse))), piedGB = q => ouvert(q.foot) || veloGB(q) || q.class === 'path';
   // Type de voie à pied, ou -1 : [sentier 0, chemin 1, route 2]
   function classer(q) {
     const c = q.class, s = q.subclass, dur = q.surface === 'paved', mou = q.surface === 'unpaved'; if (q.foot === 'no' || (/^(no|private)$/.test(q.access || '') && !/^(yes|designated|permissive)$/.test(q.foot || ''))) return -1;
@@ -55,21 +65,21 @@
     if (c === 'track') return dur ? 2 : 1; if (c === 'service' && /driveway|parking_aisle|drive-through/.test(q.service || '')) return -1;
     return /^(primary|secondary|tertiary|minor|service)$/.test(c) ? mou ? 1 : 2 : -1;
   }
-  const apied = q => { const ty = classer(q); return ty < 0 ? null : { ty, rapide: /primary|secondary/.test(q.class) ? 1 : 0 }; };
+  const apied = (q, c, dur) => { const ty = classer(q); return ty < 0 || (dur && q.class === 'track' && !piedGB(q)) ? null : { ty, rapide: /primary|secondary/.test(q.class) ? 1 : 0 }; };
   // À vélo, mêmes champs que le guidage. evite : 1 à mettre pied à terre, 2 interdit
   const IMP = { primary: 2, secondary: 3, tertiary: 4, minor: 5 }, sensDe = q => q.oneway === 1 ? 1 : q.oneway > 1 ? -1 : 0;
-  function aVelo(q) {
+  function aVelo(q, _, dur) {
     const c = q.class, s = q.subclass || '', permis = /^(yes|designated|permissive)$/.test(q.bicycle || ''); if (!/^(path|track|service|primary|secondary|tertiary|minor)$/.test(c) || q.ramp || q.level > 0 || /platform|corridor|ladder/.test(s)) return null; const ty = classer({ ...q, foot: 'yes', access: undefined }); if (ty < 0) return null;
-    return { ty, rapide: /primary|secondary/.test(c) ? 1 : 0, sens: permis && c === 'path' ? 0 : sensDe(q), imp: IMP[c] || 6, evite: q.bicycle === 'no' || (/^(no|private)$/.test(q.access || '') && !permis) ? 2 : s === 'steps' || (/footway|pedestrian/.test(s) && !permis) ? 1 : 0 };
+    return { ty, rapide: /primary|secondary/.test(c) ? 1 : 0, sens: permis && c === 'path' ? 0 : sensDe(q), imp: IMP[c] || 6, evite: q.bicycle === 'no' || (/^(no|private)$/.test(q.access || '') && !permis) ? 2 : s === 'steps' || (/footway|pedestrian/.test(s) && !permis) || (dur && /path|track/.test(c) && !veloGB(q)) ? 1 : 0 };
   }
   // Vélo de route : goudron ouvert aux vélos, hors voies rapides
   const surRoute = q => !IMP[q.class] || q.ramp || q.surface === 'unpaved' || q.bicycle === 'no' || /^(no|private)$/.test(q.access || '') ? null : { imp: IMP[q.class], sens: sensDe(q) };
   // Loin du départ, comme en France : seulement ce qui relie les villages. Une petite route n'est gardée que si elle file sur 700 m d'un trait
   const surLiaison = (q, c) => { if (q.class === 'minor') { let l = 0; for (let i = 1; i < c.length; i++) l += Math.hypot(c[i][0] - c[i - 1][0], c[i][1] - c[i - 1][1]); if (l < 440) return null; } return surRoute(q); };
   // Tuile lue : voies coupées à ses bords et à chaque carrefour, en unités de tuile
-  function decouper(L, trier) {
+  function decouper(L, trier, dur) {
     const S = []; // morceaux dans le carré
-    for (const { q, c } of L) { const t = trier(q, c); if (!t) continue; const o = { ...t, pont: q.brunnel === 'bridge' || q.brunnel === 'tunnel' ? 1 : 0, n: q.layer || 0 }; let r = [];
+    for (const { q, c } of L) { const t = trier(q, c, dur); if (!t) continue; const o = { ...t, pont: q.brunnel === 'bridge' || q.brunnel === 'tunnel' ? 1 : 0, n: q.layer || 0 }; let r = [];
       const poser = () => { if (r.length > 1) S.push({ ...o, c: r }); r = []; };
       for (let i = 1; i < c.length; i++) { const a = c[i - 1], b = c[i], dx = b[0] - a[0], dy = b[1] - a[1]; let u = 0, w = 1, bon = true; for (const [d, e] of [[-dx, a[0]], [dx, EXT - a[0]], [-dy, a[1]], [dy, EXT - a[1]]]) { if (!d) { if (e < 0) bon = false; continue; } const k = e / d; if (d < 0) u = Math.max(u, k); else w = Math.min(w, k); }
         if (!bon || u >= w) { poser(); continue; } const pt = t => t <= 0 ? a : t >= 1 ? b : [Math.round(a[0] + dx * t), Math.round(a[1] + dy * t)]; if (!r.length) r.push(pt(u)); const f = pt(w), d = r[r.length - 1]; if (f[0] !== d[0] || f[1] !== d[1]) r.push(f); if (w < 1) poser(); } poser(); }
@@ -83,7 +93,7 @@
     const R = []; for (const s of S) { let r = [s.c[0]]; for (let i = 1; i < s.c.length; i++) { r.push(s.c[i]); if (i === s.c.length - 1 || usage.get(kk(s.c[i])) > 1) { if (r.length > 1) R.push({ ...s, c: r }); r = [s.c[i]]; } } } return R;
   }
   const voies = memo(80, async (x, y, signal, z = Z, trier = apied, lettre = 'm') => { const N = 2 ** z, o = await lire(TUILES.replace('{z}', z).replace('{x}', x).replace('{y}', y), signal); if (!o) return [];
-    return decouper(decoder(o, 'transportation'), trier).map((s, i) => ({ ...s, id: `${lettre}${x}_${y}_${i}`, c: s.c.map(([a, b]) => [+((x + a / EXT) / N * 360 - 180).toFixed(6), +(Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + b / EXT) / N))) / RAD).toFixed(6)]) })); });
+    const dur = strict([(x + .5) / N * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + .5) / N))) / RAD]); return decouper(decoder(o, 'transportation'), trier, dur).map((s, i) => ({ ...s, id: `${lettre}${x}_${y}_${i}`, c: s.c.map(([a, b]) => [+((x + a / EXT) / N * 360 - 180).toFixed(6), +(Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + b / EXT) / N))) / RAD).toFixed(6)]) })); });
 
   // ---------- Relief mondial : une image par carré, lue sans passer par l'écran ----------
   const ZR = 13;
@@ -164,5 +174,5 @@
   // Vélo de route : les tronçons vont d'un carrefour à l'autre. Relief lissé le long de chacun, bouts inchangés
   function lisser(f) { const c = f[f.length - 1]; if (f[0][0] !== 'm' || c.length < 3) return f; let z = c.map(p => p[2]); z = z.map((v, i) => i && i < z.length - 1 ? (z[i - 1] + 2 * v + z[i + 1]) / 4 : v); const g = [...f]; g[g.length - 1] = c.map((p, i) => [p[0], p[1], +z[i].toFixed(1)]); return g; }
 
-  root.Monde = { enFrance, situer, part, secteur, secteurVelo, secteurRoute, raccorder, lisser, altitudes, hauteurs, estMonde, decoder, contour, adoucir, tour, TUILES };
+  root.Monde = { strict, royaume, enFrance, situer, part, secteur, secteurVelo, secteurRoute, raccorder, lisser, altitudes, hauteurs, estMonde, decoder, contour, adoucir, tour, TUILES };
 })(typeof self !== 'undefined' ? self : globalThis);

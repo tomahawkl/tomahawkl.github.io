@@ -20,17 +20,20 @@ for (const k in FONDS) P[k] = { ...P.topo, fondu: k, arbres: null };
 // Cartes officielles des pays voisins, posées sur la carte et découpées à la frontière : en France la carte reste celle de l'IGN. Ailleurs, ou en cas de panne, OpenStreetMap reste visible dessous
 P.officiel = { ...P.topo, officiel: 1, arbres: null };
 const OFF = {
+  fr: { u: 'off://data.geopf.fr/private/wmts?apikey={cle}&layer=GEOGRAPHICALGRIDSYSTEMS.MAPS.SCAN25TOUR&style=normal&tilematrixset=PM&Service=WMTS&Request=GetTile&Version=1.0.0&Format=image/jpeg&TileMatrix={z}&TileCol={x}&TileRow={y}', b: [-5.3, 41.3, 9.7, 51.2], de: '© IGN SCAN 25', max: 16 },
   es: { u: 'off://www.ign.es/wmts/mapa-raster?service=WMTS&request=GetTile&version=1.0.0&layer=MTN&style=default&tilematrixset=GoogleMapsCompatible&format=image/jpeg&tilematrix={z}&tilerow={y}&tilecol={x}', b: [-9.4, 35.9, 3.4, 43.9], de: '© IGN Espagne (CC BY 4.0)' },
   ch: { u: 'off://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg', b: [5.95, 45.81, 10.5, 47.81], de: '© swisstopo' },
   de: { u: 'off://sgx.geodatenzentrum.de/wmts_basemapde/tile/1.0.0/de_basemapde_web_raster_farbe/default/GLOBAL_WEBMERCATOR/{z}/{y}/{x}.png', b: [5.86, 47.27, 15.05, 55.06], de: '© basemap.de / BKG (CC BY 4.0)' },
 };
 // Hors de leur pays, ces services rendent une image vide et blanche : remplacée par une image transparente
 const RIEN = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII='), c => c.charCodeAt(0));
+// Clé IGN de l'utilisateur. Si le service la refuse, plus aucune demande : la carte Topo, dessous, prend le relais
+let CLE = '', nonIgn = 0, refus = () => {}; const offs = () => Object.entries(OFF).filter(([k]) => k !== 'fr' || CLE);
 const geo = (z, x, y) => { const n = 2 ** z, a = v => Math.atan(Math.sinh(Math.PI * (1 - 2 * v / n))) / RAD; return [x / n * 360 - 180, a(y + 1), (x + 1) / n * 360 - 180, a(y)]; };
 L.addProtocol('off', async ({ url }, arret) => {
-  const [u, t] = url.split('#'), [z, x, y] = t.split('_').map(Number), ou = Monde.situer({ b: geo(z, x, y) }), rien = () => ({ data: RIEN.slice().buffer }); if (ou === 'fr') return rien();
-  const r = await fetch('https' + u.slice(3), { signal: arret.signal }); if (!r.ok) throw new Error('carte officielle ' + r.status); const data = await r.arrayBuffer(); if (data.byteLength < 700) return rien(); if (ou === 'hors') return { data };
-  const im = await createImageBitmap(new Blob([data])), T = im.width, o = new OffscreenCanvas(T, T), g = o.getContext('2d'), n = 2 ** z; g.drawImage(im, 0, 0); g.globalCompositeOperation = 'destination-out'; g.beginPath();
+  const [u, t] = url.split('#'), [z, x, y] = t.split('_').map(Number), fr = u.includes('data.geopf.fr'), ou = Monde.situer({ b: geo(z, x, y) }), rien = () => ({ data: RIEN.slice().buffer }); if (ou === (fr ? 'hors' : 'fr') || (fr && !CLE)) return rien();
+  const r = await fetch('https' + u.slice(3), { signal: AbortSignal.any ? AbortSignal.any([arret.signal, AbortSignal.timeout(12000)]) : arret.signal }); if (r.status === 404) return rien(); if (fr && (r.status === 401 || r.status === 403)) { if (CLE && ++nonIgn > 2) { CLE = ''; refus(); } return rien(); } if (fr && r.ok) nonIgn = 0; /* un refus isolé n'est qu'une image manquante */ if (!r.ok) throw new Error('carte officielle ' + r.status); const data = await r.arrayBuffer(); if (data.byteLength < 700) return rien(); if (ou !== 'mixte') return { data };
+  const im = await createImageBitmap(new Blob([data])), T = im.width, o = new OffscreenCanvas(T, T), g = o.getContext('2d'), n = 2 ** z; g.drawImage(im, 0, 0); g.globalCompositeOperation = fr ? 'destination-in' : 'destination-out'; g.beginPath();
   for (const l of Monde.contour()) { l.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](((p[0] + 180) / 360 * n - x) * T, ((1 - Math.asinh(Math.tan(p[1] * RAD)) / Math.PI) / 2 * n - y) * T)); g.closePath(); } g.fill('evenodd'); return { data: await createImageBitmap(o) };
 });
 // Contours simplifiés (Natural Earth, 2 km près) : là où la carte officielle a déjà ses noms, les nôtres se taisent
@@ -119,7 +122,7 @@ function style(nom, D, o) {
   nom2('v3', 'toponyme_localite_ponc', ['commune 3 capitale', 'commune 3', 'TYPO_A_3', 'BAT_COMMUNE_3', 'BAT_COMMUNE_3_T'], 15.5, { min: 5 });
   nom2('v2', 'toponyme_localite_ponc', ['commune 2 capitale', 'commune 2', 'TYPO_A_2', 'BAT_COMMUNE_2', 'BAT_COMMUNE-2', 'BAT_COMMUNE_2_T'], 16.5, { min: 4, police: 'Source Sans Pro Bold' });
   nom2('v1', 'toponyme_localite_ponc', ['commune 1', 'TYPO_A_1', 'BAT_COMMUNE_1', 'BAT_COMMUNE_1_T'], 18, { min: 3, police: 'Source Sans Pro Bold' });
-  if (c.officiel) for (const k in OFF) C.push({ id: 'off-' + k, type: 'raster', source: 'off-' + k, minzoom: ETR - 2.5, layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 150 } });
+  if (c.officiel) for (const [k] of offs()) C.push({ id: 'off-' + k, type: 'raster', source: 'off-' + k, minzoom: ETR - 2.5, layout: { visibility: k === 'fr' ? 'visible' : 'none' }, paint: { 'raster-fade-duration': 150 } });
   C.push(...nomsVoisins(c));
   }
   // Sens de course, sur le parcours choisi
@@ -134,7 +137,7 @@ function style(nom, D, o) {
       photo: { type: 'raster', tiles: [WMTS('ORTHOIMAGERY.ORTHOPHOTOS') + '&FORMAT=image/jpeg'], tileSize: 256, maxzoom: 19 },
       plan: { type: 'raster', tiles: [WMTS('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2') + '&FORMAT=image/png'], tileSize: 256, maxzoom: 18 },
       ...(c.fondu ? { fondu: { type: 'raster', tiles: [FONDS[c.fondu]], tileSize: 256, maxzoom: 19 } } : {}),
-      ...(c.officiel ? Object.fromEntries(Object.entries(OFF).map(([k, o]) => ['off-' + k, { type: 'raster', tiles: [o.u + '#{z}_{x}_{y}'], tileSize: 128, minzoom: 7, maxzoom: 17, bounds: o.b }])) : {}),
+      ...(c.officiel ? Object.fromEntries(offs().map(([k, o]) => ['off-' + k, { type: 'raster', tiles: [o.u.replace('{cle}', CLE) + '#{z}_{x}_{y}'], tileSize: k === 'fr' ? 256 : 128, minzoom: 7, maxzoom: o.max || 17, bounds: o.b }])) : {}),
       ...(c.fondu ? {} : { monde: { type: 'vector', tiles: ['https://tiles.openfreemap.org/planet/latest/{z}/{x}/{y}.pbf'], maxzoom: 14 }, france: { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: FRANCE() }, tolerance: .2 } }),
       mnt, pente: mnt, hist: { type: 'geojson', data: D.hist, tolerance: .5 }, carres: { type: 'geojson', data: D.carres }, grille: { type: 'geojson', data: D.grille }, tr: { type: 'geojson', data: D.tr, tolerance: .2 }, teinte: { type: 'geojson', data: D.teinte, tolerance: .2 }, sens: { type: 'geojson', data: D.sens, tolerance: .2 }, zones: { type: 'geojson', data: D.zones }, iso: { type: 'geojson', data: D.iso }, lien: { type: 'geojson', data: D.lien }, fait: { type: 'geojson', data: D.fait, tolerance: .5 }, detour: { type: 'geojson', data: D.detour },
     },
@@ -143,10 +146,11 @@ function style(nom, D, o) {
   };
 }
 
-function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, tete = () => 0, surFond = () => {}, surCarte, surTrace = () => {}, surCadre = () => {}, surSuivi = () => {}, surMeteo = () => {}, meteoLibre = () => true, style: nom0 = 'nature', leger: leger0 = false, centre = [2.6, 46.6] }) {
+function creer(boite, { ign = '', surIgn = () => {}, surChoix, surPoint, surCap = () => {}, bas = () => 26, tete = () => 0, surFond = () => {}, surCarte, surTrace = () => {}, surCadre = () => {}, surSuivi = () => {}, surMeteo = () => {}, meteoLibre = () => true, style: nom0 = 'nature', leger: leger0 = false, centre = [2.6, 46.6] }) {
   let nom = P[nom0] ? nom0 : 'nature', leger = leger0, R = [], sel = -1, vol = null, posee = null, vise = null, cadre = false, suivi = null, edition = null, libre = false, pret = false, premier = true, base = null, cible = null, avant = null, aVerifier = 0, recues = 0;
   const D = { hist: vide(), carres: vide(), grille: vide(), tr: vide(), teinte: vide(), sens: vide(), zones: vide(), iso: vide(), lien: vide(), fait: vide(), detour: vide() }, opt = { traces: false, carres: false, alpha: 1 }, calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const etatStyle = () => ({ ...opt, leger });
+  CLE = ign; refus = () => { voisiner(true); surIgn("L'IGN refuse cette clé : carte Topo affichée à la place."); };
   const carte = new L.Map({ container: boite.querySelector('#carte'), style: style(nom, D, etatStyle()), center: centre, zoom: 12.4, pitch: 50, bearing: 28.6, maxPitch: 78, minZoom: 3, maxZoom: 18.5, attributionControl: false, clickTolerance: 7, boxZoom: false, canvasContextAttributes: { antialias: true }, pixelRatio: leger ? 1 : Math.min(2, devicePixelRatio) });
   const cv = carte.getCanvas(); cv.setAttribute('aria-label', "Carte 3D. Un appui place le départ ou choisit un parcours.");
 
@@ -303,7 +307,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
   // ---------- Boucle : repère, survol, décor ----------
   // Carte des pays voisins : allumée quand un coin de la vue sort de France, éteinte sinon. En France, aucune de ses tuiles n'est demandée
   let dehors = false; const sort = () => { if (carte.getZoom() < 10.8) return dehors; const b = carte.getBounds(), c = carte.getCenter(), l = 12000 / M, k = l / Math.cos(c.lat * RAD), B = [Math.max(b.getWest(), c.lng - k), Math.max(b.getSouth(), c.lat - l), Math.min(b.getEast(), c.lng + k), Math.min(b.getNorth(), c.lat + l)]; for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) if (!Monde.enFrance([B[0] + (B[2] - B[0]) * i / 5, B[1] + (B[3] - B[1]) * j / 5])) return true; return false; };
-  const voisiner = (force = false) => { try { const y = carte.getStyle()?.layers; if (!y) return; const o = sort(); if (o === dehors && !force) return; dehors = o; const m = document.getElementById('srcE'); if (m) { m.hidden = !o || !!P[nom].fondu; m.textContent = ', OpenFreeMap © OpenMapTiles' + (P[nom].officiel ? ', ' + Object.values(OFF).filter(x => { const q = carte.getCenter(); return q.lng > x.b[0] && q.lng < x.b[2] && q.lat > x.b[1] && q.lat < x.b[3]; }).map(x => x.de).join(', ') : ''); } if (!P[nom].fondu) for (const l of y) if (l.source === 'monde' || l.source === 'france' || l.id === 'mo-ombre' || l.id.startsWith('off-')) carte.setLayoutProperty(l.id, 'visibility', dehors && !(vise && l.type === 'symbol') ? 'visible' : 'none'); } catch (e) { console.warn(e); } };
+  const voisiner = (force = false) => { try { const y = carte.getStyle()?.layers; if (!y) return; const o = sort(); if (o === dehors && !force) return; dehors = o; const m = document.getElementById('srcE'); if (m) { const w = P[nom].officiel ? offs().map(x => x[1]) : []; m.hidden = !!P[nom].fondu || (!o && !(CLE && w.length)); m.textContent = (o ? ', OpenFreeMap © OpenMapTiles' : '') + (w.length ? ', ' + w.filter(x => { if (!o && x !== OFF.fr) return false; const q = carte.getCenter(); return q.lng > x.b[0] && q.lng < x.b[2] && q.lat > x.b[1] && q.lat < x.b[3]; }).map(x => x.de).join(', ') : ''); } if (!P[nom].fondu) for (const l of y) if (l.source === 'monde' || l.source === 'france' || l.id === 'mo-ombre' || (l.id.startsWith('off-') && l.id !== 'off-fr')) carte.setLayoutProperty(l.id, 'visibility', dehors && !(vise && l.type === 'symbol') ? 'visible' : 'none'); } catch (e) { console.warn(e); } };
   carte.on('moveend', () => voisiner()); carte.once('load', () => voisiner(true));
   let pr = 0, dessin = 0, trous = false; carte.on('error', () => { trous = true; }); addEventListener('online', () => { if (trous) { trous = false; for (const k of ['ign', 'mnt', 'pente', ...(P[nom].photo ? ['photo'] : []), ...(P[nom].fondu ? ['fondu'] : [])]) try { carte.refreshTiles(k); } catch { /* source absente du style */ } } });
   function tour(t) {
@@ -342,6 +346,7 @@ function creer(boite, { surChoix, surPoint, surCap = () => {}, bas = () => 26, t
 
   return {
     historique, editer, pointiller, teinter, transparence,
+    ign: k => { CLE = k; nonIgn = 0; if (P[nom].officiel) habiller(); },
     style: async (n, info = dire) => { if (!P[n] || n === nom) return; dire = info; nom = n; habiller(); occuper('Chargement de la carte'); },
     plan: photo => { if (vise) { vise.photo = photo; fondVise(); } },
     viser: p => { const deja = !!vise; if (!deja) avant = cible || vue(); vol = null; surVol(false); libre = true; vise ||= { photo: false }; if (!deja) { tracer(); boule.remove(); } montrerPin(); if (!deja) fondVise(); aller({ c: p, az: 0, el: Math.PI / 2, d: deja ? vue().d : Math.min(vue().d, 1500) }); },
@@ -436,7 +441,7 @@ function creerMeteo(carte, { sombre, calme, dire, libre, panne }) {
     try {
       // D'abord la carte et les calculs en cours, ensuite seulement la météo
       while (!libre() || carte.isMoving() || !carte.areTilesLoaded()) { await new Promise(r => setTimeout(r, 300)); if (moi !== tour || !on) return; }
-      if (!self.Meteo) await new Promise((oui, non) => { const e = document.createElement('script'); e.src = 'meteo.js?v=67'; e.onload = oui; e.onerror = () => { e.remove(); non(new Error('reseau')); }; document.head.append(e); }); if (moi !== tour || !on) return;
+      if (!self.Meteo) await new Promise((oui, non) => { const e = document.createElement('script'); e.src = 'meteo.js?v=68'; e.onload = oui; e.onerror = () => { e.remove(); non(new Error('reseau')); }; document.head.append(e); }); if (moi !== tour || !on) return;
       const r = await Meteo.charger([co.lng, co.lat], z, modele, ctrl.signal, g); if (moi !== tour || !on) return; if (!g) { h = cible = Math.max(0, Math.min(r.n - 1, (Date.now() - r.h0) / 36e5)); } else if (g.h0 !== r.h0) { const e = (g.h0 - r.h0) / 36e5; h += e; cible += e; } h = Math.max(0, Math.min(r.n - 1, h)); cible = Math.max(0, Math.min(r.n - 1, cible)); g = r; calcul = 0; dire({ etat: 'ok', n: r.n, h0: r.h0, h: cible, modele }); carte.triggerRepaint(); } catch (e) { if (moi === tour && on) { if (g) modele = g.m; /* le ciel affiché reste celui de l'ancien modèle, le bouton aussi */ dire({ etat: e.message, modele }); } } finally { if (moi === tour) attendu = ''; }
   }
   carte.on('moveend', () => { clearTimeout(attente); if (on) attente = setTimeout(verifier, 450); });
