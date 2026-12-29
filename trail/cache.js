@@ -18,7 +18,12 @@
     exact: cle => op('readonly', s => s.get(cle)).then(c => { if (c === null) throw new Error('lecture'); return c?.v ?? null; }),
     garder, lire: cle => op('readonly', s => s.get(cle)).then(c => c?.v ?? null), poser: (cle, v) => op('readwrite', s => s.put({ v, d: Date.now() }, cle)), oublier: cle => op('readwrite', s => s.delete(cle)),
     vider: () => op('readwrite', s => s.clear()),
-    ign: (t, signal, neuf) => garder('ign:' + t.cle, () => root.Parcours.lireIGN(t, signal), neuf === true, 2),
+    // En France, l'IGN et lui seul. Sur la frontière, ou à l'étranger, les chemins du pays voisin s'ajoutent ; s'ils manquent, on continue sans eux
+    ign: async (t, signal, neuf) => {
+      const ici = () => garder('ign:' + t.cle, () => root.Parcours.lireIGN(t, signal), neuf === true, 2), ou = root.Monde ? root.Monde.situer(t) : 'fr'; if (ou === 'fr') return ici();
+      const [a, b] = await Promise.allSettled([ou === 'mixte' ? ici() : [], garder('monde:' + t.cle, () => root.Monde.secteur(t, signal), neuf === true, 1)]); if (a.status === 'rejected') throw a.reason; if (signal?.aborted) throw new DOMException('arrêt', 'AbortError');
+      if (b.status === 'fulfilled') return a.value.concat(b.value); const r = [...a.value]; r.sansEtranger = true; return r;
+    },
     velo: t => garder('velo:' + t.cle, () => root.Guide.lireIGN(t, AbortSignal.timeout(20000))).then(l => root.Parcours.completer(l)),
     route: (t, fin, signal) => garder((fin ? 'r5:' : 'r4:') + t.cle, () => root.Boucles.lireIGN(t, fin, signal), false, 2),
     osmVtt: (b, signal) => garder('osmv:' + b.join(), () => root.Parcours.lireOSM(b, signal, true)),

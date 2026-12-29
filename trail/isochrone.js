@@ -2,7 +2,10 @@
 ((root) => {
   const M = 111195, RAD = Math.PI / 180, RAYON = 2500;
   // Anneaux de la zone : contours et trous, ensemble (règle pair-impair)
+  // Départ à l'étranger : serveur public de Valhalla (même moteur que l'IGN, sur OpenStreetMap), limité à 60 minutes
+  const MAXI = 60, dehors = c => root.Monde && !root.Monde.enFrance(c);
   const lire = (c, minutes) => root.Cache.garder(`iso:${c.join()}:${minutes}`, async () => {
+    if (dehors(c)) { const q = { locations: [{ lon: c[0], lat: c[1] }], costing: 'auto', contours: [{ time: Math.min(MAXI, minutes) }], polygons: true, denoise: .3, generalize: 150 }, r = await fetch('https://valhalla1.openstreetmap.de/isochrone?json=' + encodeURIComponent(JSON.stringify(q)), { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error('zone étrangère ' + r.status); const g = (await r.json()).features[0].geometry, l = g.type === 'MultiPolygon' ? g.coordinates.flat() : g.coordinates; if (!l?.length || l[0].length < 4) throw new Error('vide'); return l; }
     const r = await fetch(`https://data.geopf.fr/navigation/isochrone?point=${c.join()}&resource=bdtopo-valhalla&costType=time&costValue=${minutes}&timeUnit=minute&profile=car&direction=departure&geometryFormat=geojson`, { signal: AbortSignal.timeout(20000) });
     if (!r.ok) throw new Error('IGN ' + r.status); const g = (await r.json()).geometry, l = g.type === 'MultiPolygon' ? g.coordinates.flat() : g.coordinates; if (!l?.length || l[0].length < 4) throw new Error('vide'); return l;
   });
@@ -23,15 +26,15 @@
   // charger(o, suivi) puis calculer(graphe, o, suivi) dans chaque secteur ; un secteur sans résultat n'arrête pas les autres
   async function chercher(o, { charger, calculer, altitudes, suivi, arrete }) {
     let zone; try { zone = await lire(o.centre, o.minutes); } catch (e) { throw new Error(e.message === 'vide' ? 'Aucune route accessible en voiture près de ce départ.' : "La zone en voiture demande du réseau. Réessaie, ou choisis « À vol d'oiseau »."); }
-    const S = await secteurs(zone, o, altitudes), part = S.map(() => 0), l = S.map(c => ({ c, o: { ...o, centre: c, rayon: RAYON, zone, nb: Math.ceil(15 / S.length) + 2, budget: 12000 / S.length } })); let i = 0, panne = null, R = [], osm = true, manque = 0;
+    const S = await secteurs(zone, o, altitudes), part = S.map(() => 0), l = S.map(c => ({ c, o: { ...o, centre: c, rayon: RAYON, zone, nb: Math.ceil(15 / S.length) + 2, budget: 12000 / S.length } })); let i = 0, panne = null, R = [], osm = true, manque = 0, etranger = 0;
     await Promise.all([0, 1].map(async () => { while (i < l.length) { const k = i++; try { l[k].g = await charger(l[k].o, (_, p) => { part[k] = p; suivi('Chargement des chemins', part.reduce((a, b) => a + b, 0) / l.length); }); } catch (e) { if (e.name === 'AbortError') throw e; panne = e; } part[k] = 1; } }));
-    for (const [k, s] of l.entries()) { if (!s.g || arrete()) continue; try { const r = calculer(s.g.graphe, s.o, (_, p) => suivi(`Secteur ${k + 1} sur ${l.length}`, (k + p) / l.length)); r.parcours.forEach(p => { p.secteur = s.c; }); R.push(...r.parcours); osm &&= !!s.g.osm; manque += s.g.manquants; } catch (e) { panne = e; } s.g = null; await new Promise(f => setTimeout(f)); }
+    for (const [k, s] of l.entries()) { if (!s.g || arrete()) continue; try { const r = calculer(s.g.graphe, s.o, (_, p) => suivi(`Secteur ${k + 1} sur ${l.length}`, (k + p) / l.length)); r.parcours.forEach(p => { p.secteur = s.c; }); R.push(...r.parcours); osm &&= !!s.g.osm; manque += s.g.manquants; etranger += s.g.etranger || 0; } catch (e) { panne = e; } s.g = null; await new Promise(f => setTimeout(f)); }
     if (!R.length) throw panne || new Error('Aucune boucle trouvée. Change la distance, la durée ou les filtres.');
     // Le respect de la demande d'abord, comme dans un seul secteur
     const ordre = (a, b) => !!a.graves - !!b.graves || !!a.manque.length - !!b.manque.length || (o.tuiles ? a.manque.length - b.manque.length || (b.carres || 0) - (a.carres || 0) : 0) || (o.inedit && !a.manque.length ? Math.round((b.inedit || 0) * 10) - Math.round((a.inedit || 0) * 10) : 0) || a.note - b.note; R.sort(ordre);
     // Chaque secteur garde au moins trois parcours conformes, pour varier les destinations
     const vus = new Map(), tete = R.filter(p => { const k = p.secteur.join(), n = vus.get(k) || 0; if (n > 2 || p.manque.length) return false; vus.set(k, n + 1); return true; }); R = [...tete, ...R.filter(p => !tete.includes(p))].slice(0, 15).sort(ordre);
-    return { parcours: R, osm, manquants: manque };
+    return { parcours: R, osm, manquants: manque, etranger };
   }
-  root.Isochrone = { lire, dedans, cadre, secteurs, chercher, RAYON };
+  root.Isochrone = { lire, dedans, cadre, secteurs, chercher, RAYON, MAXI, dehors };
 })(typeof self !== 'undefined' ? self : globalThis);

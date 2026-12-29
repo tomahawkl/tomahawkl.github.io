@@ -111,7 +111,8 @@
     };
     const X = [], Y = [], Z = [], id = new Map(), adj = [];
     const noeud = p => { const k = p[0] + ',' + p[1]; let i = id.get(k); if (i === undefined) { i = X.length; id.set(k, i); X.push(p[0]); Y.push(p[1]); Z.push(p[2]); adj.push([]); } return i; };
-    const E = []; let vus = new Set(), interdits = 0;
+    if (root.Monde) troncons = root.Monde.raccorder(troncons); // chemins étrangers, s'il y en a, reliés à ceux de l'IGN
+    const E = [], loin = new Set(), ici = new Set(); let vus = new Set(), interdits = 0;
     for (const [cle, ty, rapide, c] of troncons) {
       if (vus.has(cle)) continue; vus.add(cle);
       // Fiabilité du tronçon entier : majorité des points
@@ -135,12 +136,13 @@
           l += d / n; geo.push(p);
           if (l >= PAS || (i === c.length - 1 && k === n)) {
             const b = noeud(p);
-            if (a !== b) { const e = E.length; E.push({ a, b, l, dz: Z[b] - Z[a], ty, rapide, niv, tech, geo }); adj[a].push(e); adj[b].push(e); }
+            if (a !== b) { const e = E.length; E.push({ a, b, l, dz: Z[b] - Z[a], ty, rapide, niv, tech, geo }); adj[a].push(e); adj[b].push(e); const s = cle[0] === 'm' ? loin : ici; s.add(a); s.add(b); }
             a = b; geo = [p]; l = 0;
           }
         }
       }
     }
+    if (loin.size) root.Monde.adoucir({ Z, E, adj }, new Set([...loin].filter(i => !ici.has(i))), 1);
     if (connu) {
       const deja = dejaCouru(connu.lignes, centre), pris = new Set(connu.carres);
       for (const e of E) { const m = e.geo[e.geo.length >> 1], q = e.geo[0], p = [(m[0] + q[0]) / 2, (m[1] + q[1]) / 2], c = carre(p[0], p[1]); e.vu = deja(p) ? 1 : 0; e.neuf = pris.has(c) ? '' : c; }
@@ -416,17 +418,17 @@
   const emprise = o => (o.rayon || 0) + o.km * 1000 / (o.km <= 25 ? 3 : o.km <= 50 ? 3.8 : 4.6) + 400;
 
   async function charger(o, suivi = () => {}, signal, sources = {}) {
-    const demi = emprise(o), l = tuiles(o.centre, demi), ign = sources.ign || lireIGN, osmF = sources.osm || lireOSM, res = []; let fait = 0, i = 0, manquants = 0, panne = null;
+    const demi = emprise(o), l = tuiles(o.centre, demi), ign = sources.ign || lireIGN, osmF = sources.osm || lireOSM, res = []; let fait = 0, i = 0, manquants = 0, panne = null, etranger = 0;
     const dx = demi / (M * Math.cos(o.centre[1] * RAD)), dy = demi / M;
     const limite = signal && AbortSignal.any ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : signal, osmP = osmF([o.centre[0] - dx, o.centre[1] - dy, o.centre[0] + dx, o.centre[1] + dy].map(v => +v.toFixed(4)), limite).catch(e => { if (e.name === 'AbortError' && signal?.aborted) throw e; return null; });
     osmP.catch(() => {});
     await Promise.all(Array.from({ length: 5 }, async () => { while (i < l.length) { const t = l[i++]; 
       // Sans réseau, on cherche avec les chemins enregistrés, à condition d'avoir ceux du départ
-      try { res.push(await ign(t, signal)); } catch (e) { if (e.name === 'AbortError' || (o.centre[0] >= t.b[0] && o.centre[0] <= t.b[2] && o.centre[1] >= t.b[1] && o.centre[1] <= t.b[3])) throw e; manquants++; panne = e; }
+      try { const r = await ign(t, signal); res.push(r); if (r.sansEtranger) etranger++; } catch (e) { if (e.name === 'AbortError' || (o.centre[0] >= t.b[0] && o.centre[0] <= t.b[2] && o.centre[1] >= t.b[1] && o.centre[1] <= t.b[3])) throw e; manquants++; panne = e; }
       suivi('Chargement des chemins', ++fait / l.length); } }));
-    if (manquants > l.length * .7) throw panne;
+    if (manquants > (l.length - etranger) * .7) throw panne;
     const osm = await osmP, gps = sources.gps ? await sources.gps().catch(() => null) : null;
-    return { graphe: construire(res.flat(), osm, gps, o.centre, sources.connu), osm: !!osm, tuiles: l.length, manquants };
+    return { graphe: construire(res.flat(), osm, gps, o.centre, sources.connu), osm: !!osm, tuiles: l.length, manquants, etranger };
   }
   root.Parcours = { completer, mesurer, dejaCouru, carre, charger, calculer, construire, cotes, tuiles, emprise, lireIGN, lireOSM, voieOSM, alleger, dist, NIVEAUX };
 })(typeof self !== 'undefined' ? self : globalThis);

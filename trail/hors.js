@@ -6,17 +6,20 @@
   const COUCHES = {
     ign: { u: 'https://data.geopf.fr/tms/1.0.0/PLAN.IGN/{z}/{x}/{y}.pbf', min: 4, max: 15, fin: 16, ko: z => ({ 10: 131, 11: 57, 12: 44, 13: 105, 14: 44, 15: 18, 16: 6 })[z] || 60 },
     relief: { u: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png', min: 4, max: 13, fin: 13, ko: () => 110 },
+    monde: { u: 'https://tiles.openfreemap.org/planet/latest/{z}/{x}/{y}.pbf', min: 11, max: 14, fin: 14, ko: z => z > 13 ? 16 : 45 },
     photo: { u: WMTS, min: 8, max: 16, fin: 17, ko: () => 16 },
   };
   const LETTRES = ['Regular', 'Semibold', 'Bold', 'Italic'].flatMap(p => ['0-255', '256-511', '8192-8447'].map(r => `https://data.geopf.fr/annexes/ressources/vectorTiles/fonts/${encodeURIComponent('Source Sans Pro ' + p)}/${r}.pbf`));
   const X = (o, n) => (o + 180) / 360 * n, Y = (a, n) => (1 - Math.asinh(Math.tan(a * RAD)) / Math.PI) / 2 * n;
   const autour = (pts, m) => { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const p of pts) { b[0] = Math.min(b[0], p[0]); b[1] = Math.min(b[1], p[1]); b[2] = Math.max(b[2], p[0]); b[3] = Math.max(b[3], p[1]); } const y = m / M, x = y / Math.cos(b[1] * RAD); return [b[0] - x, b[1] - y, b[2] + x, b[3] + y]; };
 
+  // Carte des pays voisins : seulement les tuiles qui sortent de France. Le service limite un enregistrement à 3 000 tuiles
+  const enFrance = (z, x, y) => { const n = 2 ** z, o = i => i / n * 360 - 180, a = i => Math.atan(Math.sinh(Math.PI * (1 - 2 * i / n))) / RAD; for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) if (!root.Monde.enFrance([o(x + i / 4), a(y + j / 4)])) return false; return true; };
   // Liste des tuiles d'une zone. Rectangle jusqu'au niveau « max » ; le long d'un parcours, 700 m de part et d'autre, un niveau de plus
   function plan({ b, pts, photo }) {
     const l = new Map();
-    for (const k in COUCHES) { if (k === 'photo' && !photo) continue; const c = COUCHES[k];
-      const mettre = (z, x, y) => { const n = 2 ** z; if (x < 0 || y < 0 || x >= n || y >= n) return; l.set(c.u.replace('{z}', z).replace('{x}', x).replace('{y}', y), c.ko(z)); };
+    for (const k in COUCHES) { if (k === 'photo' && !photo) continue; const c = COUCHES[k]; let nb = 0;
+      const mettre = (z, x, y) => { const n = 2 ** z; if (x < 0 || y < 0 || x >= n || y >= n) return; if (k === 'monde' && (enFrance(z, x, y) || ++nb > 3000)) return; l.set(c.u.replace('{z}', z).replace('{x}', x).replace('{y}', y), c.ko(z)); };
       const large = pts ? 13 : c.max;
       for (let z = c.min; z <= Math.min(large, c.max); z++) { const n = 2 ** z, m = z >= 9 && z <= 12 ? 1 : 0; for (let x = Math.floor(X(b[0], n)) - m; x <= Math.floor(X(b[2], n)) + m; x++) for (let y = Math.floor(Y(b[3], n)) - m; y <= Math.floor(Y(b[1], n)) + m; y++) mettre(z, x, y); }
       if (pts) for (let z = large + 1; z <= c.fin; z++) { const n = 2 ** z; let av = null; for (const p of pts) { if (av && Parcours.dist(av, p) < 120) continue; av = p; const q = autour([p], 700); for (let x = Math.floor(X(q[0], n)); x <= Math.floor(X(q[2], n)); x++) for (let y = Math.floor(Y(q[3], n)); y <= Math.floor(Y(q[1], n)); y++) mettre(z, x, y); } }
@@ -40,10 +43,10 @@
     await modifier(l => { const a = l.findIndex(z => z.id === zone.id), z = { ...zone, date: neuf ? zone.date : Date.now(), octets: zone.octets || 0, fini: neuf && !!zone.fini, voies: voies.map(t => t.cle) }; delete z.suivi; if (a >= 0) l[a] = { ...l[a], ...z }; else l.unshift(z); }); debut();
     const lire = async u => { for (let k = 0; ; k++) { try { const r = await fetch(u, { signal, cache: neuf ? 'reload' : 'default' }); if (r.status === 404 || r.status === 204 || r.status === 400) return null; if (!r.ok) throw new Error('http ' + r.status); return r; } catch (e) { if (signal?.aborted || k > 1 || root.navigator.onLine === false) throw e; await new Promise(k2 => setTimeout(k2, 700 * (k + 1))); } } };
     const taches = [
-      ...voies.map(t => async () => { octets += JSON.stringify(await root.Cache.ign(t, signal, neuf)).length; }),
+      ...voies.map(t => async () => { const r = await root.Cache.ign(t, signal, neuf); if (r.sansEtranger) rate += 100; octets += JSON.stringify(r).length; }),
       ...LETTRES.map(u => async () => { if (await L.match(u)) return; const r = await lire(u); if (r) await L.put(u, r); }),
       ...urls.map(u => async () => {
-        const a = neuf ? null : await c.match(u) || await caches.match(u, { ignoreVary: true }), r = a || await lire(u); if (!r) return; const type = r.headers.get('content-type'), d = await r.arrayBuffer(); octets += d.byteLength;
+        const a = neuf ? null : await c.match(u) || await caches.match(u, { ignoreVary: true }), r = a || await (u.includes('openfreemap') ? root.Monde.tour(() => lire(u)) : lire(u)); if (!r) return; const type = r.headers.get('content-type'), d = await r.arrayBuffer(); octets += d.byteLength;
         if (a && await c.match(u)) return; await c.put(u, new Response(d, { headers: { 'content-type': type || 'application/octet-stream' } }));
       }),
     ];
@@ -54,7 +57,7 @@
   }
   async function supprimer(id) {
     const l = await lister(), z = l.find(z => z.id === id), reste = l.filter(z => z.id !== id); await caches.delete('zone-' + id);
-    const utiles = new Set(reste.flatMap(z => z.voies || [])); for (const k of z?.voies || []) if (!utiles.has(k)) await root.Cache.oublier('ign:' + k);
+    const utiles = new Set(reste.flatMap(z => z.voies || [])); for (const k of z?.voies || []) if (!utiles.has(k)) { await root.Cache.oublier('ign:' + k); await root.Cache.oublier('monde:' + k); }
     await modifier(l => l.filter(z => z.id !== id));
   }
   root.Hors = { plan, estimer, lister, enregistrer, supprimer, renommer: (id, nom) => majZone(id, { nom }), autour, possible: () => !!(root.caches && root.navigator.serviceWorker) };
