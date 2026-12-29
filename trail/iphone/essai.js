@@ -3,7 +3,7 @@ const http = require('http'), fs = require('fs'), path = require('path'), R = pa
 const T = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const serveur = http.createServer((q, r) => { const u = q.url.split('?')[0].replace(/^\/trail/, ''), f = path.join(R, u === '/' || !u ? 'index.html' : u); if (!f.startsWith(R) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': T[path.extname(f)] || 'text/plain' }); r.end(fs.readFileSync(f)); });
 let ko = 0; const ok = (n, v, d = '') => { if (!v) ko++; console.log(v ? 'ok ' : 'KO ', n, typeof d === 'string' ? d : JSON.stringify(d)); }, t = ms => new Promise(f => setTimeout(f, ms));
-const attendre = async (js, ex, ms = 90000) => { const d = Date.now(); for (;;) { const v = await js(ex).catch(() => null); if (v) return Date.now() - d; if (Date.now() - d > ms) return 0; await t(500); } };
+let dite = ''; const attendre = async (js, ex, ms = 90000) => { const d = Date.now(); for (;;) { const v = await js(ex).catch(e => { if (e.message.slice(0, 200) !== dite) console.log('    ', dite = e.message.slice(0, 200)); if (/invalid session/.test(e.message)) throw e; return null; }); if (v) return Date.now() - d; if (Date.now() - d > ms) return 0; await t(500); } };
 async function scenario(js, photo, reel) {
   ok('page ouverte', await attendre(js, 'return !!self.__trail', 60000));
   const s = await attendre(js, 'return !!(__trail.etat && __trail.etat.scene)'); ok('carte 3D prête', s, s + ' ms'); await t(4000); await photo('1-accueil');

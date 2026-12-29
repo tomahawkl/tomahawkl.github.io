@@ -9,12 +9,14 @@ permissions:
   contents: read
 jobs:
   essayer:
-    runs-on: macos-15
+    runs-on: ${{ matrix.sur }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        mode: [webkit, simu]
+        include:
+          - { mode: webkit, sur: ubuntu-latest }
+          - { mode: simu, sur: macos-15 }
     env:
       SORTIE: ${{ github.workspace }}/vues
     steps:
@@ -26,4 +28,4 @@ jobs:
         if: always()
         run: |
           cd "$SORTIE" 2>/dev/null || exit 0
-          for f in *.png; do [ -f "$f" ] || continue; sips -s format jpeg -s formatOptions 45 --resampleHeight 700 "$f" --out "$f.jpg" >/dev/null; echo "VUE $f $(base64 -i "$f.jpg" | tr -d '\n')"; done
+          for f in *.png; do [ -f "$f" ] || continue; { command -v sips >/dev/null && sips -s format jpeg -s formatOptions 45 --resampleHeight 700 "$f" --out "$f.jpg" >/dev/null; } || convert "$f" -resize x700 -quality 45 "$f.jpg"; echo "VUE $f $(base64 < "$f.jpg" | tr -d '\n')"; done
