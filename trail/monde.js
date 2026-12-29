@@ -19,9 +19,9 @@
   function enFrance(p) { let o = false; for (const [a, b] of bande(p[1])) if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) o = !o; return o; }
   // Secteur : 'fr' tout en France, 'mixte' sur la frontière (150 m de marge), 'hors' à l'étranger
   function situer(t) {
-    const e = etats.get(t.cle); if (e) return e; const m = .002, b = [t.b[0] - m, t.b[1] - m, t.b[2] + m, t.b[3] + m]; let r = null; contour();
+    const k = t.b.join(), e = etats.get(k); if (e) return e; /* par emprise : les grilles à pied et sur route n'ont pas la même maille */ const m = .002, b = [t.b[0] - m, t.b[1] - m, t.b[2] + m, t.b[3] + m]; let r = null; contour();
     for (let j = Math.floor(b[1] / TY); j <= Math.floor(b[3] / TY) && !r; j++) for (const [p, q] of lignes.get(j) || []) if (coupe(p, q, b)) { r = 'mixte'; break; }
-    r ||= enFrance([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]) ? 'fr' : 'hors'; etats.set(t.cle, r); return r;
+    r ||= enFrance([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]) ? 'fr' : 'hors'; etats.set(k, r); return r;
   }
   function coupe(p, q, b) { let u = 0, v = 1; const dx = q[0] - p[0], dy = q[1] - p[1]; for (const [d, e] of [[-dx, p[0] - b[0]], [dx, b[2] - p[0]], [-dy, p[1] - b[1]], [dy, b[3] - p[1]]]) { if (!d) { if (e < 0) return false; continue; } const r = e / d; if (d < 0) { if (r > v) return false; if (r > u) u = r; } else { if (r < u) return false; if (r < v) v = r; } } return true; }
   // Part de la longueur d'un tracé hors de France
@@ -55,10 +55,21 @@
     if (c === 'track') return dur ? 2 : 1; if (c === 'service' && /driveway|parking_aisle|drive-through/.test(q.service || '')) return -1;
     return /^(primary|secondary|tertiary|minor|service)$/.test(c) ? mou ? 1 : 2 : -1;
   }
+  const apied = q => { const ty = classer(q); return ty < 0 ? null : { ty, rapide: /primary|secondary/.test(q.class) ? 1 : 0 }; };
+  // À vélo, mêmes champs que le guidage. evite : 1 à mettre pied à terre, 2 interdit
+  const IMP = { primary: 2, secondary: 3, tertiary: 4, minor: 5 }, sensDe = q => q.oneway === 1 ? 1 : q.oneway > 1 ? -1 : 0;
+  function aVelo(q) {
+    const c = q.class, s = q.subclass || '', permis = /^(yes|designated|permissive)$/.test(q.bicycle || ''); if (!/^(path|track|service|primary|secondary|tertiary|minor)$/.test(c) || q.ramp || q.level > 0 || /platform|corridor|ladder/.test(s)) return null; const ty = classer({ ...q, foot: 'yes', access: undefined }); if (ty < 0) return null;
+    return { ty, rapide: /primary|secondary/.test(c) ? 1 : 0, sens: permis && c === 'path' ? 0 : sensDe(q), imp: IMP[c] || 6, evite: q.bicycle === 'no' || (/^(no|private)$/.test(q.access || '') && !permis) ? 2 : s === 'steps' || (/footway|pedestrian/.test(s) && !permis) ? 1 : 0 };
+  }
+  // Vélo de route : goudron ouvert aux vélos, hors voies rapides
+  const surRoute = q => !IMP[q.class] || q.ramp || q.surface === 'unpaved' || q.bicycle === 'no' || /^(no|private)$/.test(q.access || '') ? null : { imp: IMP[q.class], sens: sensDe(q) };
+  // Loin du départ, comme en France : seulement ce qui relie les villages. Une petite route n'est gardée que si elle file sur 700 m d'un trait
+  const surLiaison = (q, c) => { if (q.class === 'minor') { let l = 0; for (let i = 1; i < c.length; i++) l += Math.hypot(c[i][0] - c[i - 1][0], c[i][1] - c[i - 1][1]); if (l < 440) return null; } return surRoute(q); };
   // Tuile lue : voies coupées à ses bords et à chaque carrefour, en unités de tuile
-  function decouper(L) {
+  function decouper(L, trier) {
     const S = []; // morceaux dans le carré
-    for (const { q, c } of L) { const ty = classer(q); if (ty < 0) continue; const o = { ty, rapide: /primary|secondary/.test(q.class) ? 1 : 0, pont: q.brunnel === 'bridge' || q.brunnel === 'tunnel' ? 1 : 0, n: q.layer || 0 }; let r = [];
+    for (const { q, c } of L) { const t = trier(q, c); if (!t) continue; const o = { ...t, pont: q.brunnel === 'bridge' || q.brunnel === 'tunnel' ? 1 : 0, n: q.layer || 0 }; let r = [];
       const poser = () => { if (r.length > 1) S.push({ ...o, c: r }); r = []; };
       for (let i = 1; i < c.length; i++) { const a = c[i - 1], b = c[i], dx = b[0] - a[0], dy = b[1] - a[1]; let u = 0, w = 1, bon = true; for (const [d, e] of [[-dx, a[0]], [dx, EXT - a[0]], [-dy, a[1]], [dy, EXT - a[1]]]) { if (!d) { if (e < 0) bon = false; continue; } const k = e / d; if (d < 0) u = Math.max(u, k); else w = Math.min(w, k); }
         if (!bon || u >= w) { poser(); continue; } const pt = t => t <= 0 ? a : t >= 1 ? b : [Math.round(a[0] + dx * t), Math.round(a[1] + dy * t)]; if (!r.length) r.push(pt(u)); const f = pt(w), d = r[r.length - 1]; if (f[0] !== d[0] || f[1] !== d[1]) r.push(f); if (w < 1) poser(); } poser(); }
@@ -71,22 +82,23 @@
     const usage = new Map(), kk = p => p[0] * 10000 + p[1]; for (const s of S) s.c.forEach((p, i) => { const q = kk(p); usage.set(q, (usage.get(q) || 0) + (!i || i === s.c.length - 1 ? 2 : 1)); });
     const R = []; for (const s of S) { let r = [s.c[0]]; for (let i = 1; i < s.c.length; i++) { r.push(s.c[i]); if (i === s.c.length - 1 || usage.get(kk(s.c[i])) > 1) { if (r.length > 1) R.push({ ...s, c: r }); r = [s.c[i]]; } } } return R;
   }
-  const voies = memo(80, async (x, y, signal) => { const o = await lire(TUILES.replace('{z}', Z).replace('{x}', x).replace('{y}', y), signal); if (!o) return [];
-    return decouper(decoder(o, 'transportation')).map((s, i) => ({ ...s, id: `m${x}_${y}_${i}`, c: s.c.map(([a, b]) => [+((x + a / EXT) / N * 360 - 180).toFixed(6), +(Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + b / EXT) / N))) / RAD).toFixed(6)]) })); });
+  const voies = memo(80, async (x, y, signal, z = Z, trier = apied, lettre = 'm') => { const N = 2 ** z, o = await lire(TUILES.replace('{z}', z).replace('{x}', x).replace('{y}', y), signal); if (!o) return [];
+    return decouper(decoder(o, 'transportation'), trier).map((s, i) => ({ ...s, id: `${lettre}${x}_${y}_${i}`, c: s.c.map(([a, b]) => [+((x + a / EXT) / N * 360 - 180).toFixed(6), +(Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + b / EXT) / N))) / RAD).toFixed(6)]) })); });
 
   // ---------- Relief mondial : une image par carré, lue sans passer par l'écran ----------
-  const ZR = 13, NR = 2 ** ZR;
+  const ZR = 13;
   async function png(o) {
     let p = 8, w = 0, h = 0, n = 3; const l = []; while (p < o.length) { const L = (o[p] << 24 | o[p + 1] << 16 | o[p + 2] << 8 | o[p + 3]) >>> 0, t = String.fromCharCode(o[p + 4], o[p + 5], o[p + 6], o[p + 7]), d = o.subarray(p + 8, p + 8 + L); if (t === 'IHDR') { w = d[2] << 8 | d[3]; h = d[6] << 8 | d[7]; n = d[9] === 6 ? 4 : 3; if (d[8] !== 8 || (d[9] !== 2 && d[9] !== 6) || d[12]) throw new Error('relief illisible'); } else if (t === 'IDAT') l.push(d); p += L + 12; }
     const b = new Uint8Array(await new Response(new Blob(l).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()), s = w * n, A = new Float32Array(w * h); let av = new Uint8Array(s), q = 0;
     for (let y = 0; y < h; y++) { const f = b[q++], r = b.subarray(q, q += s); for (let i = 0; i < s; i++) { const a = i >= n ? r[i - n] : 0, u = av[i], c = i >= n ? av[i - n] : 0; if (f === 1) r[i] += a; else if (f === 2) r[i] += u; else if (f === 3) r[i] += (a + u) >> 1; else if (f === 4) { const e = a + u - c, pa = Math.abs(e - a), pb = Math.abs(e - u), pc = Math.abs(e - c); r[i] += pa <= pb && pa <= pc ? a : pb <= pc ? u : c; } } for (let x = 0; x < w; x++) A[y * w + x] = r[x * n] * 256 + r[x * n + 1] + r[x * n + 2] / 256 - 32768; av = r; } return { A, w };
   }
-  const image = memo(60, async (x, y, signal) => { const o = await lire(RELIEF.replace('{z}', ZR).replace('{x}', x).replace('{y}', y), signal); if (!o) throw new Error('relief absent'); return png(o); });
+  const image = memo(60, async (z, x, y, signal) => { const o = await lire(RELIEF.replace('{z}', z).replace('{x}', x).replace('{y}', y), signal); if (!o) throw new Error('relief absent'); return png(o); });
   // Altitude de chaque point : moyenne du relief tout autour (rayon FLOU, en points d'image)
   const FLOU = 1.5; const TOUR = [[0, 0, 2], [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [.7, .7, 1], [-.7, .7, 1], [.7, -.7, 1], [-.7, -.7, 1]];
-  async function hauteurs(pts, signal) {
+  async function hauteurs(pts, signal, z = ZR) {
+    const NR = 2 ** z;
     const Q = pts.map(p => [(p[0] + 180) / 360 * NR * 256 - .5, (1 - Math.asinh(Math.tan(p[1] * RAD)) / Math.PI) / 2 * NR * 256 - .5]), I = new Map(), m = FLOU + 1; for (const [x, y] of Q) for (const a of [-m, m]) for (const b of [-m, m]) { const i = Math.floor(x + a) >> 8, j = Math.floor(y + b) >> 8; I.set(i + '_' + j, [i, j]); }
-    await Promise.all([...I].map(async ([k, [i, j]]) => I.set(k, await image(k, i, j, signal)))); let kx = -1, ky = -1, im = null; const v = (x, y) => { const a = x >> 8, b = y >> 8; if (a !== kx || b !== ky) { kx = a; ky = b; im = I.get(a + '_' + b); } return im.A[(y & 255) * im.w + (x & 255)]; };
+    await Promise.all([...I].map(async ([k, [i, j]]) => I.set(k, await image(z + '/' + k, z, i, j, signal)))); let kx = -1, ky = -1, im = null; const v = (x, y) => { const a = x >> 8, b = y >> 8; if (a !== kx || b !== ky) { kx = a; ky = b; im = I.get(a + '_' + b); } return im.A[(y & 255) * im.w + (x & 255)]; };
     const en = (x, y) => { const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j; return (v(i, j) * (1 - a) + v(i + 1, j) * a) * (1 - b) + (v(i, j + 1) * (1 - a) + v(i + 1, j + 1) * a) * b; };
     return Q.map(([x, y]) => { let S = 0; for (const [a, b, p] of TOUR) S += p * en(x + a * FLOU, y + b * FLOU); return +(S / 10).toFixed(1); });
   }
@@ -95,19 +107,25 @@
 
   // ---------- Chemins d'un secteur ----------
   const PASZ = 25; // un point tous les 25 m : assez pour suivre le relief
-  async function secteur(t, signal) {
+  // Trois lectures : à pied, à vélo tous chemins (guidage, VTT), à vélo de route. La route se contente de tuiles larges : seize fois moins de requêtes
+  const secteur = (t, signal) => reseau(t, signal, Z, apied, 'm', PASZ, ZR, (s, id, c) => [id, s.ty, s.rapide, c]);
+  const secteurVelo = (t, signal) => reseau(t, signal, Z, aVelo, 'mv', PASZ, ZR, (s, id, c, sens) => [id, s.ty, s.rapide, sens, 0, s.imp, s.evite, '', c]);
+  const secteurRoute = (t, fin, signal) => reseau(t, signal, 12, fin ? surRoute : surLiaison, fin ? 'mr' : 'mrl', 80, 12, (s, id, c, sens) => [id, s.imp, sens, 0, 0, c]);
+  async function reseau(t, signal, Z, trier, lettre, PASZ, zr, rendre) {
+    const N = 2 ** Z;
     const x0 = Math.floor((t.b[0] + 180) / 360 * N), x1 = Math.floor((t.b[2] + 180) / 360 * N), ty = a => Math.floor((1 - Math.asinh(Math.tan(a * RAD)) / Math.PI) / 2 * N), l = [], mixte = situer(t) === 'mixte'; for (let x = x0; x <= x1; x++) for (let y = ty(t.b[3]); y <= ty(t.b[1]); y++) l.push([x, y]);
-    const V = (await Promise.all(l.map(([x, y]) => voies(x + '_' + y, x, y, signal)))).flat(), R = [];
+    const V = (await Promise.all(l.map(([x, y]) => voies(lettre + x + '_' + y, x, y, signal, Z, trier, lettre)))).flat(), R = [];
     for (const s of V) {
       const c = [s.c[0]]; for (let i = 1; i < s.c.length; i++) { const a = s.c[i - 1], b = s.c[i], n = Math.max(1, Math.ceil(dist(a, b) / PASZ)); for (let k = 1; k <= n; k++) c.push(k === n ? b : [+(a[0] + (b[0] - a[0]) * k / n).toFixed(6), +(a[1] + (b[1] - a[1]) * k / n).toFixed(6)]); }
-      if (!c.some(p => p[0] >= t.b[0] && p[0] <= t.b[2] && p[1] >= t.b[1] && p[1] <= t.b[3])) continue; if (!mixte) { R.push([s, s.id, c]); continue; }
+      if (!c.some(p => p[0] >= t.b[0] && p[0] <= t.b[2] && p[1] >= t.b[1] && p[1] <= t.b[3])) continue; if (lettre[1] === 'r' && !(s.c[0][0] >= t.b[0] && s.c[0][0] < t.b[2] && s.c[0][1] >= t.b[1] && s.c[0][1] < t.b[3])) continue; // sur route, un trait n'appartient qu'à un seul secteur : les deux finesses ne se doublent pas
+      if (!mixte) { R.push([s, s.id, c]); continue; }
       // À cheval : la partie étrangère, plus une amorce de 150 m côté français, qui servira à retrouver le chemin de l'IGN
       const f = c.map(enFrance); if (f.every(x => x)) continue; if (!f.some(x => x)) { R.push([s, s.id, c]); continue; }
       for (let i = 0, n = 0; i < c.length; n++) { let j = i; while (j + 1 < c.length && f[j + 1] === f[i]) j++; if (!f[i]) R.push([s, s.id + '.' + n, c.slice(Math.max(0, i - 1), j + 2)]);
         else { const am = l => { let d = 0, k = 1; while (k < l.length - 1 && (d += dist(l[k - 1], l[k])) < 150) k++; return l.slice(0, k + 1); }; const m = c.slice(i, j + 1); if (j + 1 < c.length && m.length > 1) R.push([s, s.id + '.' + n + 'a', am([...m].reverse())]); if (i && m.length > 1) R.push([s, s.id + '.' + n + 'b', am(m)]); } i = j + 1; }
     }
-    const pts = R.flatMap(r => r[2]), H = pts.length ? await hauteurs(pts, signal) : []; let k = 0;
-    return R.map(([s, id, c]) => { const z = c.map(() => H[k++]), n = c.length - 1; if (s.pont) for (let i = 1; i < n; i++) z[i] = +(z[0] + (z[n] - z[0]) * i / n).toFixed(1); return [id, s.ty, s.rapide, c.map((p, i) => [...p, z[i]])]; });
+    const pts = R.flatMap(r => r[2]), H = pts.length ? await hauteurs(pts, signal, zr) : []; let k = 0;
+    return R.map(([s, id, c]) => { const z = c.map(() => H[k++]), n = c.length - 1; if (s.pont) for (let i = 1; i < n; i++) z[i] = +(z[0] + (z[n] - z[0]) * i / n).toFixed(1); return rendre(s, id, c.map((p, i) => [...p, z[i]]), /a$/.test(id) ? -s.sens || 0 : s.sens); }); // amorce « a » : lue à rebours, son sens unique aussi
   }
 
   // ---------- Raccord ----------
@@ -115,7 +133,7 @@
   const PRES = 14, estMonde = f => f[0][0] === 'm';
   function raccorder(T) {
     let W = T.filter(estMonde); if (!W.length) return T; const n = f => f.length - 1, avec = (f, id, c) => { const g = [...f]; g[0] = id; g[n(g)] = c; return g; }, vus = new Set(); W = W.filter(f => !vus.has(f[0]) && vus.add(f[0]));
-    const bord = p => { const x = (p[0] + 180) / 360 * N, y = (1 - Math.asinh(Math.tan(p[1] * RAD)) / Math.PI) / 2 * N; return Math.abs(x - Math.round(x)) < 1e-4 ? 'x' + Math.round(x) : Math.abs(y - Math.round(y)) < 1e-4 ? 'y' + Math.round(y) : null; }, B = new Map();
+    const N = 2 ** (W[0][0][1] === 'r' ? 12 : Z), sensLibre = f => { const i = f.length === 9 ? 3 : f.length === 6 ? 2 : 0; if (i) f[i] = 0; return f; }, bord = p => { const x = (p[0] + 180) / 360 * N, y = (1 - Math.asinh(Math.tan(p[1] * RAD)) / Math.PI) / 2 * N; return Math.abs(x - Math.round(x)) < 1e-4 ? 'x' + Math.round(x) : Math.abs(y - Math.round(y)) < 1e-4 ? 'y' + Math.round(y) : null; }, B = new Map();
     W = W.map(f => { let c = f[n(f)]; for (const i of [0, c.length - 1]) { const b = bord(c[i]); if (!b) continue; let l = B.get(b); if (!l) B.set(b, l = []); const o = l.find(q => dist(q, c[i]) < 2.5); if (!o) l.push(c[i]); else if (o !== c[i]) { if (c === f[n(f)]) c = [...c]; c[i] = o; } } return c === f[n(f)] ? f : avec(f, f[0], c); });
     let F = T.filter(f => !estMonde(f)); if (!F.length) return W.filter(f => !/[ab]$/.test(f[0]));
     // Traits de l'IGN rangés par cases, seulement près des chemins étrangers
@@ -125,7 +143,7 @@
     const coupes = new Map(), joints = [], liens = [], R = [], fait = new Map();
     const relier = (f, p) => { const cp = p[0] + ',' + p[1]; if (fait.has(cp)) return; const o = proche(p); if (!o) return; fait.set(cp, 1); const c = F[o.k][n(F[o.k])], a = c[o.s - 1], b = c[o.s]; let q; // bout du tronçon s'il est tout près, sinon le tronçon est coupé là
       if (dist(p, c[0]) < 25) q = c[0]; else if (dist(p, c[c.length - 1]) < 25) q = c[c.length - 1]; else { q = [+(a[0] + (b[0] - a[0]) * o.t).toFixed(6), +(a[1] + (b[1] - a[1]) * o.t).toFixed(6), +(a[2] + (b[2] - a[2]) * o.t).toFixed(1)]; let l = coupes.get(o.k); if (!l) coupes.set(o.k, l = []); l.push([o.s, o.t, q]); }
-      joints.push([p[0], p[1], q[2] - p[2]]); if (p[0] !== q[0] || p[1] !== q[1]) liens.push(avec(f, 'm+' + cp, [p, q])); };
+      joints.push([p[0], p[1], q[2] - p[2]]); if (p[0] !== q[0] || p[1] !== q[1]) liens.push(sensLibre(avec(f, 'm+' + cp, [p, q]))); };
     for (const f of W) { const c = f[n(f)];
       if (/[ab]$/.test(f[0])) { let i = 0; while (i < c.length && !proche(c[i])) i++; if (i === c.length) continue; if (i) R.push(avec(f, f[0], c.slice(0, i + 1))); relier(f, c[i]); continue; }
       if (c.every(p => proche(p, 10))) continue; R.push(f); } // déjà dans l'IGN
@@ -143,5 +161,8 @@
     for (const e of E) { if (!f.has(e.a) && !f.has(e.b)) continue; e.dz = Z[e.b] - Z[e.a]; let d = 0; e.geo = e.geo.map((p, i, l) => { if (i) d += dist(l[i - 1], p); return [p[0], p[1], Z[e.a] + e.dz * (e.l ? Math.min(1, d / e.l) : 0)]; }); }
   }
 
-  root.Monde = { enFrance, situer, part, secteur, raccorder, altitudes, hauteurs, estMonde, decoder, contour, adoucir, tour, TUILES };
+  // Vélo de route : les tronçons vont d'un carrefour à l'autre. Relief lissé le long de chacun, bouts inchangés
+  function lisser(f) { const c = f[f.length - 1]; if (f[0][0] !== 'm' || c.length < 3) return f; let z = c.map(p => p[2]); z = z.map((v, i) => i && i < z.length - 1 ? (z[i - 1] + 2 * v + z[i + 1]) / 4 : v); const g = [...f]; g[g.length - 1] = c.map((p, i) => [p[0], p[1], +z[i].toFixed(1)]); return g; }
+
+  root.Monde = { enFrance, situer, part, secteur, secteurVelo, secteurRoute, raccorder, lisser, altitudes, hauteurs, estMonde, decoder, contour, adoucir, tour, TUILES };
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -48,8 +48,9 @@
         + `&TYPENAMES=BDTOPO_V3:troncon_de_route&PROPERTYNAME=${champs}&STARTINDEX=${i * 5000}&BBOX=${t.b.join()},urn:ogc:def:crs:OGC:1.3:CRS84`;
       let f;
       for (let essai = 0; ; essai++) {
-        try { const x = await fetch(u, { signal }); if (!x.ok) throw new Error('IGN ' + x.status); f = (await x.json()).features; break; }
-        catch (e) { if (e.name === 'AbortError' || essai > 1 || root.navigator?.onLine === false) throw e; await new Promise(k => setTimeout(k, 800 * (essai + 1))); }
+        // Une requête restée muette est relancée au bout de 25 s, au lieu de bloquer la recherche
+        try { const s = AbortSignal.timeout(25000), x = await fetch(u, { signal: signal && AbortSignal.any ? AbortSignal.any([signal, s]) : signal || s }); if (!x.ok) throw new Error('IGN ' + x.status); f = (await x.json()).features; break; }
+        catch (e) { if (signal?.aborted || essai > 1 || root.navigator?.onLine === false) throw e; await new Promise(k => setTimeout(k, 800 * (essai + 1))); }
       }
       r = r.concat(reduire(f));
       if (f.length < 5000) break;

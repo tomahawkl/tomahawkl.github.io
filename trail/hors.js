@@ -57,7 +57,7 @@
   }
   async function supprimer(id) {
     const l = await lister(), z = l.find(z => z.id === id), reste = l.filter(z => z.id !== id); await caches.delete('zone-' + id);
-    const utiles = new Set(reste.flatMap(z => z.voies || [])); for (const k of z?.voies || []) if (!utiles.has(k)) { await root.Cache.oublier('ign:' + k); await root.Cache.oublier('monde:' + k); }
+    const utiles = new Set(reste.flatMap(z => z.voies || [])); for (const k of z?.voies || []) if (!utiles.has(k)) { await root.Cache.oublier('ign:' + k); await root.Cache.oublier('monde:' + k); await root.Cache.oublier('mondev:' + k); }
     await modifier(l => l.filter(z => z.id !== id));
   }
   root.Hors = { plan, estimer, lister, enregistrer, supprimer, renommer: (id, nom) => majZone(id, { nom }), autour, possible: () => !!(root.caches && root.navigator.serviceWorker) };

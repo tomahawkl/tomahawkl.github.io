@@ -16,7 +16,7 @@
   const garder = () => { try { localStorage.setItem('trail-reglages', JSON.stringify(E)); } catch { /* stockage refusé */ } };
   const CURS = { rayon: v => '± ' + fr(v, v % 1 ? 1 : 0) + ' km', minutes: v => v + ' min', km: v => v + ' km', route: v => v + ' %', transp: v => v + ' %' };
   // Mode sombre : les menus et la carte ; la photo aérienne reste telle quelle
-  const fondCarte = () => !E.sombre || ['satellite', 'osm', 'cyclosm'].includes(E.style) ? E.style : E.style === 'topo' ? 'sombreTopo' : 'nuit';
+  const fondCarte = () => !E.sombre || ['satellite', 'osm', 'cyclosm', 'officiel'].includes(E.style) ? E.style : E.style === 'topo' ? 'sombreTopo' : 'nuit';
   function peindreSombre() { document.body.classList.toggle('sombre', E.sombre); $('meta[name=theme-color]').content = E.sombre ? '#131a17' : '#fbfbf8'; self.Natif?.sombre?.(E.sombre); }
   const NOMBRES = ['dmin', 'dmax', 'ech', 'nbc', 'lmin', 'lmax', 'pmin', 'pmax', 'ret', 'allure'];
 
@@ -66,7 +66,7 @@
   let attIso = 0; const enVoiture = () => E.zone === 'voiture' && E.rayon > 0;
   function peindreIso() {
     const n = ++attIso; scene?.zoneVoiture(null); V('isoDit').textContent = ''; if (!enVoiture()) return; V('isoDit').textContent = 'Calcul de la zone';
-    setTimeout(async () => { if (n !== attIso) return; let z = null; try { z = await Isochrone.lire(E.centre, E.minutes); } catch { /* sans réseau */ } if (n !== attIso) return; V('isoDit').textContent = z ? 'Sans trafic, dans la zone colorée' + (E.minutes === +V('minutes').max ? '. Touche le chiffre pour aller jusqu\'à 180 min' : '') : 'Zone indisponible, vérifie le réseau'; scene?.zoneVoiture(z, !res.length); }, 450);
+    setTimeout(async () => { if (n !== attIso) return; let z = null; try { z = await Isochrone.zoneDe(E.centre, E.minutes); } catch { /* aucune route */ } if (n !== attIso) return; V('isoDit').textContent = z?.cercle ? `Service indisponible : zone approximative, ${z.cercle} km à vol d'oiseau` : z ? 'Sans trafic, dans la zone colorée' + (E.minutes === +V('minutes').max ? '. Touche le chiffre pour aller jusqu\'à 180 min' : '') : 'Aucune route accessible en voiture ici'; scene?.zoneVoiture(z, !res.length); }, 450);
   }
   $$('#zone button').forEach(b => b.onclick = () => change({ zone: b.dataset.v }));
   for (const k in CURS) V(k).oninput = e => change({ [k]: +e.target.value });
@@ -207,19 +207,18 @@
   function couper() { if (V('attente').hidden && !enPlus) return; enPlus = null; id++; ouvrier?.terminate(); ouvrier = null; attendre(false); }
   V('reglages').onsubmit = e => {
     e.preventDefault(); document.activeElement?.blur(); let d; try { d = demande(); erreur(''); } catch (t) { return erreur(String(t)); }
-    if (d.velo && !Monde.enFrance(d.centre)) return erreur('À vélo, le départ doit être en France pour le moment. À pied, les pays voisins sont ouverts.');
     if (enVoiture() && E.minutes > Isochrone.MAXI && Isochrone.dehors(d.centre)) return erreur(`Hors de France, le temps de route est limité à ${Isochrone.MAXI} minutes.`);
     if (enVoiture()) Object.assign(d, { minutes: E.minutes, rayon: E.minutes * 1300 });
     if (scene?.meteo.on) meteo(false);
     couper(); vider(); recherche = null; V('versP').hidden = false; V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); };
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=66'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=67'); }
     ouvrier.onerror = () => { if (enPlus) return finPlus('Le calcul a échoué. Réessaie.'); ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return; if (enPlus) return recevoirPlus(data);
       if (data.type === 'suivi') { $('progress').value = data.texte.startsWith('Chargement') ? data.part * .5 : .5 + data.part * .5; V('etape').textContent = data.texte; return; }
       if (data.type === 'erreur') return rate(data.message);
-      attendre(false); res = data.parcours.map((p, i) => ({ ...p, n: i + 1, couleur: COULEURS[i % 15], balisage: data.balisage, partiel: data.partiel, etranger: data.etranger, d: dDe(d, p), nom: d.nom, ...(d.velo && { velo: d.velo }) }));
+      attendre(false); res = data.parcours.map((p, i) => ({ ...p, n: i + 1, couleur: COULEURS[i % 15], balisage: data.balisage, partiel: data.partiel, etranger: data.etranger, cercle: data.cercle, d: dDe(d, p), nom: d.nom, ...(d.velo && { velo: d.velo }) }));
       res.forEach(p => { p.hors = p.manque.some(m => E.exig[critere(m)] === 2); }); tous = res.every(p => p.hors);
       lister(); V('versP').hidden = false; if (d.minutes) tempsAuto(res);
       const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const p of res) for (const q of p.pts) { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); }
@@ -242,7 +241,7 @@
     if (data.type === 'suivi') { enPlus.part = data.texte.startsWith('Chargement') ? data.part * .3 : .3 + data.part * .7; return boutonPlus(); }
     if (data.type === 'erreur') return finPlus(data.message);
     if (ed || enSuivi) { const moi = id; return void setTimeout(() => { if (moi === id && enPlus) recevoirPlus(data); }, 700); } // rien ne bouge sous les doigts pendant une modification ou un suivi
-    const n0 = res.length, d = res[0].d.source || res[0].d, l = data.parcours.map((p, i) => ({ ...p, n: n0 + i + 1, couleur: COULEURS[(n0 + i) % 15], balisage: data.balisage, partiel: data.partiel, etranger: data.etranger, d: dDe(d, p), nom: res[0].nom, ...(d.velo && { velo: d.velo }) })); if (!l.length) return finPlus("Pas d'autre parcours assez différent ici. Élargis le rayon ou change la distance.");
+    const n0 = res.length, d = res[0].d.source || res[0].d, l = data.parcours.map((p, i) => ({ ...p, n: n0 + i + 1, couleur: COULEURS[(n0 + i) % 15], balisage: data.balisage, partiel: data.partiel, etranger: data.etranger, cercle: data.cercle, d: dDe(d, p), nom: res[0].nom, ...(d.velo && { velo: d.velo }) })); if (!l.length) return finPlus("Pas d'autre parcours assez différent ici. Élargis le rayon ou change la distance.");
     l.forEach(p => { p.hors = p.manque.some(m => E.exig[critere(m)] === 2); }); enPlus = null; res = [...res, ...l]; tous = res.every(p => p.hors) || (tous && n0 > 0 && res.slice(0, n0).some(p => p.hors));
     if (d.minutes) tempsAuto(l);
     const y = $('main').scrollTop; lister(); dessiner(); fiche(); $$('.k').forEach(b => { b.hidden = +b.dataset.n === sel; }); const t = $('#detail .dt small'); if (t) { t.textContent = `sur ${res.length}`; V('entete').hidden = V('resume').hidden = true; } $('main').scrollTop = y;
@@ -271,7 +270,7 @@
   }
   function lister() {
     const l = visibles(), c = res.length - res.filter(p => !p.hors).length, ok = l.filter(p => !p.manque.length).length;
-    V('entete').hidden = V('resume').hidden = false; V('titre').textContent = `${l.length} parcours`; V('resume').textContent = tous && c === res.length ? "Aucun ne respecte tout ce que tu exiges. Voici les plus proches." : `${!ok ? 'Aucun ne respecte' : ok > 1 ? ok + ' respectent' : '1 respecte'} toute ta demande. Appuie sur un parcours pour le voir.`; if (res[0]?.garde === 'liste') { V('titre').textContent = 'Mes parcours'; V('resume').textContent = `${l.length} gardé${l.length > 1 ? 's' : ''} sur cet appareil. Appuie sur un parcours pour le voir.`; } else if (res[0]?.garde) V('resume').textContent = 'Parcours enregistré sur cet appareil.'; else if (res[0]?.partiel) V('resume').textContent += ' Réseau absent ou incomplet : recherche limitée aux chemins enregistrés.'; if (!res[0]?.garde && res[0]?.etranger) V('resume').textContent += " Les chemins à l'étranger ne répondent pas : recherche limitée à la France.";
+    V('entete').hidden = V('resume').hidden = false; V('titre').textContent = `${l.length} parcours`; V('resume').textContent = tous && c === res.length ? "Aucun ne respecte tout ce que tu exiges. Voici les plus proches." : `${!ok ? 'Aucun ne respecte' : ok > 1 ? ok + ' respectent' : '1 respecte'} toute ta demande. Appuie sur un parcours pour le voir.`; if (res[0]?.garde === 'liste') { V('titre').textContent = 'Mes parcours'; V('resume').textContent = `${l.length} gardé${l.length > 1 ? 's' : ''} sur cet appareil. Appuie sur un parcours pour le voir.`; } else if (res[0]?.garde) V('resume').textContent = 'Parcours enregistré sur cet appareil.'; else if (res[0]?.partiel) V('resume').textContent += ' Réseau absent ou incomplet : recherche limitée aux chemins enregistrés.'; if (!res[0]?.garde && res[0]?.cercle) V('resume').textContent += ` Zone en voiture approximative (${res[0].cercle} km à vol d'oiseau) : le service ne répond pas, le temps de route réel peut dépasser ta limite.`; if (!res[0]?.garde && res[0]?.etranger) V('resume').textContent += " Les chemins à l'étranger ne répondent pas : recherche limitée à la France.";
     const ampl = Math.max(120, ...l.map(p => { const r = p.relief ||= relief(p); return r.z - r.a; }));
     V('liste').replaceChildren(...l.map((p) => {
       const b = document.createElement('button'); b.className = 'k'; b.style.setProperty('--c', p.couleur); b.dataset.n = p.n;
@@ -362,7 +361,7 @@
     e.innerHTML = `<div class="dt"><i></i><h1${p.titre ? ' class="long"' : ''}>${xml(nomDe(p))}</h1><button class="nm" aria-label="Changer le nom" title="Changer le nom">${FL('M4 20l1-5L16 4l4 4L9 19zM13.500 6.500l4 4')}</button>${p.titre ? '' : `<small>sur ${res.length}</small>`}<span class="nav"><button class="rt" aria-label="Tous les parcours" title="Tous les parcours">${FL('M4 7h16M4 12h16M4 17h16')}</button><button class="av" aria-label="Parcours précédent">${FL('M15 5l-7 7 7 7')}</button><button class="ap" aria-label="Parcours suivant">${FL('M9 5l7 7-7 7')}</button></span></div><div class="gros"><span><b>${fr(p.km, 1)}</b>km</span><span><b>${dplus(p)}</b>m D+${dehors(p) ? ' estimé' : ''}</span><span><b>${duree(p)}</b>environ</span>${p.axes == null ? `<span><b>${fr(p.route * 100)}<em> %</em></b>route</span>` : `<span><b>${fr(p.axes * 100, p.axes < .0995 ? 1 : 0)}<em> %</em></b>grands axes</span>`}</div>
       <div class="cadre"><div class="s vues" role="group" aria-label="Couleurs du profil"${p.axes == null ? '' : ' hidden'}>${Object.entries(VUES).map(([k, n]) => `<button type="button" data-v="${k}">${n}</button>`).join('')}</div><svg class="profil" viewBox="0 0 360 146" role="img" aria-label="Profil, de ${fr(a)} à ${fr(z)} mètres d'altitude"><g class="gr">${grille}</g><g class="fond"></g>${cotes.map((b, i) => `<rect x="${X(cum[b.debut])}" y="2" width="${Math.max(3, X(cum[b.fin]) - X(cum[b.debut]))}" height="4" rx="2" fill="currentColor"/>`).join('')}<g class="cur" visibility="hidden"><line y1="${HT - 6}" y2="${B}"/><circle r="4"/></g></svg>
       <p class="lu"></p><div class="deux ici"${p.decale ? '' : ' hidden'}><button class="ch2 orig"${p.decale ? '' : ' hidden'}>Départ d'origine</button><button class="ch2 part" hidden>Partir de ce point</button></div><ul class="leg lv"></ul><p class="note" hidden></p></div>
-      ${p.importe && p.velo && p.inverse ? '<p class="avert">Sens inversé : ce GPX peut te faire prendre des sens uniques à l\'envers. Vérifie avant de partir.</p>' : ''}${p.importe && p.libre * p.km > .1 ? `<p class="avert">Hors des routes et chemins connus de l'IGN sur ${mL(p)}.</p>` : p.libre && !p.importe ? `<p class="avert">Tracé libre sur ${mL(p)} : passage non vérifié. Terrain privé, clôture ou falaise possibles.</p>` : ''}${dehors(p) ? `<p class="avert">Hors de France sur ${fr(dehors(p) * p.km, 1)} km : dénivelé estimé d'après un relief mondial. Écart habituel de 5 à 10 %, parfois 30 %. Les chemins y viennent d'OpenStreetMap seul.</p>` : ''}
+      ${p.importe && p.velo && p.inverse ? '<p class="avert">Sens inversé : ce GPX peut te faire prendre des sens uniques à l\'envers. Vérifie avant de partir.</p>' : ''}${p.importe && p.libre * p.km > .1 ? `<p class="avert">Hors des routes et chemins connus de l'IGN sur ${mL(p)}.</p>` : p.libre && !p.importe ? `<p class="avert">Tracé libre sur ${mL(p)} : passage non vérifié. Terrain privé, clôture ou falaise possibles.</p>` : ''}${dehors(p) ? `<p class="avert">Hors de France sur ${fr(dehors(p) * p.km, 1)} km : dénivelé estimé d'après un relief mondial. Écart habituel de 5 à 10 %, parfois 30 %. ${p.velo === 'route' ? 'Les routes' : 'Les chemins'} y viennent d'OpenStreetMap seul.${p.velo && p.velo !== 'route' ? ' Certains sentiers y sont interdits aux vélos sans que la carte le dise : suis les panneaux.' : ''}</p>` : ''}
       <div class="acts"><button class="inv"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h15M15 5l4 4-4 4M20 16H5M9 12.500l-4 3.500 4 4"/></svg>Inverser</button><a class="go gpx" ><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Télécharger le GPX</a></div>
       ${scene ? `<div class="duo">${p.d?.centre && !p.importe && p.axes == null ? `<button class="ch2 edt">${FL('M4 20l1-5L16 4l4 4L9 19zM13.500 6.500l4 4')}Modifier</button>` : ''}${navigator.geolocation ? `<button class="ch2 su">${FL('M20 4 4 11l7 2 2 7z')}${typeVelo(p) ? 'Suivre à vélo' : 'Suivre ma position'}</button>` : ''}</div>` : ''}
       <button class="ch2 pl gdr"></button>
@@ -415,7 +414,7 @@
   const redessiner = p => { conserver(p); const k = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(k, false); lister(); choisir(k, false); };
   const messageE = (t, ko) => { if (!V('edJeter').hidden && ed?.r) t = 'Abandonner tes modifications ?'; V('edMsg').textContent = t; V('edMsg').classList.toggle('ko', !!ko); };
   function editer(p) {
-    if (ed || enSuivi || !scene?.etat) return; if (scene.meteo.on) meteo(false); const w = new Worker('travailleur.js?v=66'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
+    if (ed || enSuivi || !scene?.etat) return; if (scene.meteo.on) meteo(false); const w = new Worker('travailleur.js?v=67'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
     if (!estGrand()) grand(true); document.body.classList.add('edite'); V('editeur').hidden = false; V('styles').hidden = true; choixE(false); V('aimant').checked = true; aimantE(); plierE(); tracerE(p);
     V('edKm').textContent = fr(p.km, 1); V('edPlus').textContent = dplus(p); V('edRoute').textContent = fr(p.route * 100) + ' %'; V('edAvert').hidden = true; V('edRetour').disabled = V('edSuppr').disabled = V('edOui').disabled = true; messageE('Chargement des chemins');
     const panne = m => { if (ed !== moi) return; moi.occupe = true; moi.panne = true; scene.editer(null); messageE(m, true); V('edOui').disabled = V('edRetour').disabled = V('edSuppr').disabled = true; };
@@ -703,7 +702,7 @@
   // ---------- Vélo : calculs à part, pour ne jamais bloquer l'écran ----------
   let ouvV = null, nV = 0; const attV = new Map();
   function calculV(action, a, suivi) {
-    if (!ouvV) { ouvV = new Worker('travailleur.js?v=66'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
+    if (!ouvV) { ouvV = new Worker('travailleur.js?v=67'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
     return new Promise((oui, non) => { attV.set(++nV, { oui, non, suivi }); ouvV.postMessage({ type: 'velo', action, id: nV, a }); });
   }
   const guideOk = (p, v) => p.guide && p.guide.vtt === (v === 'vtt') && !p.guide.incomplet, ll = p => p.pts.map(q => [q[0], q[1]]);

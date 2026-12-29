@@ -13,22 +13,23 @@
     try { const v = await charger(); await op('readwrite', s => s.put({ v, d: Date.now(), f: forme }, cle)); return v; }
     catch (e) { if (c && e.name !== 'AbortError') return c.v; throw e; }
   }
+  // En France, l'IGN et lui seul. Sur la frontière, ou à l'étranger, le réseau du pays voisin s'ajoute ; s'il manque, on continue sans lui
+  async function avecVoisins(t, signal, ici, labas) {
+    const ou = root.Monde ? root.Monde.situer(t) : 'fr'; if (ou === 'fr') return ici();
+    const [a, b] = await Promise.allSettled([ou === 'mixte' ? ici() : [], labas()]); if (a.status === 'rejected') throw a.reason; if (signal?.aborted) throw new DOMException('arrêt', 'AbortError');
+    if (b.status === 'fulfilled') return a.value.concat(b.value); const r = [...a.value]; r.sansEtranger = true; return r;
+  }
   root.Cache = {
     // Comme lire, mais une panne lève une erreur au lieu de passer pour une absence : à utiliser avant de réécrire une liste
     exact: cle => op('readonly', s => s.get(cle)).then(c => { if (c === null) throw new Error('lecture'); return c?.v ?? null; }),
     garder, lire: cle => op('readonly', s => s.get(cle)).then(c => c?.v ?? null), poser: (cle, v) => op('readwrite', s => s.put({ v, d: Date.now() }, cle)), oublier: cle => op('readwrite', s => s.delete(cle)),
     vider: () => op('readwrite', s => s.clear()),
-    // En France, l'IGN et lui seul. Sur la frontière, ou à l'étranger, les chemins du pays voisin s'ajoutent ; s'ils manquent, on continue sans eux
-    ign: async (t, signal, neuf) => {
-      const ici = () => garder('ign:' + t.cle, () => root.Parcours.lireIGN(t, signal), neuf === true, 2), ou = root.Monde ? root.Monde.situer(t) : 'fr'; if (ou === 'fr') return ici();
-      const [a, b] = await Promise.allSettled([ou === 'mixte' ? ici() : [], garder('monde:' + t.cle, () => root.Monde.secteur(t, signal), neuf === true, 1)]); if (a.status === 'rejected') throw a.reason; if (signal?.aborted) throw new DOMException('arrêt', 'AbortError');
-      if (b.status === 'fulfilled') return a.value.concat(b.value); const r = [...a.value]; r.sansEtranger = true; return r;
-    },
-    velo: t => garder('velo:' + t.cle, () => root.Guide.lireIGN(t, AbortSignal.timeout(20000))).then(l => root.Parcours.completer(l)),
-    route: (t, fin, signal) => garder((fin ? 'r5:' : 'r4:') + t.cle, () => root.Boucles.lireIGN(t, fin, signal), false, 2),
+    ign: (t, signal, neuf) => avecVoisins(t, signal, () => garder('ign:' + t.cle, () => root.Parcours.lireIGN(t, signal), neuf === true, 2), () => garder('monde:' + t.cle, () => root.Monde.secteur(t, signal), neuf === true, 1)),
+    velo: t => avecVoisins(t, undefined, () => garder('velo:' + t.cle, () => root.Guide.lireIGN(t, AbortSignal.timeout(20000))).then(l => root.Parcours.completer(l)), () => garder('mondev:' + t.cle, () => root.Monde.secteurVelo(t, AbortSignal.timeout(30000)), false, 1)),
+    route: (t, fin, signal) => avecVoisins(t, signal, () => garder((fin ? 'r5:' : 'r4:') + t.cle, () => root.Boucles.lireIGN(t, fin, signal), false, 2), () => garder((fin ? 'monder:' : 'monderl:') + t.cle, () => root.Monde.secteurRoute(t, fin, signal), false, 1)),
     osmVtt: (b, signal) => garder('osmv:' + b.join(), () => root.Parcours.lireOSM(b, signal, true)),
     // Réseau du VTT : celui du guidage, sans escaliers ni voies interdites ; grands axes et sens uniques comptent comme à éviter
-    vtt: async t => (await root.Cache.velo(t)).filter(f => !f[6] && f[8].every(p => p[2] > -50)).map(f => [f[0], f[1], f[2] || f[3] || f[5] <= 3 ? 1 : 0, f[8]]),
+    vtt: async t => { const l = await root.Cache.velo(t), r = l.filter(f => !f[6] && f[8].every(p => p[2] > -50)).map(f => [f[0], f[1], f[2] || f[3] || f[5] <= 3 ? 1 : 0, f[8]]); if (l.sansEtranger) r.sansEtranger = true; return r; },
     osm: (b, signal) => garder('osm:' + b.join(), () => root.Parcours.lireOSM(b, signal)),
   };
 })(typeof self !== 'undefined' ? self : globalThis);

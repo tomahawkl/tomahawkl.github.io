@@ -26,13 +26,14 @@
     const q = `BBOX(geometrie,${t.b[1]},${t.b[0]},${t.b[3]},${t.b[2]}) AND nature IN ('Route à 1 chaussée','Route à 2 chaussées','Rond-point') AND etat_de_l_objet='En service' AND acces_vehicule_leger='Libre' AND prive=false AND importance IN ('1','2','3','4'${fin ? ",'5'" : ''})`; let r = [];
     for (let i = 0; i < 16; i++) {
       const u = 'https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&SRSNAME=EPSG:4326&SORTBY=cleabs&COUNT=5000' + `&TYPENAMES=BDTOPO_V3:troncon_de_route&PROPERTYNAME=${CHAMPS}&STARTINDEX=${i * 5000}&CQL_FILTER=${encodeURIComponent(q)}`; let f;
-      for (let essai = 0; ; essai++) try { const x = await fetch(u, { signal }); if (!x.ok) throw new Error('IGN ' + x.status); f = (await x.json()).features; break; } catch (e) { if (e.name === 'AbortError' || essai > 1 || root.navigator?.onLine === false) throw e; await new Promise(k => setTimeout(k, 800 * (essai + 1))); }
+      for (let essai = 0; ; essai++) try { const s = AbortSignal.timeout(25000), x = await fetch(u, { signal: signal && AbortSignal.any ? AbortSignal.any([signal, s]) : signal || s }); if (!x.ok) throw new Error('IGN ' + x.status); f = (await x.json()).features; break; } catch (e) { if (signal?.aborted || essai > 1 || root.navigator?.onLine === false) throw e; await new Promise(k => setTimeout(k, 800 * (essai + 1))); }
       r = r.concat(alleger(f)); if (f.length < 5000) break;
     } return P.completer(r);
   }
 
   // ---------- Réseau ----------
   function construire(troncons, centre, connu) {
+    if (root.Monde) troncons = root.Monde.raccorder(troncons).map(root.Monde.lisser);
     const X = [], id = new Map(), adj = [], E = [], vus = new Set(), noeud = p => { const k = p[0] + ',' + p[1]; let i = id.get(k); if (i === undefined) { i = X.length; id.set(k, i); X.push(p); adj.push([]); } return i; };
     for (const [cle, imp, sens, ville, vert, c] of troncons) {
       if (vus.has(cle)) continue; vus.add(cle); const a = noeud(c[0]), b = noeud(c[c.length - 1]); if (a === b) continue; let l = 0, u = 0, d = 0, ref = c[0][2]; for (let i = 1; i < c.length; i++) { l += dist(c[i - 1], c[i]); const z = c[i][2]; if (z > ref) u += z - ref; else d += ref - z; ref = z; }
@@ -145,8 +146,8 @@
   const emprise = o => (o.rayon || 0) + o.km * 250 + 1500, FIN = 60;
   async function charger(o, suivi = () => {}, signal, sources = {}) {
     const lire = sources.route || lireIGN, fin = o.km <= FIN, l = tuiles(o.centre, emprise(o)).map(t => ({ t, fin })), res = []; if (!fin) for (const t of tuiles(o.centre, (o.rayon || 0) + 1500)) { const x = l.find(y => y.t.cle === t.cle); if (x) x.fin = true; else l.push({ t, fin: true }); }
-    let fait = 0, i = 0, manquants = 0, panne = null; await Promise.all(Array.from({ length: 5 }, async () => { while (i < l.length) { const { t, fin } = l[i++]; try { res.push(await lire(t, fin, signal)); } catch (e) { if (e.name === 'AbortError' || (o.centre[0] >= t.b[0] && o.centre[0] <= t.b[2] && o.centre[1] >= t.b[1] && o.centre[1] <= t.b[3])) throw e; manquants++; panne = e; } suivi('Chargement des routes', ++fait / l.length); } }));
-    if (manquants > l.length * .7) throw panne; return { graphe: construire(res.flat(), o.centre, sources.connu), tuiles: l.length, manquants };
+    let fait = 0, i = 0, manquants = 0, etranger = 0, panne = null; await Promise.all(Array.from({ length: 5 }, async () => { while (i < l.length) { const { t, fin } = l[i++]; try { const r = await lire(t, fin, signal); if (r.sansEtranger) etranger++; res.push(r); } catch (e) { if (e.name === 'AbortError' || (o.centre[0] >= t.b[0] && o.centre[0] <= t.b[2] && o.centre[1] >= t.b[1] && o.centre[1] <= t.b[3])) throw e; manquants++; panne = e; } suivi('Chargement des routes', ++fait / l.length); } }));
+    if (manquants > l.length * .7) throw panne; return { graphe: construire(res.flat(), o.centre, sources.connu), tuiles: l.length, manquants, etranger };
   }
   root.Boucles = { charger, calculer, inverser, construire, emprise, lireIGN, tuiles };
 })(typeof self !== 'undefined' ? self : globalThis);
