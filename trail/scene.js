@@ -427,7 +427,7 @@ const rendu = (m, gl) => { if (!m.rendu3) { m.rendu3 = new T.WebGLRenderer({ can
 function meteoSiBesoin(carte, o) {
   let m = null; const panne = e => { console.warn(e); try { m?.activer(false); } catch { /* déjà éteinte */ } o.dire({ etat: 'panne' }); };
   return { get on() { return !!m?.on; }, get etat() { return m?.etat || { on: false }; }, activer(v) { if (!v && !m) return; try { m ||= creerMeteo(carte, { ...o, panne }); m.modele(o.modele || 'arome'); m.activer(v); } catch (e) { panne(e); } },
-    modele(v) { o.modele = v; m?.modele(v); }, heure(v) { m?.heure(v); }, serie: c => m?.serie(c) || [], get source() { return m?.source; }, oter() { m?.oter(); }, poser() { try { m?.poser(); } catch (e) { panne(e); } }, animer(t) { if (!m?.on) return 0; try { return m.animer(t); } catch (e) { panne(e); return 0; } } };
+    modele(v) { o.modele = v; m?.modele(v); }, lire() { m?.verifier(); }, heure(v) { m?.heure(v); }, serie: c => m?.serie(c) || [], get source() { return m?.source; }, oter() { m?.oter(); }, poser() { try { m?.poser(); } catch (e) { panne(e); } }, animer(t) { if (!m?.on) return 0; try { return m.animer(t); } catch (e) { panne(e); return 0; } } };
 }
 function creerMeteo(carte, { sombre, calme, dire, libre, panne }) {
   const N = 26, G = 2000, sc = new T.Scene(), cam = new T.Camera(), hemi = new T.HemisphereLight('#ffffff', '#93a3b4', 2.2), so = new T.DirectionalLight('#fff4de', 1.5), nb = v => { const x = Math.sin(v) * 43758.5453; return x - Math.floor(x); }, doux = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -443,16 +443,25 @@ function creerMeteo(carte, { sombre, calme, dire, libre, panne }) {
       void main() { vec2 q = clamp(e.xy, vec2(0.), vec2(textureSize(d, 0)) - 1.001), f = fract(q); ivec2 k = ivec2(q); vec3 v = mix(mix(n(k), n(k + ivec2(1, 0)), f.x), mix(n(k + ivec2(0, 1)), n(k + ivec2(1, 1)), f.x), f.y); float r = v.x; vec3 p = mix(mix(mix(vec3(.45, .78, .95), vec3(.16, .47, .88), pas(.3, r)), vec3(.27, .17, .8), pas(1., r)), vec3(.82, .12, .45), pas(4., r)); p = mix(p, vec3(.97, .94, 1.), step(.35, v.y / max(r, .05))); float w = pas(.05, r), o = smoothstep(.1, 1., v.z) * (nuit > .5 ? .55 : .42); gl_FragColor = vec4(mix(vec3(.09, .12, .18), p, w), mix(o, .54, w) * e.w); }` })); m.frustumCulled = false; m.renderOrder = -1; sc.add(m); return m; })();
   let on = false, g = null, h = 0, cible = 0, og = null, u = 1, c = 1, zl = null, toits = null, toit = 0, haute = 1, cx = 0, cy = 0, rd = null, attente = 0, tour = 0, derive = 0, phase = 0, V = null, attendu = '', temps = 0, modele = 'arome', ctrl = null, niveau = 0, lent = 0, avant = 0, calcul = 0;
   const S = [];
-  let voulu = '';
+  let voulu = '', reprise = 0;
+  const vieille = () => !!g && Math.floor(Date.now() / 36e5) !== Math.floor(g.lu / 36e5);
+  // Rien n'est lu en déplaçant la carte : si la vue sort de la zone lue, ou si l'heure a changé, le bouton Màj est proposé. Une zone déjà connue revient seule
+  function bouger() {
+    if (!on || attendu) return; if (!g) return reprise || verifier(); const c = carte.getCenter(), v = [[c.lng, c.lat], carte.getZoom(), modele, g], utile = Meteo.cle(Meteo.cadre(...v)) !== g.cle || vieille(); if (reprise) { if (utile || voulu) return; clearTimeout(reprise); reprise = 0; } // revenu en zone connue : plus rien à attendre
+   
+    if (utile && !Meteo.cout(...v)) return verifier(); dire({ etat: 'maj', utile });
+  }
+  setInterval(() => { if (on && !document.hidden) bouger(); }, 60000);
   async function verifier() {
-    if (!on) return; if (voulu) { modele = voulu; voulu = ''; } const co = carte.getCenter(), z = carte.getZoom(), k = self.Meteo ? Meteo.cle(Meteo.cadre([co.lng, co.lat], z, modele, g)) : 'premier'; if (g?.cle === k) { if (attendu) { tour++; ctrl?.abort(); attendu = ''; } return dire({ etat: 'ok', n: g.n, h0: g.h0, h: cible, modele }); } if (attendu === k) return; const moi = ++tour; ctrl?.abort(); ctrl = new AbortController(); attendu = k; dire({ etat: 'charge', neuf: !g });
+    if (!on) return; if (voulu) { modele = voulu; voulu = ''; } clearTimeout(reprise); reprise = 0; let co = carte.getCenter(), z = carte.getZoom(); const k = self.Meteo ? Meteo.cle(Meteo.cadre([co.lng, co.lat], z, modele, g)) : 'premier'; if (g?.cle === k && !vieille()) { if (attendu) { tour++; ctrl?.abort(); attendu = ''; } dire({ etat: 'ok', n: g.n, h0: g.h0, h: cible, modele }); return bouger(); } if (attendu === k) return; const moi = ++tour; ctrl?.abort(); ctrl = new AbortController(); attendu = k; dire({ etat: 'charge', neuf: !g });
     try {
       // D'abord la carte et les calculs en cours, ensuite seulement la météo
-      while (!libre() || carte.isMoving() || !carte.areTilesLoaded()) { await new Promise(r => setTimeout(r, 300)); if (moi !== tour || !on) return; }
-      if (!self.Meteo) await new Promise((oui, non) => { const e = document.createElement('script'); e.src = 'meteo.js?v=75'; e.onload = oui; e.onerror = () => { e.remove(); non(new Error('reseau')); }; document.head.append(e); }); if (moi !== tour || !on) return;
-      const r = await Meteo.charger([co.lng, co.lat], z, modele, ctrl.signal, g); if (moi !== tour || !on) return; if (!g) { h = cible = Math.max(0, Math.min(r.n - 1, (Date.now() - r.h0) / 36e5)); } else if (g.h0 !== r.h0) { const e = (g.h0 - r.h0) / 36e5; h += e; cible += e; } h = Math.max(0, Math.min(r.n - 1, h)); cible = Math.max(0, Math.min(r.n - 1, cible)); g = r; calcul = 0; dire({ etat: 'ok', n: r.n, h0: r.h0, h: cible, modele }); carte.triggerRepaint(); } catch (e) { if (moi === tour && on) { const autre = g && modele !== g.m && modele; if (g) modele = g.m; /* le ciel affiché reste celui de l'ancien modèle, le bouton aussi, jusqu'à l'arrivée du nouveau */ voulu = e.dans && autre || ''; const p = carte.getCenter(); dire({ etat: e.message, modele, voulu, dans: e.dans, hors: !!g && !Meteo.connu(g, p.lng, p.lat) }); if (e.dans) { clearTimeout(attente); attente = setTimeout(verifier, e.dans + 300); } } } finally { if (moi === tour) attendu = ''; }
+      while (!(g && self.Meteo && !Meteo.cout([co.lng, co.lat], z, modele, g)) && (!libre() || carte.isMoving() || !carte.areTilesLoaded())) { await new Promise(r => setTimeout(r, 300)); if (moi !== tour || !on) return; }
+      if (!self.Meteo) await new Promise((oui, non) => { const e = document.createElement('script'); e.src = 'meteo.js?v=76'; e.onload = oui; e.onerror = () => { e.remove(); non(new Error('reseau')); }; document.head.append(e); }); if (moi !== tour || !on) return;
+      co = carte.getCenter(); z = carte.getZoom(); // la vue a pu bouger pendant l'attente
+      const r = await Meteo.charger([co.lng, co.lat], z, modele, ctrl.signal, g); if (moi !== tour || !on) return; if (!g) { h = cible = Math.max(0, Math.min(r.n - 1, (Date.now() - r.h0) / 36e5)); } else if (g.h0 !== r.h0) { const e = (g.h0 - r.h0) / 36e5; h += e; cible += e; } h = Math.max(0, Math.min(r.n - 1, h)); cible = Math.max(0, Math.min(r.n - 1, cible)); g = r; calcul = 0; dire({ etat: 'ok', n: r.n, h0: r.h0, h: cible, modele }); carte.triggerRepaint(); } catch (e) { if (moi === tour && on) { const autre = g && modele !== g.m && modele; if (g) modele = g.m; /* le ciel affiché reste celui de l'ancien modèle, le bouton aussi, jusqu'à l'arrivée du nouveau */ voulu = e.dans && autre || ''; const p = carte.getCenter(); dire({ etat: e.message, modele, voulu, dans: e.dans, hors: !!g && !Meteo.connu(g, p.lng, p.lat) }); if (e.dans) { clearTimeout(reprise); reprise = setTimeout(verifier, e.dans + 300); } } } finally { if (moi === tour) { attendu = ''; if (g) bouger(); } }
   }
-  carte.on('moveend', () => { clearTimeout(attente); if (on) attente = setTimeout(verifier, 800); });
+  carte.on('moveend', () => { clearTimeout(attente); if (on) attente = setTimeout(bouger, g ? 150 : 800); });
   // Le ciel suit la vue : case fixe au sol, taille liée au zoom, hauteur au-dessus du relief
   function placer() {
     const z = Math.round(carte.getZoom()), m = L.MercatorCoordinate.fromLngLat(carte.getCenter()), k = m.meterInMercatorCoordinateUnits(), px = 1 / (512 * 2 ** z) / k, pas = 1 / 512 / 2 ** z * 92; c = 92 * px; const b = carte.getBearing() * RAD, av = Math.min(1, carte.getPitch() / 55) * N * .15 * pas, X = Math.round((m.x + Math.sin(b) * av) / pas), Y = Math.round((m.y - Math.cos(b) * av) / pas);
@@ -479,7 +488,7 @@ function creerMeteo(carte, { sombre, calme, dire, libre, panne }) {
   }
   return {
     get on() { return on; }, get etat() { return { on, h, cible, n: g?.n, h0: g?.h0, nuages: bas.count, voiles: haut.count, gouttes: gouttes.count }; },
-    activer(o) { if (on === o) return; on = o; tour++; attendu = ''; niveau = lent = avant = 0; if (o) { this.poser(); verifier(); } else { ctrl?.abort(); g = null; this.oter(); } carte.triggerRepaint(); },
+    activer(o) { if (on === o) return; on = o; tour++; attendu = ''; clearTimeout(reprise); reprise = 0; niveau = lent = avant = 0; if (o) { this.poser(); verifier(); } else { ctrl?.abort(); g = null; this.oter(); } carte.triggerRepaint(); },
     modele(m) { voulu = ''; if (m === modele) return; modele = m; if (on) verifier(); },
     heure(v) { cible = v; if (calme) { h = v; calcul = 0; } }, verifier,
     // Heure par heure, au centre de la carte ou au point demandé ; rien hors de la zone lue

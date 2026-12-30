@@ -218,7 +218,7 @@
     if (scene?.meteo.on) meteo(false);
     couper(); vider(); recherche = null; V('versP').hidden = false; V('titre').textContent = 'Recherche en cours'; V('resume').textContent = ''; onglet('p'); poser(1, false); attendre(true); $('progress').value = 0; V('etape').textContent = 'Chargement des chemins';
     const moi = ++id, rate = m => { attendre(false); vider(); onglet('r'); erreur(m); noterEcran(); }; noterCherche();
-    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=75'); }
+    if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=76'); }
     ouvrier.onerror = () => { if (enPlus) return finPlus('Le calcul a échoué. Réessaie.'); ouvrier = null; if (moi === id) rate('Le calcul a échoué. Réduis la distance et réessaie.'); };
     ouvrier.onmessage = async ({ data }) => {
       if (data.id !== id) return; if (enPlus) return recevoirPlus(data);
@@ -239,7 +239,7 @@
   const dDe = (d, p) => p.secteur ? { ...d, deja: undefined, minutes: undefined, centre: p.secteur, rayon: Isochrone.RAYON, source: { ...d, deja: undefined } } : d;
   // Quinze parcours de plus : même demande, autre tirage, et rien qui ressemble à ceux déjà proposés
   function encore() {
-    if (enPlus || !res.length) return; if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=75'); ouvrier.onerror = () => { ouvrier = null; finPlus('Le calcul a échoué. Réessaie.'); }; ouvrier.onmessage = ({ data }) => { if (data.id === id && enPlus) recevoirPlus(data); }; } const d = { ...(res[0].d.source || res[0].d), graine: 1 + Math.floor(Math.random() * 1e6), deja: res.map(p => (p.initial?.pts || p.pts).map(q => [q[0], q[1]])) }, z = boite(d.centre, emprise(d));
+    if (enPlus || !res.length) return; if (!ouvrier) { ouvrier = new Worker('travailleur.js?v=76'); ouvrier.onerror = () => { ouvrier = null; finPlus('Le calcul a échoué. Réessaie.'); }; ouvrier.onmessage = ({ data }) => { if (data.id === id && enPlus) recevoirPlus(data); }; } const d = { ...(res[0].d.source || res[0].d), graine: 1 + Math.floor(Math.random() * 1e6), deja: res.map(p => (p.initial?.pts || p.pts).map(q => [q[0], q[1]])) }, z = boite(d.centre, emprise(d));
     enPlus = { part: 0 }; id++; boutonPlus(); ouvrier.postMessage({ id, demande: d, connu: histo && { lignes: histo.autour(z), carres: [...histo.carres] } });
   }
   const boutonPlus = m => { const b = V('encore'); if (!b) return; b.disabled = !!enPlus; b.textContent = enPlus ? `Recherche en cours, ${Math.round(enPlus.part * 100)} %` : '15 parcours de plus'; if (m) b.insertAdjacentHTML('afterend', `<p class="p" role="status">${m}</p>`); };
@@ -426,7 +426,7 @@
   const redessiner = p => { conserver(p); const k = visibles().indexOf(p); scene?.parcours(visibles()); scene?.choisir(k, false); lister(); choisir(k, false); };
   const messageE = (t, ko) => { if (!V('edJeter').hidden && ed?.r) t = 'Abandonner tes modifications ?'; V('edMsg').textContent = t; V('edMsg').classList.toggle('ko', !!ko); };
   function editer(p) {
-    if (ed || enSuivi || !scene?.etat) return; if (scene.meteo.on) meteo(false); const w = new Worker('travailleur.js?v=75'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
+    if (ed || enSuivi || !scene?.etat) return; if (scene.meteo.on) meteo(false); const w = new Worker('travailleur.js?v=76'), moi = ed = { p, w, occupe: true, choisi: -1, r: null }, z = boite(p.d.centre, emprise(p.d));
     if (!estGrand()) grand(true); document.body.classList.add('edite'); V('editeur').hidden = false; V('styles').hidden = true; choixE(false); V('aimant').checked = true; aimantE(); plierE(); tracerE(p);
     V('edKm').textContent = fr(p.km, 1); V('edPlus').textContent = dplus(p); V('edRoute').textContent = fr(p.route * 100) + ' %'; V('edAvert').hidden = true; V('edRetour').disabled = V('edSuppr').disabled = V('edOui').disabled = true; messageE('Chargement des chemins');
     const panne = m => { if (ed !== moi) return; moi.occupe = true; moi.panne = true; scene.editer(null); messageE(m, true); V('edOui').disabled = V('edRetour').disabled = V('edSuppr').disabled = true; };
@@ -731,7 +731,7 @@
   // ---------- Vélo : calculs à part, pour ne jamais bloquer l'écran ----------
   let ouvV = null, nV = 0; const attV = new Map();
   function calculV(action, a, suivi) {
-    if (!ouvV) { ouvV = new Worker('travailleur.js?v=75'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
+    if (!ouvV) { ouvV = new Worker('travailleur.js?v=76'); ouvV.onmessage = ({ data }) => { const x = attV.get(data.id); if (!x) return; if (data.type === 'suivi') return x.suivi?.(data.part); attV.delete(data.id); data.erreur ? x.non(new Error(data.erreur)) : x.oui(data.r); }; ouvV.onerror = () => { const l = [...attV.values()]; attV.clear(); ouvV?.terminate(); ouvV = null; l.forEach(x => x.non(new Error('calcul'))); }; }
     return new Promise((oui, non) => { attV.set(++nV, { oui, non, suivi }); ouvV.postMessage({ type: 'velo', action, id: nV, a }); });
   }
   const guideOk = (p, v) => p.guide && p.guide.vtt === (v === 'vtt') && !p.guide.incomplet, ll = p => p.pts.map(q => [q[0], q[1]]);
@@ -1076,7 +1076,7 @@
   }
   function direM() {
     if (!meT) return; const v = Math.round(+V('meB').value), d = heureM(v), { l, d: dep, estime } = serieM(), i = l[v]; V('meB').setAttribute('aria-valuetext', V('meH').textContent = `${jourM(d)}, ${d.getHours()} h`); $$('#meL button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === lieuM));
-    const b = document.createElement('b'); b.textContent = dep ? dep.nom : 'Au centre de la carte'; if (!dep && !l.length) { V('meF').getContext('2d').clearRect(0, 0, 1e4, 1e4); if (etatM === 'ok') V('meV').textContent = 'Lecture des prévisions'; return; } let t = !i ? ' : prévision en cours de lecture' : ` : ${cielDe(i)}, ${eauDe(i)}${i.risque >= 0 ? `, risque ${fr(i.risque * 100)}\u00a0%` : ''}.`;
+    const b = document.createElement('b'); b.textContent = dep ? dep.nom : 'Au centre de la carte'; if (!dep && !l.length) { V('meF').getContext('2d').clearRect(0, 0, 1e4, 1e4); if (etatM === 'ok') V('meV').textContent = 'Zone pas encore lue : appuie sur Màj pour la charger'; return; } let t = !i ? ' : prévision en cours de lecture' : ` : ${cielDe(i)}, ${eauDe(i)}${i.risque >= 0 ? `, risque ${fr(i.risque * 100)}\u00a0%` : ''}.`;
     if (i && dep) { if (dep.h) { const s = l.slice(v, Math.ceil(v + dep.h)), p = Math.max(...s.map(q => q.pluie)); t += ` Sortie de ${dep.duree.replaceAll(' ', '\u00a0')} : ${s.length < dep.h ? 'dépasse la prévision' : p < .05 ? 'au sec' : `jusqu'à ${fr(p, 1)}\u00a0mm/h`}.`; } const s = secM(l, v); if (s) t += ` ${s}.`; if (estime) t += ' Estimation, lecture au point exact impossible.'; }
     V('meV').replaceChildren(b, t); frise(l, dep?.h);
   }
@@ -1098,7 +1098,7 @@
   const boutonsM = m => $$('#meM button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === m));
   let etatM = ''; // la frise d'une autre zone ne reste jamais sous les yeux
   function etatMeteo(e) {
-    etatM = e.etat;
+    if (e.etat === 'maj') { V('meMaj').hidden = !e.utile; return; } V('meMaj').hidden = true; etatM = e.etat;
     if (e.modele && e.modele !== E.modele) { change({ modele: e.modele }); boutonsM(e.modele); }
     if (e.etat === 'panne') { meteo(false); return annonce('La météo a été fermée : ce téléphone ne parvient pas à la dessiner'); }
     if (e.etat === 'charge') { if (e.neuf) V('meH').textContent = 'Météo'; V('meV').textContent = libreM() ? 'Lecture des prévisions' : 'Prévisions lues après le calcul en cours'; return; }
@@ -1112,7 +1112,7 @@
   function meteo(o) { if (!scene) return; V('meteoC').checked = o; V('meteo').hidden = V('srcM').hidden = !o; document.body.classList.toggle('meteo', o); lieuM = 'depart'; if (!o) { jeuM(false); meT = null; if (avantR) V('meR').onclick(); } else { etatMeteo({ etat: 'charge', neuf: true }); V('meB').disabled = V('mePlay').disabled = true; } if (o) { boutonsM(E.modele); scene.meteo.modele(E.modele); } scene.meteo.activer(o); if (o && !estGrand()) grand(true); accorder(); }
   $$('#meL button').forEach(b => b.onclick = () => { lieuM = b.dataset.v; $$('#meL button').forEach(q => q.setAttribute('aria-pressed', q === b)); direM(); });
   $$('#meM button').forEach(b => b.onclick = () => { if (b.dataset.v === E.modele) return; change({ modele: b.dataset.v }); boutonsM(E.modele); scene.meteo.modele(E.modele); });
-  V('meteoC').onchange = e => { const o = e.target.checked; menu(false); meteo(o); }; V('meX').onclick = () => meteo(false); V('mePlay').onclick = () => jeuM(!meJeu);
+  V('meteoC').onchange = e => { const o = e.target.checked; menu(false); meteo(o); }; V('meX').onclick = () => meteo(false); V('mePlay').onclick = () => jeuM(!meJeu); V('meMaj').onclick = () => scene.meteo.lire();
   // Le doigt sur la frise choisit aussi l'heure
   const surF = e => { if (!meT || (e.type === 'pointermove' && !e.buttons)) return; const r = V('meF').getBoundingClientRect(); V('meB').value = Math.round((e.clientX - r.left - 17) / (r.width - 34) * (meT.n - 1)); V('meB').dispatchEvent(new Event('input')); };
   V('meF').addEventListener('pointerdown', e => { V('meF').setPointerCapture(e.pointerId); surF(e); }); V('meF').addEventListener('pointermove', surF);

@@ -28,10 +28,10 @@
   async function charger(c, zoom, modele, signal, avant) {
     const g = cadre(c, zoom, modele, avant), k = cle(g), a = garde.get(k); if (a && Math.floor(Date.now() / 36e5) === Math.floor(a.lu / 36e5)) return a;
     const la = [], lo = [], A = [], champs = g.m === 'icon' ? [...CH, 'precipitation_probability'] : CH; for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { if (i % PAS === 0 && j % PAS === 0) A.push(j * NX + i); la.push(+(g.y + (CY - j) * P).toFixed(4)); lo.push(+(g.x + (i - CX) * PX).toFixed(4)); }
-    if (bloque && Date.now() < bloque.fin) throw new Error(bloque.quoi); bloque = null;
-    const tous = la.map((_, i) => i), h = Math.floor(Date.now() / 36e5), neufs = tous.filter(i => !lus.has([g.m, la[i], lo[i], h].join())).length + A.filter(i => !lus.has(['x', la[i], lo[i], h].join())).length, d = attente(neufs); if (d > 0) throw pause(d);
+    const ferme = bloque && Date.now() < bloque.fin; if (!ferme) bloque = null; const tous = la.map((_, i) => i), h = Math.floor(Date.now() / 36e5), manque = tous.filter(i => !lus.has([g.m, la[i], lo[i], h].join())).length; // tout est connu : rien ne retient l'affichage
+    if (manque) { if (ferme) throw new Error(bloque.quoi); const d = attente(manque + A.filter(i => !lus.has(['x', la[i], lo[i], h].join())).length); if (d > 0) throw pause(d); }
     // À part, un point sur trois : le vent, et le risque de pluie d'ICON car AROME n'en donne pas. Ni retard ni blocage si cette lecture échoue
-    const annexe = lirePoints('x', la, lo, A, 'precipitation_probability,wind_speed_10m,wind_direction_10m', MODELES.icon, AbortSignal.timeout(8000)).catch(() => null);
+    const annexe = ferme ? null : lirePoints('x', la, lo, A, 'precipitation_probability,wind_speed_10m,wind_direction_10m', MODELES.icon, AbortSignal.timeout(8000)).catch(() => null);
     const l = await lirePoints(g.m, la, lo, tous, champs, MODELES[g.m], AbortSignal.any ? AbortSignal.any([signal, AbortSignal.timeout(20000)]) : signal);
     const n = Math.min(H, ...l.map(q => q.hourly.time.length - 1)), v = Object.fromEntries([...CH, 'precipitation_probability'].map(c => [c, new Float32Array(n * NN).fill(NaN)])); l.forEach((q, i) => { for (const c of champs) for (let h = 0; h < n; h++) v[c][h * NN + i] = q.hourly[c]?.[h + cumul(c)] ?? NaN; });
     // Fin de prévision absente pour un modèle court : la durée s'arrête à la dernière heure complète
@@ -54,6 +54,8 @@
     for (let h = 0; h < Math.min(H, q.time.length - 1) && q.precipitation[h + 1] != null; h++) { const T = val('cloud_cover', h) / 100, r = x?.time?.[0] === q.time[0] ? x.precipitation_probability?.[h + 1] : null, etages = q.cloud_cover_low?.[h] == null || q.cloud_cover_mid?.[h] == null ? [T, 0, val('cloud_cover_high', h) / 100] : [val('cloud_cover_low', h) / 100, val('cloud_cover_mid', h) / 100, val('cloud_cover_high', h) / 100]; serie.push({ pluie: val('precipitation', h), neige: val('snowfall', h), nuages: T, epais: epais([0, 0, 0, ...etages]), risque: r == null ? NaN : r / 100 }); }
     if (serie.length < 2) throw new Error('service'); const o = { h0, serie, lu: Date.now() }; points.set(k, o); if (points.size > 40) points.delete(points.keys().next().value); return o;
   }
+  // Nombre de points qu'il faudrait demander au service pour lire la vue : 0 si tout est déjà connu
+  function cout(c, zoom, modele, avant) { const g = cadre(c, zoom, modele, avant), h = Math.floor(Date.now() / 36e5), a = garde.get(cle(g)); if (a && Math.floor(a.lu / 36e5) === h) return 0; let n = 0; for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) if (!lus.has([g.m, +(g.y + (CY - j) * P).toFixed(4), +(g.x + (i - CX) * PX).toFixed(4), h].join())) n++; return n; }
   const place = (g, lon, lat) => [(lon - g.x) / PX + CX, (g.y - lat) / P + CY];
   // Valeurs en un point et à une heure quelconques : [pluie mm/h, neige cm/h, nuages, bas, moyens, hauts, risque de pluie], nuages et risque de 0 à 1, risque NaN si le modèle ne le donne pas
   function lire(g, lon, lat, h, s = []) {
@@ -67,5 +69,5 @@
   const connu = (g, lon, lat) => { const [x, y] = place(g, lon, lat); return Math.max(0, Math.min(1, 1 - Math.max(-x, x - NX + 1, -y, y - NY + 1) / 1.2)); };
   // Pour la carte graphique : valeurs de tous les points à l'heure demandée [pluie, neige, épaisseur, 1]
   const S = [], noeuds = (g, h, d) => { for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const v = lire(g, g.x + (i - CX) * PX + 1e-7, g.y + (CY - j) * P - 1e-7, h, S), k = (j * NX + i) * 4; d[k] = v[0]; d[k + 1] = v[1]; d[k + 2] = epais(v); d[k + 3] = 1; } };
-  root.Meteo = { point, NX, NY, place, noeuds, epais, connu, charger, lire, cadre, cle };
+  root.Meteo = { point, cout, NX, NY, place, noeuds, epais, connu, charger, lire, cadre, cle };
 })(typeof self !== 'undefined' ? self : globalThis);
