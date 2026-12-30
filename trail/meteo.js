@@ -9,13 +9,30 @@
   // Le service donne à 15 h la pluie tombée de 14 h à 15 h. Ici, 15 h veut dire « de 15 h à 16 h » : ce qui attend quelqu'un qui part à 15 h
   const cumul = c => /^(precip|snow)/.test(c) ? 1 : 0;
   const url = (la, lo, champs, modele) => `https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&hourly=${champs}&models=${modele}&forecast_hours=${H + 1}&timeformat=unixtime&timezone=UTC`;
+  // Le service gratuit compte chaque point lu : 600 par minute. Un point déjà lu dans l'heure n'est jamais redemandé (seule la partie nouvelle d'une zone est lue),
+  // et si la minute est déjà bien remplie, on attend au lieu d'aller jusqu'au refus
+  const lus = new Map(), MAX = 575; let compte = [], bloque = null;
+  const depense = n => compte.push([Date.now(), n]), attente = n => { const t = Date.now(); compte = compte.filter(q => t - q[0] < 61000); let s = compte.reduce((a, q) => a + q[1], 0), d = 0; for (const [q, k] of compte) { if (s + n <= MAX) break; s -= k; d = q + 61000 - t; } return d; };
+  const pause = d => Object.assign(new Error('patience'), { dans: Math.max(1000, d) });
+  // Refus du service : selon la limite atteinte, on reprend dans une minute ou on attend l'heure suivante, ou le lendemain
+  async function refus(r) { const m = await r.json().then(j => String(j.reason), () => ''), d = Date.now(); if (/daily/i.test(m)) { bloque = { quoi: 'jour', fin: Math.min(d + 36e5, new Date(d).setUTCHours(24, 0, 0, 0)) }; throw new Error('jour'); } if (/hour/i.test(m)) { bloque = { quoi: 'heure', fin: Math.min(d + 6e5, (Math.floor(d / 36e5) + 1) * 36e5) }; throw new Error('heure'); } depense(MAX); throw pause(61000); }
+  async function lirePoints(quoi, la, lo, I, champs, modele, signal) {
+    const h = Math.floor(Date.now() / 36e5), k = i => [quoi, la[i], lo[i], h].join(), manque = I.filter(i => !lus.has(k(i)));
+    if (manque.length) {
+      depense(manque.length); let r; try { r = await fetch(url(manque.map(i => la[i]), manque.map(i => lo[i]), champs, modele), { priority: 'low', signal }); } catch { throw new Error('reseau'); }
+      if (r.status === 429) return refus(r); if (!r.ok) throw new Error('service'); const l = [].concat(await r.json()); if (l.length !== manque.length || l.some(q => !q?.hourly?.time?.length)) throw new Error('service');
+      for (const q of lus.keys()) if (!q.endsWith(',' + h)) lus.delete(q); manque.forEach((i, j) => lus.set(k(i), l[j])); while (lus.size > 4000) lus.delete(lus.keys().next().value);
+    }
+    const l = I.map(i => lus.get(k(i))); if (l.some(q => q?.hourly.time[0] !== l[0]?.hourly.time[0])) { I.forEach(i => lus.delete(k(i))); throw pause(1000); } return l; // lu à cheval sur deux heures : à relire
+  }
   async function charger(c, zoom, modele, signal, avant) {
     const g = cadre(c, zoom, modele, avant), k = cle(g), a = garde.get(k); if (a && Math.floor(Date.now() / 36e5) === Math.floor(a.lu / 36e5)) return a;
     const la = [], lo = [], A = [], champs = g.m === 'icon' ? [...CH, 'precipitation_probability'] : CH; for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { if (i % PAS === 0 && j % PAS === 0) A.push(j * NX + i); la.push(+(g.y + (CY - j) * P).toFixed(4)); lo.push(+(g.x + (i - CX) * PX).toFixed(4)); }
+    if (bloque && Date.now() < bloque.fin) throw new Error(bloque.quoi); bloque = null;
+    const tous = la.map((_, i) => i), h = Math.floor(Date.now() / 36e5), neufs = tous.filter(i => !lus.has([g.m, la[i], lo[i], h].join())).length + A.filter(i => !lus.has(['x', la[i], lo[i], h].join())).length, d = attente(neufs); if (d > 0) throw pause(d);
     // À part, un point sur trois : le vent, et le risque de pluie d'ICON car AROME n'en donne pas. Ni retard ni blocage si cette lecture échoue
-    const annexe = fetch(url(A.map(i => la[i]), A.map(i => lo[i]), 'precipitation_probability,wind_speed_10m,wind_direction_10m', MODELES.icon), { priority: 'low', signal: AbortSignal.timeout(8000) }).then(r => r.ok ? r.json() : null).catch(() => null);
-    let r; try { r = await fetch(url(la, lo, champs, MODELES[g.m]), { priority: 'low', signal: AbortSignal.any ? AbortSignal.any([signal, AbortSignal.timeout(20000)]) : signal }); } catch { throw new Error('reseau'); }
-    if (r.status === 429) throw new Error('quota'); if (!r.ok) throw new Error('service'); const l = await r.json(); if (!Array.isArray(l) || l.length !== NN) throw new Error('service');
+    const annexe = lirePoints('x', la, lo, A, 'precipitation_probability,wind_speed_10m,wind_direction_10m', MODELES.icon, AbortSignal.timeout(8000)).catch(() => null);
+    const l = await lirePoints(g.m, la, lo, tous, champs, MODELES[g.m], AbortSignal.any ? AbortSignal.any([signal, AbortSignal.timeout(20000)]) : signal);
     const n = Math.min(H, ...l.map(q => q.hourly.time.length - 1)), v = Object.fromEntries([...CH, 'precipitation_probability'].map(c => [c, new Float32Array(n * NN).fill(NaN)])); l.forEach((q, i) => { for (const c of champs) for (let h = 0; h < n; h++) v[c][h * NN + i] = q.hourly[c]?.[h + cumul(c)] ?? NaN; });
     // Fin de prévision absente pour un modèle court : la durée s'arrête à la dernière heure complète
     let t = n; while (t > 1 && v.precipitation.subarray((t - 1) * NN, t * NN).some(Number.isNaN)) t--; if (t < 2) throw new Error('service');
@@ -32,6 +49,7 @@
   async function point(c, modele) {
     const k = [modele, c[0].toFixed(3), c[1].toFixed(3)].join(), a = points.get(k); if (a && Math.floor(Date.now() / 36e5) === Math.floor(a.lu / 36e5)) return a;
     const lire = (champs, m) => fetch(url(c[1].toFixed(4), c[0].toFixed(4), champs, m), { priority: 'low', signal: AbortSignal.timeout(12000) }).then(r => { if (!r.ok) throw new Error('service'); return r.json(); }).then(j => (Array.isArray(j) ? j[0] : j).hourly);
+    if (bloque && Date.now() < bloque.fin) throw new Error(bloque.quoi); depense(2);
     const risque = modele === 'icon' ? null : lire('precipitation_probability', MODELES.icon).catch(() => null), q = await lire(modele === 'icon' ? [...CH, 'precipitation_probability'] : CH, MODELES[modele]), x = risque ? await risque : q, h0 = q.time[0] * 1000, val = (c, h) => q[c]?.[h + cumul(c)] ?? 0, serie = [];
     for (let h = 0; h < Math.min(H, q.time.length - 1) && q.precipitation[h + 1] != null; h++) { const T = val('cloud_cover', h) / 100, r = x?.time?.[0] === q.time[0] ? x.precipitation_probability?.[h + 1] : null, etages = q.cloud_cover_low?.[h] == null || q.cloud_cover_mid?.[h] == null ? [T, 0, val('cloud_cover_high', h) / 100] : [val('cloud_cover_low', h) / 100, val('cloud_cover_mid', h) / 100, val('cloud_cover_high', h) / 100]; serie.push({ pluie: val('precipitation', h), neige: val('snowfall', h), nuages: T, epais: epais([0, 0, 0, ...etages]), risque: r == null ? NaN : r / 100 }); }
     if (serie.length < 2) throw new Error('service'); const o = { h0, serie, lu: Date.now() }; points.set(k, o); if (points.size > 40) points.delete(points.keys().next().value); return o;
