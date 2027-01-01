@@ -97,10 +97,9 @@ function style(nom, D, o) {
   // Historique
   C.push({ id: 'carres', type: 'fill', source: 'carres', layout: { visibility: vis(o.carres) }, paint: { 'fill-color': c.hist, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 5, .5, 11, .24, 15, .14] } });
   C.push({ id: 'grille', type: 'line', source: 'grille', minzoom: 10.5, layout: { visibility: vis(o.carres) }, paint: { 'line-color': c.hist, 'line-opacity': .5, 'line-width': 1.2 } });
-  // Déjà sur l'appareil : chemins lus en tirets orange, cartes gardées en trait vert
-  C.push({ id: 'stock-f', type: 'fill', source: 'stock', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-antialias': false, 'fill-color': ['match', ['get', 'g'], 'lu', '#e8801c', '#1f9d63'], 'fill-opacity': ['match', ['get', 'g'], 'garde', .13, .06] } },
-    { id: 'stock-c', type: 'line', source: 'stock', filter: ['==', ['get', 'g'], 'lu'], minzoom: 8, paint: { 'line-color': '#e8801c', 'line-width': 1.4, 'line-opacity': ['interpolate', ['linear'], ['zoom'], 8, .35, 10, .85], 'line-dasharray': [3, 2] } },
-    { id: 'stock-g', type: 'line', source: 'stock', filter: ['all', ['!=', ['get', 'g'], 'lu'], ['!=', ['geometry-type'], 'Polygon']], layout: { 'line-cap': 'square' }, paint: { 'line-color': '#1f9d63', 'line-width': 2.4, 'line-opacity': ['match', ['get', 'g'], 'garde', .95, .4] } });
+  // Cartes gardées sur l'appareil ; trait pâle si incomplète
+  C.push({ id: 'stock-f', type: 'fill', source: 'stock', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-antialias': false, 'fill-color': '#1f9d63', 'fill-opacity': ['match', ['get', 'g'], 'garde', .13, .06] } },
+    { id: 'stock-g', type: 'line', source: 'stock', filter: ['!=', ['geometry-type'], 'Polygon'], layout: { 'line-cap': 'square' }, paint: { 'line-color': '#1f9d63', 'line-width': 2.4, 'line-opacity': ['match', ['get', 'g'], 'garde', .95, .4] } });
   C.push({ id: 'hist', type: 'line', source: 'hist', layout: { 'line-join': 'round', visibility: vis(o.traces) }, paint: { 'line-color': c.hist, 'line-opacity': .8, 'line-width': z(5, 1, 12, 1.8, 16, 4) } });
   // Parcours : liseré blanc, couleur, côtes de la séance
   const etat = k => ['boolean', ['feature-state', k], false], op = opTrace(o.alpha), GAP = ['case', etat('fort'), 4.4, 3]; // liseré posé autour et non dessous : la transparence laisse voir la carte
@@ -299,7 +298,7 @@ function creer(boite, { ign = '', surIgn = () => {}, surChoix, surPoint, surCap 
   const voir = (id, o) => { if (carte.getLayer(id)) carte.setLayoutProperty(id, 'visibility', vis(o)); };
   const montrerIso = () => { const o = sel < 0 && !sortie && !suivi && !vise && !cadre && !edition; voir('iso-f', o); voir('iso', o && !R.length); };
   const stock = d => { D.stock = d || vide(); carte.getSource('stock')?.setData(D.stock); };
-  const montrerHist = () => { const o = !sortie && !suivi; for (const k of ['stock-f', 'stock-c', 'stock-g']) voir(k, o); voir('hist', opt.traces && o); voir('carres', opt.carres && o); voir('grille', opt.carres && o); }; // caché pendant le guidage : il gênait la lecture de la route
+  const montrerHist = () => { const o = !sortie && !suivi; for (const k of ['stock-f', 'stock-g']) voir(k, o); voir('hist', opt.traces && o); voir('carres', opt.carres && o); voir('grille', opt.carres && o); }; // caché pendant le guidage : il gênait la lecture de la route
 
   // ---------- Décor vivant ----------
   const decor = creerDecor(carte, { palette: () => P[nom], actif: () => !leger && !vise?.photo && !P[nom].photo && !P[nom].fondu && !P[nom].officiel, tracés: () => sel >= 0 ? [R[sel]] : R, nuages: () => !R.length && !meteo.on && !vise, calme }), meteo = meteoSiBesoin(carte, { sombre: () => !P[nom].jour, calme, dire: e => surMeteo(e), libre: () => meteoLibre() });
@@ -462,7 +461,7 @@ function creerMeteo(carte, { sombre, calme, dire, libre, panne }) {
     try {
       // D'abord la carte et les calculs en cours, ensuite seulement la météo
       while (!(g && self.Meteo && !Meteo.cout([co.lng, co.lat], z, modele, g)) && (!libre() || carte.isMoving() || !carte.areTilesLoaded())) { await new Promise(r => setTimeout(r, 300)); if (moi !== tour || !on) return; }
-      if (!self.Meteo) await new Promise((oui, non) => { const e = document.createElement('script'); e.src = 'meteo.js?v=77'; e.onload = oui; e.onerror = () => { e.remove(); non(new Error('reseau')); }; document.head.append(e); }); if (moi !== tour || !on) return;
+      if (!self.Meteo) await new Promise((oui, non) => { const e = document.createElement('script'); e.src = 'meteo.js?v=78'; e.onload = oui; e.onerror = () => { e.remove(); non(new Error('reseau')); }; document.head.append(e); }); if (moi !== tour || !on) return;
       co = carte.getCenter(); z = carte.getZoom(); // la vue a pu bouger pendant l'attente
       const r = await Meteo.charger([co.lng, co.lat], z, modele, ctrl.signal, g); if (moi !== tour || !on) return; if (!g) { h = cible = Math.max(0, Math.min(r.n - 1, (Date.now() - r.h0) / 36e5)); } else if (g.h0 !== r.h0) { const e = (g.h0 - r.h0) / 36e5; h += e; cible += e; } h = Math.max(0, Math.min(r.n - 1, h)); cible = Math.max(0, Math.min(r.n - 1, cible)); g = r; calcul = 0; dire({ etat: 'ok', n: r.n, h0: r.h0, h: cible, modele }); carte.triggerRepaint(); } catch (e) { if (moi === tour && on) { const autre = g && modele !== g.m && modele; if (g) modele = g.m; /* le ciel affiché reste celui de l'ancien modèle, le bouton aussi, jusqu'à l'arrivée du nouveau */ voulu = e.dans && autre || ''; const p = carte.getCenter(); dire({ etat: e.message, modele, voulu, dans: e.dans, hors: !!g && !Meteo.connu(g, p.lng, p.lat) }); if (e.dans) { clearTimeout(reprise); reprise = setTimeout(verifier, e.dans + 300); } } } finally { if (moi === tour) { attendu = ''; if (g) bouger(); } }
   }

@@ -60,8 +60,8 @@
     const utiles = new Set(reste.flatMap(z => z.voies || [])); for (const k of z?.voies || []) if (!utiles.has(k)) { await root.Cache.oublier('ign:' + k); await root.Cache.oublier('monde:' + k); await root.Cache.oublier('mondev:' + k); }
     await modifier(l => l.filter(z => z.id !== id));
   }
-  // ---------- Ce que l'appareil a déjà, à montrer sur la carte ----------
-  // Cartes gardées : cases de 800 m environ réunies en un seul contour. Chemins lus par les recherches : un cadre par secteur, selon le sport (les données à pied, VTT et route sont différentes)
+  // ---------- Cartes gardées, à montrer sur la carte ----------
+  // Cartes gardées : cases de 800 m environ réunies en un seul contour.
   const coinT = (x, y, n) => [x / n * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n))) / RAD];
   function cases(zones) {
     const n = 2 ** 15, s = new Set(), mettre = b => { for (let x = Math.floor(X(b[0], n)); x <= Math.floor(X(b[2], n)); x++) for (let y = Math.floor(Y(b[3], n)); y <= Math.floor(Y(b[1], n)); y++) s.add(x + ',' + y); };
@@ -75,13 +75,9 @@
     }
     return [{ type: 'Feature', properties: { g: etat }, geometry: { type: 'MultiPolygon', coordinates: plein } }, { type: 'Feature', properties: { g: etat }, geometry: { type: 'MultiLineString', coordinates: bords } }];
   }
-  const LUS = { pied: [['ign:'], ['monde:'], .06, .04], vtt: [['velo:'], ['mondev:'], .06, .04], route: [['r4:', 'r5:'], ['monder:', 'monderl:'], .24, .16] };
-  async function stock(genre) {
-    const [fr, ailleurs, TX, TY] = LUS[genre], cles = new Set(await root.Cache.cles()), vus = new Set(), P = []; const a = (l, k) => l.some(p => cles.has(p + k));
-    for (const c of cles) { if (typeof c !== 'string') continue; const p = [...fr, ...ailleurs].find(p => c.startsWith(p)), k = p && c.slice(p.length); if (!k || vus.has(k) || !/^-?\d+_-?\d+$/.test(k)) continue; vus.add(k); const [i, j] = k.split('_').map(Number), b = [i * TX, j * TY, (i + 1) * TX, (j + 1) * TY].map(v => +v.toFixed(4)), ou = root.Monde.situer({ b });
-      if ((ou === 'hors' || a(fr, k)) && (ou === 'fr' || a(ailleurs, k))) P.push([[[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]], [b[0], b[1]]]]); } // sur la frontière, il faut les deux pays
-    const z = await lister(), finies = z.filter(z => z.fini), autres = z.filter(z => !z.fini), f = []; if (P.length) f.push({ type: 'Feature', properties: { g: 'lu' }, geometry: { type: 'MultiPolygon', coordinates: P } });
-    if (finies.length) f.push(...contourC(cases(finies), 'garde')); if (autres.length) f.push(...contourC(cases(autres), 'partiel')); return { secteurs: P.length, cartes: finies.length, partielles: autres.length, carte: { type: 'FeatureCollection', features: f } };
+  async function stock() {
+    const z = await lister(), finies = z.filter(z => z.fini), autres = z.filter(z => !z.fini), f = [];
+    if (finies.length) f.push(...contourC(cases(finies), 'garde')); if (autres.length) f.push(...contourC(cases(autres), 'partiel')); return { cartes: finies.length, partielles: autres.length, carte: { type: 'FeatureCollection', features: f } };
   }
   root.Hors = { stock, plan, estimer, lister, enregistrer, supprimer, renommer: (id, nom) => majZone(id, { nom }), autour, possible: () => !!(root.caches && root.navigator.serviceWorker) };
 })(self);
