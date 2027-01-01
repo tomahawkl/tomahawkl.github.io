@@ -27,7 +27,11 @@ button{border:0;background:none;cursor:pointer;min-height:44px;padding:0 12px}
 #styles #ignF button{width:auto;display:block;min-height:44px;padding:0 12px;font-weight:650;color:var(--v)}
 #ignF small{display:block;opacity:.8}
 #styles .hl{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;min-height:44px;font-size:13.5px;padding:0 6px;border-top:1px solid var(--b);cursor:pointer}
-#styles .hl[hidden],body.suivi #styles .hl{display:none}
+#styles #stockL{flex-direction:column;align-items:flex-start;gap:5px;min-height:0;padding:0 6px 9px;border:0;cursor:default;font-size:12px;opacity:.85}
+#styles #stockL span{display:flex;flex:none;width:100%;align-items:center;gap:7px}
+#styles #stockL i{flex:none;display:block;width:18px;height:11px;margin:0;border-radius:2px;box-shadow:none;border:2px solid #1f9d63;background:#1f9d6333}
+#styles #stockL .sc{border:1.5px dashed #e8801c;background:#e8801c22}
+#styles #stockL[hidden],#styles .hl[hidden],body.suivi #styles .hl{display:none}
 .yv{min-height:44px;margin:0 0 6px;width:fit-content;text-decoration:none}
 #suAuto{color:inherit;display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none;min-height:58px;width:100%;margin:0 0 12px}
 #suAuto[hidden]{display:none}

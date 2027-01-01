@@ -23,6 +23,7 @@
     // Comme lire, mais une panne lève une erreur au lieu de passer pour une absence : à utiliser avant de réécrire une liste
     exact: cle => op('readonly', s => s.get(cle)).then(c => { if (c === null) throw new Error('lecture'); return c?.v ?? null; }),
     garder, lire: cle => op('readonly', s => s.get(cle)).then(c => c?.v ?? null), poser: (cle, v) => op('readwrite', s => s.put({ v, d: Date.now() }, cle)), oublier: cle => op('readwrite', s => s.delete(cle)),
+    cles: () => op('readonly', s => s.getAllKeys()).then(l => l || []),
     vider: () => op('readwrite', s => s.clear()),
     ign: (t, signal, neuf) => avecVoisins(t, signal, () => garder('ign:' + t.cle, () => root.Parcours.lireIGN(t, signal), neuf === true, 2), () => garder('monde:' + t.cle, () => root.Monde.secteur(t, signal), neuf === true, 1)),
     velo: t => avecVoisins(t, undefined, () => garder('velo:' + t.cle, () => root.Guide.lireIGN(t, AbortSignal.timeout(20000))).then(l => root.Parcours.completer(l)), () => garder('mondev:' + t.cle, () => root.Monde.secteurVelo(t, AbortSignal.timeout(30000)), false, 1)),
